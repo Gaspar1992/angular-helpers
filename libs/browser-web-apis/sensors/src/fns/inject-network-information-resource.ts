@@ -4,10 +4,10 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { createBrowserSignal, injectIsBrowser } from '@angular-helpers/browser-web-apis/common';
 
-import {
-  type ConnectionType,
-  type EffectiveConnectionType,
-  type NetworkInformation,
+import type {
+  ConnectionType,
+  EffectiveConnectionType,
+  NetworkInformation,
 } from '../services/network-information.service';
 import {
   networkInformationStream,

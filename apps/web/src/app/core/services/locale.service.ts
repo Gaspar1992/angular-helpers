@@ -7,6 +7,12 @@ import { BLOG_POSTS } from '../../blog/config/posts.data';
 
 export type AppLocale = 'en' | 'es';
 
+export interface LocaleSwitchTarget {
+  readonly path: string;
+  readonly queryParams: Readonly<Record<string, string>> | null;
+  readonly hreflang: AppLocale;
+}
+
 export const SPANISH_ORIGIN_STORAGE_KEY = 'ah-spanish-origin';
 
 export interface LocaleMessages {
@@ -118,6 +124,21 @@ export interface LocaleMessages {
     readonly apiExplorer: string;
     readonly fullDocsShort: string;
     readonly fullDocsLong: string;
+  };
+  readonly notFound: {
+    readonly eyebrow: string;
+    readonly heading: string;
+    readonly description: string;
+    readonly searchCta: string;
+    readonly homeCta: string;
+    readonly recoveryNavAriaLabel: string;
+    readonly docs: string;
+    readonly demo: string;
+    readonly blog: string;
+    readonly suggestionsHeading: string;
+    readonly suggestionsSubtitle: string;
+    readonly suggestionsLoading: string;
+    readonly suggestionsEmpty: string;
   };
 }
 
@@ -234,6 +255,23 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       fullDocsShort: 'Full Docs',
       fullDocsLong: 'Full Documentation',
     },
+    notFound: {
+      eyebrow: 'ERROR 404',
+      heading: 'Page not found',
+      description:
+        "We couldn't find a page at this address. The link may be outdated or the path may have moved.",
+      searchCta: 'Search Docs',
+      homeCta: 'Back to Home',
+      recoveryNavAriaLabel: 'Recovery destinations',
+      docs: 'Docs',
+      demo: 'Demo',
+      blog: 'Blog',
+      suggestionsHeading: 'Suggested matches',
+      suggestionsSubtitle: 'Closest pages matching your URL',
+      suggestionsLoading: 'Finding closest matches…',
+      suggestionsEmpty:
+        'No close matches were found for this URL. Use Search Docs or explore a section from the links on the left.',
+    },
   },
   es: {
     skipToMain: 'Saltar al contenido principal',
@@ -348,6 +386,23 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       fullDocsShort: 'Docs',
       fullDocsLong: 'Documentación completa',
     },
+    notFound: {
+      eyebrow: 'ERROR 404',
+      heading: 'Página no encontrada',
+      description:
+        'No pudimos encontrar una página en esta dirección. El enlace puede estar desactualizado o la ruta puede haberse movido.',
+      searchCta: 'Buscar documentación',
+      homeCta: 'Volver al inicio',
+      recoveryNavAriaLabel: 'Destinos de recuperación',
+      docs: 'Documentación',
+      demo: 'Demos',
+      blog: 'Blog',
+      suggestionsHeading: 'Coincidencias sugeridas',
+      suggestionsSubtitle: 'Páginas más cercanas a tu URL',
+      suggestionsLoading: 'Buscando coincidencias cercanas…',
+      suggestionsEmpty:
+        'No se encontraron coincidencias cercanas para esta URL. Usa Buscar documentación o explora una sección desde los enlaces de la izquierda.',
+    },
   },
 };
 
@@ -355,14 +410,40 @@ const SPANISH_BLOG_SLUGS = new Set(
   BLOG_POSTS.filter((post) => post.lang === 'es').map((post) => post.slug.toLowerCase()),
 );
 
+const BILINGUAL_BLOG_ALTERNATES = new Map<
+  string,
+  { readonly alternateSlug: string; readonly targetLocale: AppLocale }
+>(
+  BLOG_POSTS.filter((post) => Boolean(post.alternateSlug?.trim())).map((post) => [
+    post.slug.toLowerCase(),
+    {
+      alternateSlug: post.alternateSlug!.trim(),
+      targetLocale: post.lang === 'es' ? 'en' : 'es',
+    },
+  ]),
+);
+
+function normalizeCleanPath(url: string): string {
+  return url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+}
+
+function decodeSlugSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment).toLowerCase();
+  } catch {
+    return segment.toLowerCase();
+  }
+}
+
 function isSpanishRoute(url: string): boolean {
-  const cleanPath = url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+  const cleanPath = normalizeCleanPath(url);
   if (cleanPath === '/es' || cleanPath.startsWith('/es/')) {
     return true;
   }
 
   if (cleanPath.startsWith('/blog/')) {
-    const slug = cleanPath.slice('/blog/'.length).split('/', 1)[0]?.toLowerCase() ?? '';
+    const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
+    const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
     if (slug && (slug.endsWith('-es') || SPANISH_BLOG_SLUGS.has(slug))) {
       return true;
     }
@@ -378,6 +459,33 @@ function isSpanishRoute(url: string): boolean {
   }
 
   return false;
+}
+
+function resolveLanguageSwitchTarget(url: string, isSpanish: boolean): LocaleSwitchTarget {
+  const cleanPath = normalizeCleanPath(url);
+
+  if (cleanPath.startsWith('/blog/')) {
+    const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
+    const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
+    const alternate = slug ? BILINGUAL_BLOG_ALTERNATES.get(slug) : undefined;
+    if (alternate) {
+      return {
+        path: `/blog/${alternate.alternateSlug}`,
+        queryParams: null,
+        hreflang: alternate.targetLocale,
+      };
+    }
+  }
+
+  if (cleanPath === '/blog') {
+    return isSpanish
+      ? { path: '/blog', queryParams: null, hreflang: 'en' }
+      : { path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' };
+  }
+
+  return isSpanish
+    ? { path: '/', queryParams: null, hreflang: 'en' }
+    : { path: '/es', queryParams: null, hreflang: 'es' };
 }
 
 function hasSpanishUtmParam(url: string): boolean {
@@ -402,6 +510,12 @@ export class LocaleService {
 
   readonly locale = computed<AppLocale>(() => (isSpanishRoute(this.currentUrl()) ? 'es' : 'en'));
   readonly isSpanish = computed<boolean>(() => this.locale() === 'es');
+  readonly blogIndexQueryParams = computed<{ readonly lang: 'es' } | null>(() =>
+    this.isSpanish() ? { lang: 'es' } : null,
+  );
+  readonly languageSwitchTarget = computed<LocaleSwitchTarget>(() =>
+    resolveLanguageSwitchTarget(this.currentUrl(), this.isSpanish()),
+  );
   readonly messages = computed<LocaleMessages>(() => LOCALE_DICTIONARY[this.locale()]);
   readonly hasSpanishOrigin = this._hasSpanishOrigin.asReadonly();
 

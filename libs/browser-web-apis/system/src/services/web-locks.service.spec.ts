@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { WebLocksService } from './web-locks.service';
+import type { WebLockHandle } from '../fns/inject-web-locks';
 import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis/common';
 
 describe('WebLocksService', () => {
@@ -85,5 +86,41 @@ describe('WebLocksService', () => {
     const serverService = TestBed.inject(WebLocksService);
     expect(serverService.isSupported()).toBe(false);
     expect(() => serverService.acquire('test', () => {})).toThrow(/server environment/);
+  });
+
+  it('should skip callback and resolve to null when ifAvailable lock is unavailable', async () => {
+    mockLocks.request.mockImplementationOnce(
+      async (_name: string, optionsOrCallback: any, maybeCallback?: any) => {
+        const callback =
+          typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
+        return callback(null);
+      },
+    );
+
+    const callback = vi.fn(() => 'should-not-run');
+    const result: string | null = await service.acquire('busy-lock', callback, {
+      ifAvailable: true,
+    });
+
+    expect(result).toBeNull();
+    expect(callback).not.toHaveBeenCalled();
+    expect(mockLocks.request).toHaveBeenCalledWith(
+      'busy-lock',
+      { ifAvailable: true },
+      expect.any(Function),
+    );
+  });
+
+  it('should forward granted WebLockHandle and handle null/undefined callback results', async () => {
+    const received = await service.acquire('my-lock', (lock: WebLockHandle) => ({
+      name: lock.name,
+      mode: lock.mode,
+    }));
+    expect(received).toEqual({ name: 'my-lock', mode: 'exclusive' });
+
+    expect(await service.acquire('sync-null', () => null)).toBeNull();
+    expect(await service.acquire('async-null', async () => null)).toBeNull();
+    expect(await service.acquire('sync-undef', () => undefined)).toBeUndefined();
+    expect(await service.acquire('async-undef', async () => undefined)).toBeUndefined();
   });
 });

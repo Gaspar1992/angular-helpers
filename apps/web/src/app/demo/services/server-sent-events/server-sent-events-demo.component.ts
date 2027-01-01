@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
-import { type Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';

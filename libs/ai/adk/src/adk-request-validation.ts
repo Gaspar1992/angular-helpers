@@ -10,6 +10,7 @@ type AdkNewMessageContent = Parameters<Runner['runEphemeral']>[0]['newMessage'];
 type AdkContentPart = NonNullable<NonNullable<AdkNewMessageContent>['parts']>[number];
 
 const ALLOWED_ROLES = new Set<AdkRequestMessage['role']>(['system', 'user', 'assistant', 'tool']);
+const DEFAULT_MAX_BODY_BYTES = 262_144; // 256 KiB
 const DEFAULT_MAX_MESSAGES = 100;
 const DEFAULT_MAX_MESSAGE_LENGTH = 32_000;
 const DEFAULT_MAX_PARTS_PER_MESSAGE = 16;
@@ -20,6 +21,7 @@ const MAX_TOOL_IDENTIFIER_LENGTH = 256;
 const SAFE_SESSION_ID_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const ADK_REQUEST_CONFIRMATION_TOOL = 'adk_request_confirmation';
+const DEFAULT_ALLOWED_CLIENT_TOOL_NAMES = [ADK_REQUEST_CONFIRMATION_TOOL] as const;
 
 const DEFAULT_ALLOWED_IMAGE_MIME_TYPES = [
   'image/png',
@@ -51,6 +53,7 @@ export class AdkRequestValidationError extends Error {
 }
 
 export interface AdkRequestValidationLimits {
+  readonly maxBodyBytes?: number;
   readonly maxMessages?: number;
   readonly maxMessageLength?: number;
   readonly maxPartsPerMessage?: number;
@@ -58,6 +61,89 @@ export interface AdkRequestValidationLimits {
   readonly maxTotalMediaBytes?: number;
   readonly allowedImageMimeTypes?: readonly string[];
   readonly allowedAudioMimeTypes?: readonly string[];
+  readonly allowedClientToolNames?: readonly string[];
+}
+
+export function resolveMaxBodyBytes(configured: number | undefined): number {
+  const value = configured ?? DEFAULT_MAX_BODY_BYTES;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new RangeError(
+      `Invalid "maxBodyBytes": expected a positive integer, received ${String(value)}.`,
+    );
+  }
+  return value;
+}
+
+export function parseContentLengthHeader(
+  raw: string | readonly string[] | null | undefined,
+): number | undefined {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+async function readBoundedRequestText(req: Request, maxBodyBytes: number): Promise<string> {
+  const contentLength = parseContentLengthHeader(req.headers.get('content-length'));
+  if (contentLength !== undefined && contentLength > maxBodyBytes) {
+    await req.body?.cancel().catch(() => undefined);
+    throw new AdkRequestValidationError(
+      `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+      413,
+    );
+  }
+
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (!value || value.byteLength === 0) {
+          continue;
+        }
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBodyBytes) {
+          await reader.cancel();
+          throw new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          );
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(combined);
+  }
+
+  const buffer = await req.arrayBuffer();
+  if (buffer.byteLength > maxBodyBytes) {
+    throw new AdkRequestValidationError(
+      `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+      413,
+    );
+  }
+  return new TextDecoder().decode(buffer);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -74,7 +160,11 @@ function estimateBase64DecodedBytes(base64: string): number {
   return Math.floor((base64.length * 3) / 4) - padding;
 }
 
-function validateToolResult(raw: unknown, maxMessageLength: number): AdkRequestToolResult {
+function validateToolResult(
+  raw: unknown,
+  maxMessageLength: number,
+  allowedClientToolNames: ReadonlySet<string>,
+): AdkRequestToolResult {
   if (!isPlainObject(raw)) {
     throw new AdkRequestValidationError('"toolResult" must be a JSON object.');
   }
@@ -142,9 +232,15 @@ function validateToolResult(raw: unknown, maxMessageLength: number): AdkRequestT
     }
   }
 
+  const trimmedId = rawId.trim();
+  const trimmedName = rawName.trim();
+  if (!allowedClientToolNames.has(trimmedName)) {
+    throw new AdkRequestValidationError(`Tool result for "${trimmedName}" is not allowed.`, 403);
+  }
+
   return {
-    toolCallId: rawId.trim(),
-    name: rawName.trim(),
+    toolCallId: trimmedId,
+    name: trimmedName,
     ...(raw['output'] !== undefined ? { output: raw['output'] } : {}),
     ...(error !== undefined ? { error } : {}),
     ...(isError !== undefined ? { isError } : {}),
@@ -285,13 +381,25 @@ export async function validateAdkRequest(
   req: Request,
   limits: AdkRequestValidationLimits = {},
 ): Promise<AdkValidatedRequest> {
+  const maxBodyBytes = resolveMaxBodyBytes(limits.maxBodyBytes);
+
   if (req.method.toUpperCase() !== 'POST') {
     throw new AdkRequestValidationError('Method not allowed. Use POST.', 405);
   }
 
+  let rawText: string;
+  try {
+    rawText = await readBoundedRequestText(req, maxBodyBytes);
+  } catch (error: unknown) {
+    if (error instanceof AdkRequestValidationError) {
+      throw error;
+    }
+    throw new AdkRequestValidationError('Invalid JSON request body.');
+  }
+
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
+    rawBody = JSON.parse(rawText);
   } catch {
     throw new AdkRequestValidationError('Invalid JSON request body.');
   }
@@ -319,6 +427,12 @@ export async function validateAdkRequest(
     ),
     totalMediaBytes: 0,
   };
+  const allowedClientToolNames = new Set(
+    (limits.allowedClientToolNames ?? DEFAULT_ALLOWED_CLIENT_TOOL_NAMES)
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0),
+  );
+  const seenToolCallIds = new Set<string>();
 
   const messages: AdkRequestMessage[] = [];
   if (rawBody['messages'] !== undefined) {
@@ -347,8 +461,16 @@ export async function validateAdkRequest(
         entry['parts'] !== undefined ? validateMessageParts(entry['parts'], mediaCtx) : undefined;
       const toolResult =
         entry['toolResult'] !== undefined
-          ? validateToolResult(entry['toolResult'], maxMessageLength)
+          ? validateToolResult(entry['toolResult'], maxMessageLength, allowedClientToolNames)
           : undefined;
+      if (toolResult !== undefined) {
+        if (seenToolCallIds.has(toolResult.toolCallId)) {
+          throw new AdkRequestValidationError(
+            `Duplicate "toolResult.toolCallId" "${toolResult.toolCallId}" in request.`,
+          );
+        }
+        seenToolCallIds.add(toolResult.toolCallId);
+      }
 
       let content: string;
       if (typeof rawContent === 'string') {
@@ -530,18 +652,19 @@ function buildPartsForMessage(msg: AdkRequestMessage | undefined): AdkContentPar
 /**
  * Converts validated request messages into a Google GenAI `Content` object for ADK's `newMessage`.
  *
- * - In stateful mode (or single-message requests), trailing `tool` messages carrying `toolResult`
- *   are mapped to ADK `functionResponse` parts (including `adk_request_confirmation` HITL resume).
- *   Otherwise, the latest `user` message (falling back to the last message) is converted into
- *   text and `inlineData` parts.
- * - In stateless mode with multiple messages, system/history context is combined into text and
- *   any validated `image` / `audio` parts are preserved as `inlineData` parts.
+ * - In stateful mode, trailing `tool` messages carrying `toolResult` are mapped to ADK
+ *   `functionResponse` parts (including `adk_request_confirmation` HITL resume). Otherwise,
+ *   the latest `user` message (falling back to the last message) is converted into text and
+ *   `inlineData` parts.
+ * - In stateless mode, `functionResponse` parts are never emitted; single-message requests
+ *   preserve their content parts directly while multi-message requests combine system/history
+ *   context into text and preserve any validated `image` / `audio` parts as `inlineData`.
  */
 export function buildAdkUserContent(
   messages: readonly AdkRequestMessage[],
   stateless: boolean,
 ): AdkNewMessageContent {
-  if (!stateless || messages.length === 1) {
+  if (!stateless) {
     const trailingToolResults = collectTrailingToolResultMessages(messages);
     if (trailingToolResults.length > 0) {
       const parts: AdkContentPart[] = trailingToolResults.map((msg) => ({
@@ -562,6 +685,13 @@ export function buildAdkUserContent(
     return {
       role: 'user',
       parts: buildPartsForMessage(chosen),
+    };
+  }
+
+  if (messages.length === 1) {
+    return {
+      role: 'user',
+      parts: buildPartsForMessage(messages[0]),
     };
   }
 

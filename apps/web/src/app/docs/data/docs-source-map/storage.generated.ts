@@ -32,7 +32,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/storage-resource': {
     sourcePath: 'libs/storage/src/fns/storage-resource.ts',
     startLine: 144,
-    endLine: 456,
+    endLine: 451,
   },
   '/docs/storage/storage-transport': {
     sourcePath: 'libs/storage/src/fns/create-storage-namespace.ts',

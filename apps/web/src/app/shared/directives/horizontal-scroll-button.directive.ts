@@ -1,7 +1,7 @@
 import { Directive, computed, input } from '@angular/core';
-import {
-  type HorizontalScrollDirection,
-  type HorizontalScrollStripDirective,
+import type {
+  HorizontalScrollDirection,
+  HorizontalScrollStripDirective,
 } from './horizontal-scroll-strip.directive';
 
 /**

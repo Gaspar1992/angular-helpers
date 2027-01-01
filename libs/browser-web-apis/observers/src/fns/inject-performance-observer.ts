@@ -8,7 +8,7 @@ import {
   type PausableOptions,
 } from '@angular-helpers/core';
 
-import { type PerformanceObserverConfig } from '../services/performance-observer.service';
+import type { PerformanceObserverConfig } from '../services/performance-observer.service';
 import {
   isPerformanceObserverSupported,
   performanceObserverStream,
