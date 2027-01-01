@@ -1,0 +1,44 @@
+{
+  "storage": [
+    "DefaultStorageTransport",
+    "InMemoryStorageTransport",
+    "StorageSerializers",
+    "applyStorageKeyPrefix",
+    "detectTransferables",
+    "persistedResource",
+    "resolveStorageLogger",
+    "resolveStoragePayload",
+    "resolveStoragePayloadSyncOrAsync",
+    "resolveStorageTransport",
+    "shouldEnableCrossTabSync",
+    "toTransportOptions"
+  ],
+  "storage/entity-store": ["EntityStore"],
+  "storage/transports": [
+    "CacheApiTransport",
+    "DefaultStorageTransport",
+    "InMemoryStorageTransport",
+    "IndexedDBTransport",
+    "StorageTransportRouter",
+    "WebStorageTransport",
+    "deserializeWithStrategies",
+    "findSerializer",
+    "isPlaceholderPassphrase",
+    "missingCryptoError",
+    "missingSerializerError",
+    "missingStorageTypeError",
+    "missingToonError",
+    "resolveStorageLogger",
+    "serializeWithStrategies"
+  ],
+  "storage/worker": [
+    "IndexedDBTransport",
+    "attachStorageWorker",
+    "createStorageWorkerHandler",
+    "decrypt",
+    "deserializeData",
+    "detectTransferables",
+    "encrypt",
+    "serializeData"
+  ]
+}

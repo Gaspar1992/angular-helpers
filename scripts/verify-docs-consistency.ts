@@ -37,6 +37,7 @@ import {
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
+import { loadDocsExportAllowlists } from './lib/docs-export-allowlists.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
   checkBilingualBlogCoverage,
@@ -119,396 +120,17 @@ const STORAGE_SERVICES = getRequiredLibraryDocs('storage');
 const UNDOCUMENTED_LIBRARIES: ReadonlySet<string> = new Set();
 
 /**
- * Explicit allowlist of internal tokens, low-level plumbing helpers, companion provider
- * factories, and legacy secondary exports that do not require standalone ServiceDoc pages.
- *
- * Adding a new public runtime export in any workspace library without documenting it in
- * `apps/web/src/app/docs/data/*.data.ts` (or explicitly allowlisting it here with justification)
- * will fail CI.
- */
-const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
-  // Low-level internal utilities re-exported from @angular-helpers/core/utils
-  core: new Set([
-    'isPlatformBrowser',
-    'isPlatformServer',
-    'getGlobalWindow',
-    'detectTransferables',
-  ]),
-  // Internal state token linking SignalState -> WritableSignal
-  'core/state': new Set(['STATE_SOURCE']),
-  // New @angular-helpers/core/router helpers whose apps/web docs are tracked separately
-  'core/router': new Set(['injectNavigationState', 'injectRouteTitle']),
-  // Pure low-level binary/id/websocket protocol utilities shared internally across packages
-  'core/utils': new Set([
-    'detectTransferables',
-    'isPlatformBrowser',
-    'isPlatformServer',
-    'getGlobalWindow',
-    'toArrayBuffer',
-    'bufferToHex',
-    'hexToBytes',
-    'bytesToBase64',
-    'base64ToBytes',
-    'bytesToBase64Url',
-    'base64UrlToBytes',
-    'generateId',
-    'generateWebSocketId',
-    'parseWebSocketMessage',
-    'computeBackoffDelay',
-    'WebSocketCorrelationManager',
-    'WebSocketReconnectController',
-    'WebSocketHeartbeatScheduler',
-    'WebSocketSendBuffer',
-  ]),
-  // Low-level base classes, internal guards/directives, and companion inject*/provide* wrappers
-  'browser-web-apis': new Set([
-    'WebTransportService',
-    'VoiceInputDirective',
-    'warnExperimental',
-    'createBrowserSignal',
-    'injectIsBrowser',
-    'BrowserApiBaseService',
-    'BrowserApiError',
-    'ConnectionRegistryBaseService',
-    'injectGeolocationResource',
-    'injectEyeDropper',
-    'injectBarcodeDetector',
-    'injectSpeechRecognition',
-    'injectSpeechSynthesis',
-    'injectBroadcastChannel',
-    'injectServerSentEvents',
-    'injectWebSocket',
-    'injectDeviceOrientation',
-    'injectDeviceMotion',
-    'injectWebTransport',
-    'injectBluetooth',
-    'injectSerial',
-    'injectHid',
-    'VibrateFeedbackDirective',
-    'FullscreenFocusDirective',
-    'injectIdleBatterySaver',
-    'injectBreakpoints',
-    'BREAKPOINTS_TAILWIND',
-    'BREAKPOINTS_BOOTSTRAP',
-    'BREAKPOINTS_MATERIAL',
-    'injectPreferredColorScheme',
-    'injectReducedMotion',
-    'injectFullscreen',
-    'injectNotifications',
-    'injectWebShare',
-    'injectWebStorage',
-    'injectStorageManager',
-    'injectFileSystemAccess',
-    'injectVibration',
-    'injectWebLocks',
-    'injectCompression',
-    'version',
-    'BrowserSupportUtil',
-  ]),
-  'browser-web-apis/common': new Set([
-    'BrowserApiBaseService',
-    'BrowserApiError',
-    'ConnectionRegistryBaseService',
-    'injectPermissionState',
-    'warnExperimental',
-    'createBrowserSignal',
-    'injectIsBrowser',
-    'BrowserSupportUtil',
-  ]),
-  'browser-web-apis/clipboard': new Set([
-    // Deprecated re-exports kept for v22 backwards compatibility (removed in v23)
-    'FileSystemAccessService',
-    'StorageManagerService',
-    'WebStorageService',
-    'WebShareService',
-    'NotificationService',
-    'FullscreenService',
-    'VibrationService',
-    'WebLocksService',
-    'CompressionService',
-    'VibrateFeedbackDirective',
-    'FullscreenFocusDirective',
-    'injectWebShare',
-    'injectNotifications',
-    'injectFullscreen',
-  ]),
-  'browser-web-apis/storage': new Set([
-    'injectWebStorage',
-    'injectStorageManager',
-    'injectFileSystemAccess',
-  ]),
-  'browser-web-apis/system': new Set([
-    'VibrateFeedbackDirective',
-    'FullscreenFocusDirective',
-    'injectWebShare',
-    'injectNotifications',
-    'injectFullscreen',
-    'injectVibration',
-    'injectWebLocks',
-    'injectCompression',
-  ]),
-  'browser-web-apis/dom': new Set([
-    'injectClickOutside',
-    'injectActiveElement',
-    'injectWindowSize',
-    'injectElementBounding',
-    'injectEventListener',
-    'injectMediaQuery',
-    'injectBreakpoints',
-    'injectPreferredColorScheme',
-    'injectReducedMotion',
-    'injectDocumentTitle',
-    'injectMousePosition',
-    'injectWindowScroll',
-  ]),
-  'browser-web-apis/hardware': new Set(['injectBluetooth', 'injectSerial', 'injectHid']),
-  'browser-web-apis/media': new Set([
-    'VoiceInputDirective',
-    'injectSpeechRecognition',
-    'injectSpeechSynthesis',
-  ]),
-  'browser-web-apis/realtime': new Set([
-    'WebTransportService',
-    'injectWebTransport',
-    'injectBroadcastChannel',
-    'injectServerSentEvents',
-    'injectWebSocket',
-  ]),
-  'browser-web-apis/sensors': new Set([
-    'injectGeolocationResource',
-    'injectDeviceOrientation',
-    'injectDeviceMotion',
-    'injectIdleBatterySaver',
-  ]),
-  'browser-web-apis/experimental': new Set([
-    'defaultExperimentalWebApisConfig',
-    'injectEyeDropper',
-    'injectBarcodeDetector',
-  ]),
-  // Internal OpenLayers plumbing, companion services, and secondary interaction/layer components
-  'openlayers/controls': new Set([
-    'OlRotateControlComponent',
-    'OlGeolocationControlComponent',
-    'OlControlService',
-  ]),
-  'openlayers/core': new Set([
-    'OlMapService',
-    'OlZoneHelper',
-    'createVectorResource',
-    'olFeatureToFeature',
-    'featureToOlFeature',
-    'clearFeatureSyncCache',
-    'syncVectorSourceFeatures',
-    'resolveVectorSourceConfig',
-    'getMapViewProjection',
-  ]),
-  'openlayers/interactions': new Set([
-    'OlInteractionService',
-    'InteractionStateService',
-    'OlAccessibleInteractionBridge',
-    'SelectInteractionService',
-    'DrawInteractionService',
-    'ModifyInteractionService',
-    'MeasurementInteractionService',
-    'loadMeasurementInteractionService',
-    'OlDrawInteractionComponent',
-    'OlModifyInteractionComponent',
-  ]),
-  'openlayers/layers': new Set([
-    'OlImageLayerComponent',
-    'OlLayerService',
-    'DEFAULT_WEBGL_FLAT_STYLE',
-    'clearFeatureSyncCache',
-    'syncVectorSourceFeatures',
-    'resolveVectorSourceConfig',
-  ]),
-  'openlayers/overlays': new Set(['OlPopupService']),
-  // Security low-level helpers, error classes, and secondary services
-  security: new Set([
-    'assessPasswordStrength',
-    'containsScriptInjection',
-    'containsSqlInjectionHints',
-    'isHtmlSafe',
-    'isUrlSafe',
-    'ClipboardUnsupportedError',
-    'InvalidJwtError',
-    'RateLimitExceededError',
-    'SecureMessageService',
-    'defaultSecurityConfig',
-    'injectRateLimiter',
-    'injectJwt',
-    'injectPasswordStrength',
-    'injectSensitiveClipboard',
-    'injectWebAuthn',
-    'injectHibp',
-    'RegexAnalyzerService',
-    'RegexWorkerPoolService',
-    'serializeCsp',
-    'parseCsp',
-    'CspPolicyBuilder',
-    'CspService',
-    'SafeHtmlDirective',
-    'WebAuthnService',
-  ]),
-  'security/auth': new Set([
-    'InvalidJwtError',
-    'WebAuthnService',
-    'injectJwt',
-    'injectWebAuthn',
-    'injectPasswordStrength',
-    'injectHibp',
-  ]),
-  'security/crypto': new Set([
-    'SecureMessageService',
-    'ClipboardUnsupportedError',
-    'injectSensitiveClipboard',
-  ]),
-  'security/regex': new Set(['RegexAnalyzerService', 'RegexWorkerPoolService']),
-  'security/sanitization': new Set([
-    'assessPasswordStrength',
-    'containsScriptInjection',
-    'containsSqlInjectionHints',
-    'isHtmlSafe',
-    'isUrlSafe',
-    'SafeHtmlDirective',
-    'serializeCsp',
-    'parseCsp',
-    'CspPolicyBuilder',
-    'CspService',
-  ]),
-  'security/session': new Set(['RateLimitExceededError', 'injectRateLimiter']),
-  // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
-  storage: new Set([
-    'DefaultStorageTransport',
-    'InMemoryStorageTransport',
-    'persistedResource',
-    'resolveStorageTransport',
-    'resolveStorageLogger',
-    'detectTransferables',
-    'StorageSerializers',
-    'applyStorageKeyPrefix',
-    'resolveStoragePayload',
-    'resolveStoragePayloadSyncOrAsync',
-    'shouldEnableCrossTabSync',
-    'toTransportOptions',
-  ]),
-  'storage/entity-store': new Set(['EntityStore']),
-  'storage/transports': new Set([
-    'DefaultStorageTransport',
-    'InMemoryStorageTransport',
-    'resolveStorageLogger',
-    'isPlaceholderPassphrase',
-    'missingCryptoError',
-    'missingSerializerError',
-    'missingToonError',
-    'missingStorageTypeError',
-    'findSerializer',
-    'serializeWithStrategies',
-    'deserializeWithStrategies',
-    'IndexedDBTransport',
-    'WebStorageTransport',
-    'CacheApiTransport',
-    'StorageTransportRouter',
-  ]),
-  'storage/worker': new Set([
-    'attachStorageWorker',
-    'IndexedDBTransport',
-    'detectTransferables',
-    'encrypt',
-    'decrypt',
-    'serializeData',
-    'deserializeData',
-    'createStorageWorkerHandler',
-  ]),
-  // Testing utility class/helper re-exports covered alongside render(), renderWithRouter(), and flushEffects()
-  testing: new Set(['RenderResult', 'withFlushedEffects']),
-  'testing/router': new Set(['RoutedRenderResult']),
-  // Worker-HTTP internal backend adapters, worker-side interceptor builders, and error classes
-  'worker-http/backend': new Set([
-    'WorkerHttpBackend',
-    'isWorkerHttpBackend',
-    'workerHttpInfiniteResource',
-    'toSerializableRequest',
-    'toHttpResponse',
-    'matchWorkerRoute',
-  ]),
-  'worker-http/interceptors': new Set([
-    'createConfigurableWorkerPipeline',
-    'registerInterceptor',
-    'resolveSpec',
-    'attachRequestLoop',
-    'attachPortLoop',
-    'createWorkerCacheRegistry',
-    'getWorkerCacheRegistry',
-    'runWithCacheRegistry',
-    'invalidateWorkerCaches',
-    'compileCacheInvalidationFilter',
-    'matchesCacheInvalidationFilter',
-    'extractCacheTags',
-    'buildCanonicalRequestUrl',
-    'workerLogging',
-    'workerRetry',
-    'workerCache',
-    'workerHmacSigning',
-    'workerRateLimit',
-    'workerContentIntegrity',
-    'workerCustom',
-    'IndexedDBQueueStore',
-    'InMemoryQueueStore',
-  ]),
-  'worker-http/serializer': new Set(['createToonSerializer', 'isUniformObjectArray']),
-  'worker-http/streams-polyfill': new Set(['serializeStreamToPort', 'deserializePortToStream']),
-  'worker-http/transport': new Set([
-    'WorkerHttpTimeoutError',
-    'WorkerHttpAbortError',
-    'detectTransferables',
-    'wrapWorker',
-  ]),
-  // Yjs internal snapshot helper
-  yjs: new Set(['getSnapshot']),
-  // AI schema validation error class, low-level Standard Schema / JSON Schema helpers,
-  // and shared provider routing utilities consumed by @angular-helpers/ai/tasks
-  ai: new Set([
-    'AiSchemaValidationError',
-    'aiAvailabilityRank',
-    'buildAiProbeAvailabilityOptions',
-    'collectRegisteredAiProviders',
-    'createAiProviderProbeManager',
-    'createAiSessionWithFailover',
-    'createAiTelemetryMiddleware',
-    'executeAiTool',
-    'isReadyFirstRouting',
-    'isStandardSchema',
-    'orderAiProviderCandidates',
-    'resolveAiProviderFromCandidates',
-    'resolveJsonSchemaConstraint',
-    'validateAiSchema',
-    'validateJsonSchema',
-    'wrapAiProvider',
-    'wrapValidatedToolExecutor',
-  ]),
-  // Low-level ADK SSE formatting, request validation, and schema conversion helpers
-  'ai/adk': new Set([
-    'ADK_SSE_DONE_FRAME',
-    'AdkRequestValidationError',
-    'buildAdkUserContent',
-    'createAdkStreamTranslationState',
-    'formatSseDataFrame',
-    'geminiSchemaToJsonSchema',
-    'jsonSchemaToGeminiSchema',
-    'sanitizeSessionId',
-    'translateAdkEventToFrames',
-    'validateAdkRequest',
-  ]),
-};
-
-/**
  * Returns true if a symbol should be excluded from public docs coverage checks because it is:
  * - An UPPER_SNAKE_CASE DI token or internal constant (e.g., `STATE_SOURCE`, `ERROR_BOUNDARY`, `WINDOW`)
  * - A mock fixture / universal browser mock factory (e.g., `Mock*`, `mock*`, `createMock*`, `createUniversal*`)
  * - A composable `provide*` or `with*` provider factory (except documented primitives like `withStorageSync`)
+ * - Explicitly allowlisted for its entry point in `libs/<pkg>/docs-allowlist.json`
  */
-function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): boolean {
+function isExcludedInternalOrFixture(
+  entryPoint: string,
+  symbolName: string,
+  allowlistedExports: Readonly<Record<string, ReadonlySet<string>>> = {},
+): boolean {
   if (entryPoint.endsWith('/testing') && entryPoint !== 'ai/testing') {
     return true;
   }
@@ -548,7 +170,7 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   ) {
     return true;
   }
-  return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
+  return allowlistedExports[entryPoint]?.has(symbolName) ?? false;
 }
 
 interface StructuredInterfaceTable {
@@ -786,6 +408,11 @@ for (const [pkg, dataset] of Object.entries(DOCS_BY_LIBRARY)) {
   };
 }
 
+const loadedAllowlists = loadDocsExportAllowlists({ libsDir: 'libs' });
+for (const issue of loadedAllowlists.issues) {
+  assert(false, issue.message, issue.file);
+}
+
 const exportCoverage = checkLibraryExportCoverage({
   entryPoints,
   docsByLibrary: docsCoverageRegistry,
@@ -806,7 +433,8 @@ const exportCoverage = checkLibraryExportCoverage({
       .filter((exp) => isRuntimeSymbol(checker, exp))
       .map((exp) => exp.getName());
   },
-  isExcludedSymbol: isExcludedInternalOrFixture,
+  isExcludedSymbol: (entryPoint, symbolName) =>
+    isExcludedInternalOrFixture(entryPoint, symbolName, loadedAllowlists.allowlists),
 });
 
 for (const issue of exportCoverage.issues) {

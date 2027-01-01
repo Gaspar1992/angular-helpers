@@ -51,6 +51,7 @@ export function isDocsPath(filePath) {
     normalized.startsWith('apps/web/src/app/demo/') ||
     /^libs\/[^/]+\/README\.md$/.test(normalized) ||
     /^libs\/[^/]+\/package\.json$/.test(normalized) ||
+    /^libs\/[^/]+\/docs-allowlist\.json$/.test(normalized) ||
     normalized.startsWith('scripts/verify-')
   );
 }

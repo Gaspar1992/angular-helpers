@@ -223,6 +223,7 @@ describe('CI change-detection classification', () => {
       'apps/web/src/app/demo/demo-layout/demo-layout.component.ts',
       'libs/core/README.md',
       'libs/ai/package.json',
+      'libs/worker-http/docs-allowlist.json',
       'scripts/verify-snippets.ts',
     ];
 

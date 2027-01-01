@@ -1,0 +1,33 @@
+{
+  "ai": [
+    "AiSchemaValidationError",
+    "aiAvailabilityRank",
+    "buildAiProbeAvailabilityOptions",
+    "collectRegisteredAiProviders",
+    "createAiProviderProbeManager",
+    "createAiSessionWithFailover",
+    "createAiTelemetryMiddleware",
+    "executeAiTool",
+    "isReadyFirstRouting",
+    "isStandardSchema",
+    "orderAiProviderCandidates",
+    "resolveAiProviderFromCandidates",
+    "resolveJsonSchemaConstraint",
+    "validateAiSchema",
+    "validateJsonSchema",
+    "wrapAiProvider",
+    "wrapValidatedToolExecutor"
+  ],
+  "ai/adk": [
+    "ADK_SSE_DONE_FRAME",
+    "AdkRequestValidationError",
+    "buildAdkUserContent",
+    "createAdkStreamTranslationState",
+    "formatSseDataFrame",
+    "geminiSchemaToJsonSchema",
+    "jsonSchemaToGeminiSchema",
+    "sanitizeSessionId",
+    "translateAdkEventToFrames",
+    "validateAdkRequest"
+  ]
+}

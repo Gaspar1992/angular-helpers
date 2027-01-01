@@ -1,0 +1,4 @@
+{
+  "testing": ["RenderResult", "withFlushedEffects"],
+  "testing/router": ["RoutedRenderResult"]
+}

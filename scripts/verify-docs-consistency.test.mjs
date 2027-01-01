@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   checkBilingualBlogCoverage,
   checkBlogFrontmatterParity,
   checkLibraryExportCoverage,
   checkTypeMemberCoverage,
 } from './lib/docs-consistency-coverage.ts';
+import {
+  DOCS_ALLOWLIST_FILENAME,
+  discoverWorkspacePackageNames,
+  loadDocsExportAllowlists,
+  parsePackageDocsAllowlist,
+} from './lib/docs-export-allowlists.ts';
 
 describe('checkLibraryExportCoverage', () => {
   it('fails with a clear deduplicated error when a discovered library is missing from DOCS_BY_LIBRARY', () => {
@@ -453,5 +463,161 @@ describe('checkTypeMemberCoverage', () => {
     assert.equal(result.issues.length, 2);
     assert.match(result.issues[0].message, /Could not resolve tracked type "MissingType"/);
     assert.match(result.issues[1].message, /Could not find documentation entry "missing-doc"/);
+  });
+});
+
+function createTempLibsWorkspace(callback) {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-allowlists-'));
+  const libsDir = path.join(tmpRoot, 'libs');
+  fs.mkdirSync(libsDir, { recursive: true });
+  try {
+    return callback(libsDir, tmpRoot);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+}
+
+function writeJsonFile(filePath, value) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(value, null, 2), 'utf-8');
+}
+
+describe('loadDocsExportAllowlists', () => {
+  it('discovers per-package shards via findNgPackages, treats missing files as empty, and preserves per-entry-point granularity', () => {
+    createTempLibsWorkspace((libsDir) => {
+      writeJsonFile(path.join(libsDir, 'alpha', 'ng-package.json'), {
+        lib: { entryFile: 'src/index.ts' },
+      });
+      writeJsonFile(path.join(libsDir, 'alpha', 'sub', 'ng-package.json'), {
+        lib: { entryFile: 'src/index.ts' },
+      });
+      writeJsonFile(path.join(libsDir, 'alpha', DOCS_ALLOWLIST_FILENAME), {
+        'alpha/sub': ['SubOnlyHelper'],
+      });
+
+      // Package with ng-package.json and no docs-allowlist.json (treated as empty)
+      writeJsonFile(path.join(libsDir, 'beta', 'ng-package.json'), {
+        lib: { entryFile: 'src/index.ts' },
+      });
+
+      assert.deepEqual(discoverWorkspacePackageNames(libsDir), ['alpha', 'beta']);
+
+      const loaded = loadDocsExportAllowlists({ libsDir });
+      assert.deepEqual(loaded.issues, []);
+      assert.deepEqual(loaded.loadedFiles, ['libs/alpha/docs-allowlist.json']);
+      assert.equal(loaded.allowlists['alpha/sub']?.has('SubOnlyHelper'), true);
+      assert.equal(loaded.allowlists.alpha?.has('SubOnlyHelper') ?? false, false);
+      assert.equal(loaded.allowlists.beta, undefined);
+
+      // Verify per-entry-point granularity with checkLibraryExportCoverage:
+      // SubOnlyHelper is allowlisted on alpha/sub but still enforced on primary alpha entry point
+      const coverage = checkLibraryExportCoverage({
+        entryPoints: [
+          { pkg: 'alpha', entryPoint: 'alpha', file: '/repo/libs/alpha/src/index.ts' },
+          { pkg: 'alpha', entryPoint: 'alpha/sub', file: '/repo/libs/alpha/sub/src/index.ts' },
+          { pkg: 'beta', entryPoint: 'beta', file: '/repo/libs/beta/src/index.ts' },
+        ],
+        docsByLibrary: {
+          alpha: { file: 'apps/web/src/app/docs/data/alpha.data.ts', corpus: 'PrimaryApi' },
+          beta: { file: 'apps/web/src/app/docs/data/beta.data.ts', corpus: 'BetaApi' },
+        },
+        getEntryPointExports: (ep) => {
+          if (ep.entryPoint === 'alpha') return ['PrimaryApi', 'SubOnlyHelper'];
+          if (ep.entryPoint === 'alpha/sub') return ['SubOnlyHelper'];
+          return ['BetaApi'];
+        },
+        isExcludedSymbol: (entryPoint, symbolName) =>
+          loaded.allowlists[entryPoint]?.has(symbolName) ?? false,
+      });
+
+      assert.equal(coverage.issues.length, 1);
+      assert.match(
+        coverage.issues[0].message,
+        /Public runtime export "SubOnlyHelper" from "@angular-helpers\/alpha" is not documented/,
+      );
+    });
+  });
+
+  it('rejects entry points belonging to another package or prefix collisions with a file-scoped error', () => {
+    createTempLibsWorkspace((libsDir) => {
+      writeJsonFile(path.join(libsDir, 'core', 'ng-package.json'), {
+        lib: { entryFile: 'src/index.ts' },
+      });
+      writeJsonFile(path.join(libsDir, 'core', DOCS_ALLOWLIST_FILENAME), {
+        core: ['validHelper'],
+        'ai/adk': ['misplacedSymbol'],
+        'core-extra': ['prefixCollision'],
+        'core/': ['trailingSlash'],
+      });
+
+      const loaded = loadDocsExportAllowlists({ libsDir });
+      assert.equal(loaded.issues.length, 3);
+      for (const issue of loaded.issues) {
+        assert.equal(issue.file, 'libs/core/docs-allowlist.json');
+        assert.match(issue.message, /libs\/core\/docs-allowlist\.json/);
+        assert.match(issue.message, /does not belong to package "core"/);
+      }
+      assert.equal(loaded.allowlists.core?.has('validHelper'), true);
+      assert.equal(loaded.allowlists['ai/adk'], undefined);
+    });
+  });
+
+  it('rejects duplicate symbols within an entry point array', () => {
+    const result = parsePackageDocsAllowlist(
+      'worker-http',
+      JSON.stringify({
+        'worker-http/backend': ['WorkerHttpBackend', 'matchWorkerRoute', 'WorkerHttpBackend'],
+      }),
+      'libs/worker-http/docs-allowlist.json',
+    );
+
+    assert.equal(result.issues.length, 1);
+    assert.equal(result.issues[0].file, 'libs/worker-http/docs-allowlist.json');
+    assert.match(result.issues[0].message, /Duplicate allowlisted symbol "WorkerHttpBackend"/);
+    assert.match(result.issues[0].message, /worker-http\/backend/);
+  });
+
+  it('reports clear errors for invalid JSON syntax, non-object roots, non-array values, and invalid symbol entries', () => {
+    const invalidJson = parsePackageDocsAllowlist(
+      'core',
+      '{ invalid json',
+      'libs/core/docs-allowlist.json',
+    );
+    assert.equal(invalidJson.issues.length, 1);
+    assert.equal(invalidJson.issues[0].file, 'libs/core/docs-allowlist.json');
+    assert.match(invalidJson.issues[0].message, /Invalid JSON/);
+
+    const arrayRoot = parsePackageDocsAllowlist(
+      'core',
+      JSON.stringify(['notAnObject']),
+      'libs/core/docs-allowlist.json',
+    );
+    assert.equal(arrayRoot.issues.length, 1);
+    assert.match(arrayRoot.issues[0].message, /top-level JSON object/);
+
+    const invalidEntries = parsePackageDocsAllowlist(
+      'core',
+      JSON.stringify({
+        core: 'not-an-array',
+        'core/utils': ['validSymbol', '', '  padded  ', 42],
+      }),
+      'libs/core/docs-allowlist.json',
+    );
+    assert.equal(invalidEntries.issues.length, 4);
+    assert.match(invalidEntries.issues[0].message, /must map to an array/);
+    assert.match(invalidEntries.issues[1].message, /invalid symbol entry/);
+    assert.match(invalidEntries.issues[2].message, /invalid symbol entry/);
+    assert.match(invalidEntries.issues[3].message, /invalid symbol entry/);
+  });
+
+  it('loads all workspace allowlist shards under libs/ cleanly with zero validation issues', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const loaded = loadDocsExportAllowlists({ libsDir: path.join(repoRoot, 'libs') });
+
+    assert.deepEqual(loaded.issues, []);
+    assert.equal(loaded.loadedFiles.length, 9);
+    assert.equal(Object.keys(loaded.allowlists).length, 40);
+    const totalEntries = Object.values(loaded.allowlists).reduce((sum, set) => sum + set.size, 0);
+    assert.equal(totalEntries, 310);
   });
 });

@@ -1,0 +1,39 @@
+{
+  "openlayers/controls": [
+    "OlControlService",
+    "OlGeolocationControlComponent",
+    "OlRotateControlComponent"
+  ],
+  "openlayers/core": [
+    "OlMapService",
+    "OlZoneHelper",
+    "clearFeatureSyncCache",
+    "createVectorResource",
+    "featureToOlFeature",
+    "getMapViewProjection",
+    "olFeatureToFeature",
+    "resolveVectorSourceConfig",
+    "syncVectorSourceFeatures"
+  ],
+  "openlayers/interactions": [
+    "DrawInteractionService",
+    "InteractionStateService",
+    "MeasurementInteractionService",
+    "ModifyInteractionService",
+    "OlAccessibleInteractionBridge",
+    "OlDrawInteractionComponent",
+    "OlInteractionService",
+    "OlModifyInteractionComponent",
+    "SelectInteractionService",
+    "loadMeasurementInteractionService"
+  ],
+  "openlayers/layers": [
+    "DEFAULT_WEBGL_FLAT_STYLE",
+    "OlImageLayerComponent",
+    "OlLayerService",
+    "clearFeatureSyncCache",
+    "resolveVectorSourceConfig",
+    "syncVectorSourceFeatures"
+  ],
+  "openlayers/overlays": ["OlPopupService"]
+}
