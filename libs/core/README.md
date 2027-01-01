@@ -38,28 +38,28 @@ export class SearchBoxComponent {
 
 ## Core Primitives
 
-| Primitive / Entry Point                  | Category           | Description                                                                                                                                                 |
-| :--------------------------------------- | :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `debouncedSignal(source, ms)`            | **Signals**        | Delays propagation of signal updates until idle for `ms` milliseconds.                                                                                      |
-| `throttledSignal(source, ms)`            | **Signals**        | Limits signal emissions to at most once per `ms` window.                                                                                                    |
-| `previousSignal(source)`                 | **Signals**        | Tracks the previous emitted value of a signal without `effect()`.                                                                                           |
-| `timerSignal(delay, interval?)`          | **Signals**        | Reactive delay/interval signal with automatic `DestroyRef` cleanup.                                                                                         |
-| `signalMethod(fn, opts?)`                | **Signals**        | Typed side-effect runner accepting plain values or `Signal<T>` with auto cleanup.                                                                           |
-| `explicitEffect(deps, fn, opts?)`        | **Signals**        | Tracks an explicit tuple of signals/getters and runs `fn` inside `untracked()` with `onCleanup`, `defer`, and `browserOnly`.                                |
-| `mutationSignal(fn, opts?)`              | **Signals**        | Wraps async `Promise` workflows with reactive signals and race-condition guards.                                                                            |
-| `historySignal(source, opts?)`           | **Signals**        | Bounded local undo/redo history stacks for a `WritableSignal<T>`.                                                                                           |
-| `selectSignal(source, projector, opts?)` | **Signals**        | Derives a memoized readonly slice from one or more signals with custom equality.                                                                            |
-| `transferStateSignal(key, init, opts?)`  | **SSR / Signals**  | `WritableSignal<T>` that serializes to Angular `TransferState` on SSR and hydrates synchronously in the browser.                                            |
-| `assertInjector(fn, injector?, runner?)` | **DI / Context**   | Asserts an injection context or runs a callback inside an explicit `Injector`.                                                                              |
-| `createInjectionToken(factory, opts?)`   | **DI / Context**   | Creates a strongly typed `[injectFn, provideFn, token]` tuple for Angular DI.                                                                               |
-| `injectPlatform()`                       | **SSR / Platform** | SSR-safe access to `isBrowser`, `window`, and `document`.                                                                                                   |
-| `injectWorkerPool(url, opts?)`           | **Workers**        | Typed Web Worker pool with timeout, queueing, and main-thread fallback.                                                                                     |
-| `injectErrorBoundaryReporter()`          | **Resilience**     | Structured error reporting helper for Angular `@boundary` blocks.                                                                                           |
-| `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `linkedControlValue`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.                        |
-| `@angular-helpers/core/router`           | **Router**         | Reactive `injectParams`, `injectQueryParams`, `injectRouteData`, `injectFragment`, and `injectNavigationEnd` signals.                                       |
-| `@angular-helpers/core/rxjs-interop`     | **RxJS Interop**   | Optional tree-shakable `rxMethod` and `rxMutationSignal` for `HttpClient` and RxJS pipes.                                                                   |
-| `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, `getState`, `watchState`, call-state & entity helpers, `withStorageSync`, `withTransferState`, and `withDevtools`. |
-| `@angular-helpers/core/utils`            | **Utilities**      | Shared retry, assertion, and functional helpers.                                                                                                            |
+| Primitive / Entry Point                  | Category           | Description                                                                                                                                                        |
+| :--------------------------------------- | :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `debouncedSignal(source, ms)`            | **Signals**        | Delays propagation of signal updates until idle for `ms` milliseconds.                                                                                             |
+| `throttledSignal(source, ms)`            | **Signals**        | Limits signal emissions to at most once per `ms` window.                                                                                                           |
+| `previousSignal(source)`                 | **Signals**        | Tracks the previous emitted value of a signal without `effect()`.                                                                                                  |
+| `timerSignal(delay, interval?)`          | **Signals**        | Reactive delay/interval signal with automatic `DestroyRef` cleanup.                                                                                                |
+| `signalMethod(fn, opts?)`                | **Signals**        | Typed side-effect runner accepting plain values or `Signal<T>` with auto cleanup.                                                                                  |
+| `explicitEffect(deps, fn, opts?)`        | **Signals**        | Tracks an explicit tuple of signals/getters and runs `fn` inside `untracked()` with `onCleanup`, `defer`, and `browserOnly`.                                       |
+| `mutationSignal(fn, opts?)`              | **Signals**        | Wraps async `Promise` workflows with reactive signals and race-condition guards.                                                                                   |
+| `historySignal(source, opts?)`           | **Signals**        | Bounded local undo/redo history stacks for a `WritableSignal<T>`.                                                                                                  |
+| `selectSignal(source, projector, opts?)` | **Signals**        | Derives a memoized readonly slice from one or more signals with custom equality.                                                                                   |
+| `transferStateSignal(key, init, opts?)`  | **SSR / Signals**  | `WritableSignal<T>` that serializes to Angular `TransferState` on SSR and hydrates synchronously in the browser.                                                   |
+| `assertInjector(fn, injector?, runner?)` | **DI / Context**   | Asserts an injection context or runs a callback inside an explicit `Injector`.                                                                                     |
+| `createInjectionToken(factory, opts?)`   | **DI / Context**   | Creates a strongly typed `[injectFn, provideFn, token]` tuple for Angular DI.                                                                                      |
+| `injectPlatform()`                       | **SSR / Platform** | SSR-safe access to `isBrowser`, `window`, and `document`.                                                                                                          |
+| `injectWorkerPool(url, opts?)`           | **Workers**        | Typed Web Worker pool with timeout, queueing, and main-thread fallback.                                                                                            |
+| `injectErrorBoundaryReporter()`          | **Resilience**     | Structured error reporting helper for Angular `@boundary` blocks.                                                                                                  |
+| `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `linkedControlValue`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.                               |
+| `@angular-helpers/core/router`           | **Router**         | Reactive `injectParams`, `injectQueryParams`, `injectRouteData`, `injectRouteTitle`, `injectFragment`, `injectNavigationEnd`, and `injectNavigationState` signals. |
+| `@angular-helpers/core/rxjs-interop`     | **RxJS Interop**   | Optional tree-shakable `rxMethod` and `rxMutationSignal` for `HttpClient` and RxJS pipes.                                                                          |
+| `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, `getState`, `watchState`, call-state & entity helpers, `withStorageSync`, `withTransferState`, and `withDevtools`.        |
+| `@angular-helpers/core/utils`            | **Utilities**      | Shared retry, assertion, and functional helpers.                                                                                                                   |
 
 ---
 

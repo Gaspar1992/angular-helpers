@@ -697,4 +697,81 @@ describe('HomeComponent', () => {
       expect(link.textContent).not.toMatch(/[\u25b6\u23f9]/);
     }
   });
+
+  it('spans browser-web-apis and schematics across both columns at @2xl and renders schematics as a two-column tooling banner', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const featuredCard = host.querySelector<HTMLElement>('[data-testid="featured-package-card"]');
+    expect(featuredCard).toBeTruthy();
+    expect(featuredCard?.parentElement?.classList.contains('@2xl:col-span-2')).toBe(true);
+
+    const standardCards = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-testid="package-card"]'),
+    );
+    const schematicsCard = standardCards.find((card) =>
+      card.querySelector('h3')?.textContent?.includes('schematics'),
+    );
+    expect(schematicsCard).toBeTruthy();
+    expect(schematicsCard?.parentElement?.classList.contains('@2xl:col-span-2')).toBe(true);
+
+    const middleCards = standardCards.filter((card) => card !== schematicsCard);
+    expect(middleCards).toHaveLength(PACKAGES.length - 2);
+    for (const card of middleCards) {
+      expect(card.parentElement?.classList.contains('@2xl:col-span-2')).toBe(false);
+    }
+
+    const schematicsInnerGrid = schematicsCard?.firstElementChild as HTMLElement | null;
+    expect(schematicsInnerGrid?.classList.contains('grid-cols-1')).toBe(true);
+    expect(schematicsInnerGrid?.classList.contains('@2xl:grid-cols-2')).toBe(true);
+
+    const schematicsPanel = schematicsCard?.querySelector<HTMLElement>(
+      '[data-testid="schematics-highlights-panel"]',
+    );
+    expect(schematicsPanel).toBeTruthy();
+    expect(schematicsPanel?.querySelector('h4')?.textContent?.trim()).toBe('Included schematics');
+    expect(schematicsPanel?.querySelectorAll('ul > li')).toHaveLength(3);
+
+    const schematicsFooter = schematicsCard?.querySelector<HTMLElement>(
+      '[data-testid="schematics-card-footer"]',
+    );
+    expect(schematicsFooter).toBeTruthy();
+    expect(
+      schematicsPanel!.compareDocumentPosition(schematicsFooter!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('places featured-package-card action links after featured-highlights-panel in DOM order', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const featuredCard = host.querySelector<HTMLElement>('[data-testid="featured-package-card"]');
+    const highlightsPanel = featuredCard?.querySelector<HTMLElement>(
+      '[data-testid="featured-highlights-panel"]',
+    );
+    const footer = featuredCard?.querySelector<HTMLElement>('[data-testid="featured-card-footer"]');
+
+    expect(highlightsPanel).toBeTruthy();
+    expect(footer).toBeTruthy();
+    expect(footer?.textContent).toContain('Explore documentation');
+    expect(footer?.textContent).toContain('Live Demo');
+    expect(
+      highlightsPanel!.compareDocumentPosition(footer!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

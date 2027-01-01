@@ -236,11 +236,12 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     @apply inline-flex items-center justify-center font-bold transition-all duration-200 active:scale-95;
     cursor: pointer;
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled='true'] {
       @apply cursor-not-allowed scale-100!;
     }
 
-    &:not(.btn):disabled {
+    &:not(.btn):is(:disabled, [aria-disabled='true']) {
       @apply opacity-30;
     }
   }
@@ -261,9 +262,10 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     .btn-warning,
     .btn-error,
     :disabled,
-    .btn-disabled
+    .btn-disabled,
+    [aria-disabled='true']
   ),
-  .btn-secondary:not(:disabled, .btn-disabled) {
+  .btn-secondary:not(:disabled, .btn-disabled, [aria-disabled='true']) {
     border-color: var(--ah-border-control);
   }
 
@@ -822,7 +824,8 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       .btn-warning,
       .btn-error,
       :disabled,
-      .btn-disabled
+      .btn-disabled,
+      [aria-disabled='true']
     ) {
       --btn-border: var(--ah-border-control);
       border-color: var(--ah-border-control);

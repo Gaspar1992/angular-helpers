@@ -28,6 +28,21 @@ export {
 } from './inject-fragment';
 export { injectNavigationEnd, type InjectNavigationEndOptions } from './inject-navigation-end';
 export {
+  injectNavigationState,
+  type InjectNavigationStateOptions,
+  type NavigationState,
+  type NavigationStateEvent,
+  type NavigationStatus,
+} from './inject-navigation-state';
+export {
+  injectRouteTitle,
+  type InjectRouteTitleDefaultOptions,
+  type InjectRouteTitleOptions,
+  type InjectRouteTitleTransformDefaultOptions,
+  type InjectRouteTitleTransformOptions,
+} from './inject-route-title';
+export type { RouteScope } from './router-signal.internal';
+export {
   LINKED_QUERY_PARAM_CONFIG,
   linkedQueryParam,
   paramToBoolean,

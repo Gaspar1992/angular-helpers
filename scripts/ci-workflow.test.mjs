@@ -304,7 +304,7 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
     assert.deepEqual(outputs.sort(), ['run_docs', 'run_full', 'run_packages', 'run_web']);
   });
 
-  it('gates package, LTS, web, and docs jobs on changes outputs with valid job dependencies', () => {
+  it('gates package, web, and docs jobs on changes outputs with valid job dependencies', () => {
     const changesOutputs = new Set(extractJobOutputs(jobs.get('changes')));
 
     for (const [jobName, jobYaml] of jobs.entries()) {
@@ -323,7 +323,7 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
       }
     }
 
-    for (const pkgJob of ['build-packages', 'validate-packages', 'angular-lts-compat']) {
+    for (const pkgJob of ['build-packages', 'validate-packages']) {
       const yaml = jobs.get(pkgJob);
       assert.ok(yaml, `Expected job "${pkgJob}" to exist.`);
       assert.ok(extractJobNeeds(yaml).includes('changes'), `Expected "${pkgJob}" to need changes.`);

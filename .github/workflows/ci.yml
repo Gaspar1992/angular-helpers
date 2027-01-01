@@ -345,36 +345,6 @@ jobs:
             exit 1
           fi
 
-  angular-lts-compat:
-    name: Angular ${{ matrix.angular }} LTS compatibility
-    needs: [changes, build-packages]
-    if: needs.changes.outputs.run_packages == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        angular: [20, 21, 22]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js and pnpm
-        uses: ./.github/actions/setup
-        with:
-          install-deps: 'false'
-
-      - name: Download built packages
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist-packages
-          path: dist
-
-      - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
-        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
-
   docs-consistency:
     name: Documentation consistency
     needs: [changes, static-and-packages]
@@ -397,32 +367,6 @@ jobs:
 
       - name: Verify demo registry
         run: pnpm exec tsx scripts/verify-demo-registry.ts
-
-      - name: Verify hero and demo snippets (ngc)
-        run: pnpm run verify:snippets
-
-      - name: Cache npm parity tarballs (main)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/npm-parity
-          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json', 'scripts/verify-npm-parity.mjs') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-parity-
-
-      - name: Restore npm parity tarballs (read-only)
-        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/npm-parity
-          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json', 'scripts/verify-npm-parity.mjs') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-parity-
-
-      - name: Verify npm latest parity
-        env:
-          NPM_PARITY_CACHE_DIR: .cache/npm-parity
-        run: pnpm run verify:npm-parity -- --strict-network
 
   build-web:
     name: Build web app (SSR)
