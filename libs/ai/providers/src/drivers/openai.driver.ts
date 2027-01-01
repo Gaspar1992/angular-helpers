@@ -13,7 +13,6 @@ import {
   encodeAudioPart,
   encodeImagePart,
   hasMediaParts,
-  messagesHaveMediaParts,
   wirePartsToText,
 } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
@@ -32,6 +31,7 @@ import {
   serializeFunctionTools,
 } from '../tool-utils';
 import {
+  buildMultimodalWireRequest,
   buildWireChunk,
   buildWireUsage,
   mapPlainPromptMessages,
@@ -308,78 +308,31 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
   streamFormat: 'sse',
   supportsToolCalling: true,
   supportedModalities: ['text', 'image', 'audio'],
-  buildRequest({
-    config,
-    messages,
-    normalizedMessages,
-    normalizedChatParts,
-    chatMessages,
-    tools,
-    options,
-    sampling,
-    responseConstraint,
-    stream,
-  }) {
-    if (chatMessages && normalizedChatParts !== undefined) {
-      const serializedMessages = chatMessages.map((msg) =>
-        serializeOpenAiChatMessageSync(msg, normalizedChatParts),
-      );
-      return assembleOpenAiRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!chatMessages && normalizedMessages) {
-      const serializedMessages = normalizedMessages.map((msg) => ({
-        role: msg.role,
-        content: serializeOpenAiWireContent(msg.content),
-      }));
-      return assembleOpenAiRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!messagesHaveMediaParts(messages, chatMessages)) {
-      const serializedMessages = chatMessages
-        ? chatMessages.map((msg) => serializeOpenAiChatMessageSync(msg))
-        : mapPlainPromptMessages(messages);
-      return assembleOpenAiRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    return (async () => {
-      const serializedMessages = chatMessages
-        ? await Promise.all(chatMessages.map(serializeOpenAiChatMessageAsync))
-        : await Promise.all(messages.map(serializeOpenAiPromptMessageAsync));
-      return assembleOpenAiRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    })();
+  buildRequest(ctx) {
+    return buildMultimodalWireRequest(ctx, {
+      serializeChatSync: (chatMessages, normalizedChatParts) =>
+        chatMessages.map((msg) => serializeOpenAiChatMessageSync(msg, normalizedChatParts)),
+      serializeNormalized: (normalizedMessages) =>
+        normalizedMessages.map((msg) => ({
+          role: msg.role,
+          content: serializeOpenAiWireContent(msg.content),
+        })),
+      serializePlainPrompt: mapPlainPromptMessages,
+      serializeChatAsync: (chatMessages) =>
+        Promise.all(chatMessages.map(serializeOpenAiChatMessageAsync)),
+      serializePromptAsync: (messages) =>
+        Promise.all(messages.map(serializeOpenAiPromptMessageAsync)),
+      assemble: (serializedMessages) =>
+        assembleOpenAiRequest(
+          ctx.config,
+          serializedMessages,
+          ctx.options,
+          ctx.sampling,
+          ctx.tools,
+          ctx.responseConstraint,
+          ctx.stream,
+        ),
+    });
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {
