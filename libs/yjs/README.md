@@ -40,15 +40,16 @@ export class CollabNoteComponent {
 
 ## Secondary Entry Points & Primitives
 
-| Primitive / Entry Point                            | Description                                                                                                            |
-| :------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| `YjsDocService` / `provideYjsDoc(name?, options?)` | Lifecycle-managed default & named `Y.Doc` registry with reference-counted teardown (`getDoc`, `hasDoc`, `destroyDoc`). |
-| `yjsSignal`                                        | Bidirectional Angular `WritableSignal` bound to `Y.Map`, `Y.Array`, or `Y.Text` shared types.                          |
-| `injectYjsUndoManager`                             | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).                                        |
-| `YjsTextDirective`                                 | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.                                         |
-| `@angular-helpers/yjs/websocket`                   | `injectYjsWebsocket` adapter for `y-websocket` with connection status and sync signals.                                |
-| `@angular-helpers/yjs/indexeddb`                   | `injectYjsIndexeddb` adapter for offline-first local CRDT persistence and hydration signals.                           |
-| `@angular-helpers/yjs/awareness`                   | SSR-safe presence & cursor state signals via `injectYjsAwareness`.                                                     |
+| Primitive / Entry Point                            | Description                                                                                                                    |
+| :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| `YjsDocService` / `provideYjsDoc(name?, options?)` | Lifecycle-managed default & named `Y.Doc` registry with reference-counted teardown (`getDoc`, `hasDoc`, `destroyDoc`).         |
+| `yjsSignal`                                        | Bidirectional Angular `WritableSignal` bound to `Y.Map`, `Y.Array`, or `Y.Text` shared types.                                  |
+| `injectYjsUndoManager`                             | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).                                                |
+| `YjsTextDirective`                                 | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.                                                 |
+| `@angular-helpers/yjs/websocket`                   | `injectYjsWebsocket` adapter for `y-websocket` with connection status and sync signals.                                        |
+| `@angular-helpers/yjs/indexeddb`                   | `injectYjsIndexeddb` adapter for offline-first local CRDT persistence and hydration signals.                                   |
+| `@angular-helpers/yjs/broadcast-channel`           | `injectYjsBroadcastChannel` zero-dependency cross-tab `Y.Doc` sync over native `BroadcastChannel` with state-vector handshake. |
+| `@angular-helpers/yjs/awareness`                   | SSR-safe presence & cursor state signals via `injectYjsAwareness`.                                                             |
 
 ---
 

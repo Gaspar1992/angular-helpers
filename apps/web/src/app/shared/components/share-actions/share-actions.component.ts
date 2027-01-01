@@ -57,7 +57,8 @@ function sanitizeShareUrl(raw: string): string {
       [class]="
         layout() === 'menu'
           ? 'flex flex-col gap-1'
-          : 'inline-flex flex-wrap items-center ' + (compact() ? 'gap-1.5' : 'gap-2')
+          : 'inline-flex flex-wrap items-center ' +
+            (compact() || isIconOnly() ? 'gap-1.5' : 'gap-2')
       "
     >
       <a
@@ -69,12 +70,15 @@ function sanitizeShareUrl(raw: string): string {
         [attr.role]="layout() === 'menu' ? 'menuitem' : null"
         [attr.tabindex]="layout() === 'menu' ? 0 : null"
         [attr.aria-label]="linkedInAriaLabel()"
+        [attr.title]="isIconOnly() ? linkedInLabel() : null"
         data-testid="share-linkedin"
       >
-        <span>{{ linkedInLabel() }}</span>
+        @if (!isIconOnly()) {
+          <span>{{ linkedInLabel() }}</span>
+        }
         <app-external-link-icon
-          [size]="compact() && layout() !== 'menu' ? 11 : 12"
-          [class.opacity-75]="linkedInVariant() !== 'primary'"
+          [size]="isIconOnly() ? 14 : compact() && layout() !== 'menu' ? 11 : 12"
+          [class.opacity-75]="!isIconOnly() && linkedInVariant() !== 'primary'"
         />
       </a>
       <button
@@ -84,9 +88,65 @@ function sanitizeShareUrl(raw: string): string {
         [attr.role]="layout() === 'menu' ? 'menuitem' : null"
         [attr.tabindex]="layout() === 'menu' ? -1 : null"
         [attr.aria-label]="copyAriaLabel()"
+        [attr.title]="isIconOnly() ? copyButtonLabel() : null"
         data-testid="share-copy-link"
       >
-        {{ copyButtonLabel() }}
+        @if (isIconOnly()) {
+          @if (copied()) {
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              data-testid="share-copy-icon-copied"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          } @else if (copyFailed()) {
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              data-testid="share-copy-icon-failed"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+          } @else {
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              data-testid="share-copy-icon-link"
+            >
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          }
+        } @else {
+          {{ copyButtonLabel() }}
+        }
       </button>
     </div>
   `,
@@ -96,11 +156,14 @@ export class ShareActionsComponent {
   readonly url = input<string>('');
   readonly subject = input<string>('page');
   readonly compact = input<boolean>(false);
+  readonly iconOnly = input<boolean>(false);
   readonly layout = input<'row' | 'menu'>('row');
   readonly linkedInVariant = input<'default' | 'primary'>('default');
   readonly utmCampaign = input<string>('');
   readonly locale = input<'en' | 'es'>('en');
   readonly actionCompleted = output<'linkedin' | 'copy'>();
+
+  protected readonly isIconOnly = computed(() => this.iconOnly() && this.layout() !== 'menu');
 
   private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
   readonly copyFailed = this.clipboardCopy.copyFailed;
@@ -203,6 +266,9 @@ export class ShareActionsComponent {
     if (this.layout() === 'menu') {
       return 'flex w-full items-center justify-between gap-2 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-base-content/90 hover:bg-base-content/5 hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
     }
+    if (this.isIconOnly()) {
+      return 'inline-flex items-center justify-center w-8 h-8 rounded-full bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+    }
     if (this.compact()) {
       return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
     }
@@ -216,6 +282,14 @@ export class ShareActionsComponent {
     if (this.layout() === 'menu') {
       const tone = this.copyFailed() ? 'text-error' : 'text-base-content/90';
       return `flex w-full items-center justify-between gap-2 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold ${tone} hover:bg-base-content/5 hover:text-primary transition-colors whitespace-nowrap cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2`;
+    }
+    if (this.isIconOnly()) {
+      const tone = this.copyFailed()
+        ? 'border-error/40 text-error'
+        : this.copied()
+          ? 'border-primary text-primary'
+          : 'border-border-control text-base-content/85';
+      return `inline-flex items-center justify-center w-8 h-8 rounded-full bg-base-200/80 border ${tone} hover:border-primary hover:text-primary transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2`;
     }
     if (this.compact()) {
       const tone = this.copyFailed()

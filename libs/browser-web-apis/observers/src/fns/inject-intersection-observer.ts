@@ -6,12 +6,12 @@ import {
   type PausableOptions,
 } from '@angular-helpers/core';
 
-import { type IntersectionObserverOptions } from '../services/intersection-observer.service';
+import type { IntersectionObserverOptions } from '../services/intersection-observer.service';
 import {
   intersectionObserverStream,
   isIntersectionObserverSupported,
 } from '../utils/intersection-observer.utils';
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 import { observeElementSignal } from './observe-element-signal.internal';
 
 export interface IntersectionRef extends Pausable {

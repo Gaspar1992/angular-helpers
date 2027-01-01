@@ -15,6 +15,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+import { HorizontalScrollStripDirective } from '../../shared/directives/horizontal-scroll-strip.directive';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -103,6 +104,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RouterOutlet,
     PackageIconComponent,
     DialogFocusTrapDirective,
+    HorizontalScrollStripDirective,
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
     RovingFocusDirective,
@@ -122,20 +124,37 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     >
       <!-- Desktop Slim Subnav (hidden below lg) -->
       <div
+        #desktopHeader
         role="region"
         aria-label="Demo controls"
         class="demo-header hidden lg:block sticky top-[56px] z-[90] h-[44px]"
       >
         <div class="max-width-container h-full flex items-center justify-between gap-2 xl:gap-3">
-          <nav class="flex items-center gap-0.5 min-w-0" aria-label="Demo sections">
+          <nav
+            #desktopNavScroll="appHorizontalScroll"
+            appHorizontalScroll
+            class="demo-nav-scroll flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar scroll-px-6"
+            [class.demo-nav-scroll--fade-right]="
+              desktopNavScroll.canScrollRight() && !desktopNavScroll.canScrollLeft()
+            "
+            [class.demo-nav-scroll--fade-left]="
+              desktopNavScroll.canScrollLeft() && !desktopNavScroll.canScrollRight()
+            "
+            [class.demo-nav-scroll--fade-both]="
+              desktopNavScroll.canScrollLeft() && desktopNavScroll.canScrollRight()
+            "
+            aria-label="Demo sections"
+            (scroll)="onDesktopNavScroll()"
+            (focusin)="onDesktopNavFocusIn($event, desktopNavScroll)"
+          >
             @for (group of groups; track group.label) {
               @if (group.items) {
                 <!-- Dropdown Group -->
                 <div
-                  class="relative"
+                  class="relative shrink-0"
                   tabindex="-1"
                   data-demo-dropdown-root
-                  (mouseenter)="openDropdown(group.label)"
+                  (mouseenter)="openDropdown(group.label, menuTrigger)"
                   (mouseleave)="scheduleClose(group.label)"
                   (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
                 >
@@ -146,9 +165,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                     [class.demo-nav-item--active]="isActiveGroup(group)"
                     [attr.aria-expanded]="openGroup() === group.label"
                     aria-haspopup="menu"
-                    (click)="toggleGroup(group.label)"
+                    (click)="toggleGroup(group.label, menuTrigger)"
                     (keydown.arrowDown)="
-                      $event.preventDefault(); openMenuAndFocusFirst(group.label)
+                      $event.preventDefault(); openMenuAndFocusFirst(group.label, menuTrigger)
                     "
                   >
                     <app-package-icon [pkg]="groupIconId(group)" [size]="15" />
@@ -170,39 +189,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                       <path d="m6 9 6 6 6-6" />
                     </svg>
                   </button>
-                  @if (dropdownOpen() === group.label) {
-                    <div
-                      class="absolute top-full left-1/2 -translate-x-1/2 pt-2 z-110"
-                      (mouseenter)="cancelClose()"
-                      (mouseleave)="scheduleClose(group.label)"
-                    >
-                      <div
-                        class="demo-dropdown"
-                        role="menu"
-                        [attr.aria-label]="group.label"
-                        appRovingFocus="vertical"
-                        [manageTabindex]="true"
-                      >
-                        <div class="demo-dropdown__label" role="presentation" aria-hidden="true">
-                          {{ group.label }}
-                        </div>
-                        @for (item of group.items; track item.path; let i = $index) {
-                          <a
-                            [routerLink]="item.path"
-                            routerLinkActive="demo-dropdown__item--active"
-                            ariaCurrentWhenActive="page"
-                            class="demo-dropdown__item"
-                            role="menuitem"
-                            [attr.tabindex]="i === 0 ? 0 : -1"
-                            (click)="dropdownOpen.set(null)"
-                          >
-                            <span class="demo-dropdown__dot" aria-hidden="true"></span>
-                            {{ item.label }}
-                          </a>
-                        }
-                      </div>
-                    </div>
-                  }
                 </div>
               } @else {
                 <!-- Simple Link -->
@@ -211,7 +197,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                   routerLinkActive="demo-nav-item--active"
                   ariaCurrentWhenActive="page"
                   [routerLinkActiveOptions]="{ exact: group.path === '/demo' }"
-                  class="demo-nav-item"
+                  class="demo-nav-item shrink-0"
                 >
                   <app-package-icon [pkg]="groupIconId(group)" [size]="15" />
                   <span>{{ group.label }}</span>
@@ -230,6 +216,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               [url]="currentUrl()"
               subject="demo"
               [compact]="true"
+              [iconOnly]="true"
               utmCampaign="demo-share"
             />
 
@@ -300,6 +287,45 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             }
           </div>
         </div>
+
+        @if (activeDropdownGroup(); as activeGroup) {
+          <div
+            class="absolute top-full -translate-x-1/2 pt-2 z-110"
+            [style.left.px]="dropdownLeftPx()"
+            data-demo-dropdown-root
+            (mouseenter)="cancelClose()"
+            (mouseleave)="scheduleClose(activeGroup.label)"
+          >
+            <div
+              #desktopDropdownMenu
+              class="demo-dropdown"
+              role="menu"
+              tabindex="-1"
+              [attr.aria-label]="activeGroup.label"
+              appRovingFocus="vertical"
+              [manageTabindex]="true"
+              (keydown.escape)="closeActiveMenuAndRestoreFocus($event)"
+            >
+              <div class="demo-dropdown__label" role="presentation" aria-hidden="true">
+                {{ activeGroup.label }}
+              </div>
+              @for (item of activeGroup.items; track item.path; let i = $index) {
+                <a
+                  [routerLink]="item.path"
+                  routerLinkActive="demo-dropdown__item--active"
+                  ariaCurrentWhenActive="page"
+                  class="demo-dropdown__item"
+                  role="menuitem"
+                  [attr.tabindex]="i === 0 ? 0 : -1"
+                  (click)="closeDropdown()"
+                >
+                  <span class="demo-dropdown__dot" aria-hidden="true"></span>
+                  {{ item.label }}
+                </a>
+              }
+            </div>
+          </div>
+        }
       </div>
 
       <!-- Main Content with Error Boundary -->
@@ -642,6 +668,24 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       }
 
       /* ─── Desktop Slim Subnav Items ───────────────────── */
+      .demo-nav-scroll--fade-right {
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+      }
+
+      .demo-nav-scroll--fade-left {
+        mask-image: linear-gradient(to right, transparent, #000 28px);
+      }
+
+      .demo-nav-scroll--fade-both {
+        mask-image: linear-gradient(
+          to right,
+          transparent,
+          #000 28px,
+          #000 calc(100% - 28px),
+          transparent
+        );
+      }
+
       .demo-nav-item {
         display: inline-flex;
         align-items: center;
@@ -1011,14 +1055,24 @@ export class DemoLayoutComponent {
   protected readonly groups = DEMO_GROUPS;
   protected dropdownOpen = signal<string | null>(null);
   protected readonly openGroup = this.dropdownOpen;
+  protected readonly dropdownLeftPx = signal(0);
+  protected readonly activeDropdownGroup = computed(() => {
+    const open = this.dropdownOpen();
+    if (!open) return null;
+    return this.groups.find((group) => group.items && group.label === open) ?? null;
+  });
   protected readonly mobileSheetOpen = signal(false);
   protected readonly mobileOverflowOpen = signal(false);
   protected readonly installPopoverSource = signal<'desktop' | 'mobile' | null>(null);
 
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
+  private activeDropdownTrigger: HTMLButtonElement | null = null;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
-  private readonly activeMenu = viewChild(RovingFocusDirective);
+  private readonly desktopHeader = viewChild<ElementRef<HTMLElement>>('desktopHeader');
+  private readonly activeMenu = viewChild('desktopDropdownMenu', {
+    read: RovingFocusDirective,
+  });
   private readonly mobileOverflowMenu = viewChild('mobileOverflowMenu', {
     read: RovingFocusDirective,
   });
@@ -1079,7 +1133,7 @@ export class DemoLayoutComponent {
         takeUntilDestroyed(),
       )
       .subscribe(() => {
-        this.dropdownOpen.set(null);
+        this.closeDropdown();
         this.installPopoverSource.set(null);
         this.mobileOverflowOpen.set(false);
         if (this.mobileSheetOpen()) {
@@ -1099,19 +1153,26 @@ export class DemoLayoutComponent {
     return raw.replace(/^\/demo\//, '');
   }
 
-  protected toggleGroup(label: string): void {
+  protected toggleGroup(label: string, trigger?: HTMLButtonElement): void {
     this.cancelClose();
-    this.dropdownOpen.update((current) => (current === label ? null : label));
+    if (this.dropdownOpen() === label) {
+      this.closeDropdown();
+      return;
+    }
+    this.openDropdown(label, trigger);
   }
 
-  protected openDropdown(label: string): void {
+  protected openDropdown(label: string, trigger?: HTMLButtonElement): void {
     this.cancelClose();
+    if (trigger) {
+      this.activeDropdownTrigger = trigger;
+      this.updateDropdownPosition(trigger);
+    }
     this.dropdownOpen.set(label);
   }
 
-  protected openMenuAndFocusFirst(label: string): void {
-    this.cancelClose();
-    this.dropdownOpen.set(label);
+  protected openMenuAndFocusFirst(label: string, trigger?: HTMLButtonElement): void {
+    this.openDropdown(label, trigger);
     afterNextRender(
       () => {
         this.activeMenu()?.focusFirst();
@@ -1120,19 +1181,68 @@ export class DemoLayoutComponent {
     );
   }
 
+  protected closeDropdown(): void {
+    this.cancelClose();
+    this.dropdownOpen.set(null);
+    this.activeDropdownTrigger = null;
+  }
+
   protected closeMenuAndRestoreFocus(trigger: HTMLButtonElement): void {
     if (this.dropdownOpen() !== null) {
-      this.cancelClose();
-      this.dropdownOpen.set(null);
+      this.closeDropdown();
       trigger.focus();
+    }
+  }
+
+  protected closeActiveMenuAndRestoreFocus(event?: Event): void {
+    if (this.dropdownOpen() !== null) {
+      event?.stopPropagation();
+      const trigger = this.activeDropdownTrigger;
+      this.closeDropdown();
+      if (trigger?.isConnected) {
+        trigger.focus();
+      }
+    }
+  }
+
+  protected onDesktopNavScroll(): void {
+    if (this.dropdownOpen() !== null) {
+      this.closeDropdown();
+    }
+  }
+
+  protected onDesktopNavFocusIn(
+    event: FocusEvent,
+    scrollStrip: HorizontalScrollStripDirective,
+  ): void {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.classList.contains('demo-nav-item')) {
+      scrollStrip.scrollElementIntoView(target);
     }
   }
 
   protected scheduleClose(_label: string): void {
     this.cancelClose();
     this.closeTimeout = setTimeout(() => {
-      this.dropdownOpen.set(null);
+      this.closeDropdown();
     }, 150);
+  }
+
+  private updateDropdownPosition(trigger: HTMLButtonElement): void {
+    const headerEl = this.desktopHeader()?.nativeElement;
+    if (!headerEl) return;
+
+    const headerRect = headerEl.getBoundingClientRect();
+    const triggerRect = trigger.getBoundingClientRect();
+    const center = triggerRect.left + triggerRect.width / 2 - headerRect.left;
+    const halfPanelWidth = 116;
+
+    if (headerRect.width > halfPanelWidth * 2) {
+      const clamped = Math.min(Math.max(center, halfPanelWidth), headerRect.width - halfPanelWidth);
+      this.dropdownLeftPx.set(Math.round(clamped));
+    } else {
+      this.dropdownLeftPx.set(Math.round(center));
+    }
   }
 
   protected cancelClose(): void {
@@ -1267,8 +1377,7 @@ export class DemoLayoutComponent {
     }
     if (this.dropdownOpen() !== null) {
       if (!(target instanceof Element && target.closest('[data-demo-dropdown-root]'))) {
-        this.cancelClose();
-        this.dropdownOpen.set(null);
+        this.closeDropdown();
       }
     }
   }
@@ -1287,8 +1396,7 @@ export class DemoLayoutComponent {
       return;
     }
     if (this.dropdownOpen() !== null) {
-      this.cancelClose();
-      this.dropdownOpen.set(null);
+      this.closeDropdown();
     }
   }
 }

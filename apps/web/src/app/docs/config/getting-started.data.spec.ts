@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generated';
 import { PACKAGES } from '../../core/config/packages.data';
 import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
@@ -12,6 +13,17 @@ import {
   getNpmPackageUrl,
   getV22NewApisByLibrary,
 } from './getting-started.data';
+
+function formatAngularPeerRange(peerRange: string | undefined): string {
+  const majors = new Set<number>();
+  for (const match of (peerRange ?? '').matchAll(/(?:^|[\s|^~>=<])(\d+)\.\d+\.\d+/g)) {
+    majors.add(Number(match[1]));
+  }
+  const sorted = [...majors].sort((a, b) => a - b);
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  return min === max ? `v${min}` : `v${min}–v${max}`;
+}
 
 describe('getting-started.data', () => {
   it('builds valid npmjs.com URLs for scoped packages', () => {
@@ -37,28 +49,24 @@ describe('getting-started.data', () => {
     expect(versions).toEqual(['Angular v22', 'Angular v21', 'Angular v20']);
 
     const v21Libs = getNavLibrariesForVersion(AngularVersion.v21);
-    const v21Ids = new Set(v21Libs.map((lib) => lib.id));
     expect(V21_DOCUMENTED_PACKAGE_COUNT).toBe(v21Libs.length);
+    expect(V21_DOCUMENTED_PACKAGE_COUNT).toBe(PACKAGE_COMPATIBILITY_MATRIX.length);
 
     const v21Row = ANGULAR_VERSION_MATRIX.find((row) => row.angular === 'Angular v21');
     expect(v21Row?.packageSupport).toBe(
-      `${v21Libs.length} of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages (v21 API docs)`,
+      `All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages (v21 API docs)`,
     );
-    expect(v21Row?.packageSupport).not.toContain(`All ${PACKAGE_COMPATIBILITY_MATRIX.length}`);
-    expect(v21Row?.notes).toContain('@angular-helpers/yjs');
-    expect(v21Row?.notes).toContain('@angular-helpers/testing');
+    expect(v21Row?.notes).not.toContain('@angular-helpers/yjs');
+    expect(v21Row?.notes).not.toContain('@angular-helpers/testing');
 
     for (const entry of PACKAGE_COMPATIBILITY_MATRIX) {
-      if (v21Ids.has(entry.id)) {
-        expect(entry.angularRange).toBe('v20–v22');
-      } else {
-        expect(entry.angularRange).toBe('v22 docs only');
-      }
+      expect(entry.angularRange).not.toBe('v22 docs only');
     }
   });
 
-  it('covers every workspace package and stays aligned with libs/*/package.json external peers', () => {
+  it('covers every workspace package and stays aligned with libs/*/package.json Angular and external peers', () => {
     expect(PACKAGE_COMPATIBILITY_MATRIX.length).toBe(PACKAGES.length);
+    const discoveredById = new Map(DISCOVERED_PACKAGES.map((pkg) => [pkg.id, pkg]));
 
     const workspaceRoot = resolve(import.meta.dirname, '../../../../../..');
     for (const entry of PACKAGE_COMPATIBILITY_MATRIX) {
@@ -70,6 +78,13 @@ describe('getting-started.data', () => {
       };
 
       expect(pkgJson.name).toBe(entry.npmPackage);
+
+      const angularPeerRange =
+        pkgJson.peerDependencies?.['@angular/core'] ??
+        pkgJson.peerDependencies?.['@angular-devkit/core'];
+      const expectedAngularRange = formatAngularPeerRange(angularPeerRange);
+      expect(entry.angularRange).toBe(expectedAngularRange);
+      expect(discoveredById.get(entry.id)?.angularRange).toBe(`Angular ${expectedAngularRange}`);
 
       const expectedExternalPeers = Object.entries(pkgJson.peerDependencies ?? {})
         .filter(
@@ -93,14 +108,18 @@ describe('getting-started.data', () => {
     }
   });
 
-  it('collects all APIs introduced in Angular v22 dynamically from DOCS_NAV_LIBRARIES', () => {
+  it('collects only APIs introduced in Angular v22 dynamically from DOCS_NAV_LIBRARIES', () => {
     const groups = getV22NewApisByLibrary();
+    const groupIds = groups.map((group) => group.libraryId);
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
     const expectedTotal = DOCS_NAV_LIBRARIES.flatMap((lib) => lib.sections)
       .flatMap((section) => section.items)
       .filter((item) => item.since === AngularVersion.v22).length;
     expect(groups.length).toBeGreaterThan(0);
+    expect(groupIds).not.toContain('yjs');
+    expect(groupIds).not.toContain('testing');
+    expect(groupIds).toContain('ai');
     expect(total).toBe(expectedTotal);
-    expect(total).toBeGreaterThanOrEqual(34);
+    expect(total).toBeGreaterThan(0);
   });
 });
