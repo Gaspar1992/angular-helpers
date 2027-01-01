@@ -32,7 +32,7 @@ on:
     branches:
       - main
     paths:
-      - 'libs/**/package.json'
+      - 'libs/*/package.json'
 
 env:
   NX_DAEMON: 'false'
@@ -44,8 +44,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-version-changes:
+    name: Detect Package Version Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should_release: ${{ steps.detect.outputs.should_release }}
+      changed_packages: ${{ steps.detect.outputs.changed_packages }}
+      target_packages: ${{ steps.detect.outputs.target_packages }}
+    steps:
+      - name: Checkout Repository
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        if: github.event_name == 'push'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Detect changed package versions
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          DISPATCH_PACKAGE: ${{ github.event.inputs.package || 'all' }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "changed_packages=" >> "$GITHUB_OUTPUT"
+            echo "target_packages=${DISPATCH_PACKAGE}" >> "$GITHUB_OUTPUT"
+            echo "Manual workflow_dispatch triggered for target: ${DISPATCH_PACKAGE}"
+          else
+            node scripts/detect-version-changes.mjs
+          fi
+
   build:
     name: Build & Validate Packages
+    needs: detect-version-changes
+    if: needs.detect-version-changes.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -132,6 +176,8 @@ jobs:
 
   unit-tests:
     name: Unit tests (shard ${{ matrix.shard }}/4)
+    needs: detect-version-changes
+    if: needs.detect-version-changes.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -165,7 +211,7 @@ jobs:
   unit-tests-merge:
     name: Unit tests (merge and coverage)
     needs: unit-tests
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (needs.unit-tests.result == 'success' || needs.unit-tests.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -205,7 +251,7 @@ jobs:
 
   publish:
     name: Publish Packages
-    needs: [build, unit-tests, unit-tests-merge]
+    needs: [detect-version-changes, build, unit-tests, unit-tests-merge]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -265,7 +311,7 @@ jobs:
         id: publish
         run: node scripts/publish-packages.mjs --require-tarballs
         env:
-          TARGET_PACKAGE: ${{ github.event.inputs.package || 'all' }}
+          TARGET_PACKAGE: ${{ needs.detect-version-changes.outputs.target_packages }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           GH_TOKEN: ${{ github.token }}
 

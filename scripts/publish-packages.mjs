@@ -97,7 +97,7 @@ export function getPublishPackages(rootDir) {
   return ordered;
 }
 
-const targetPkg = process.env.TARGET_PACKAGE || 'all';
+const targetPkg = process.env.TARGET_PACKAGE === undefined ? 'all' : process.env.TARGET_PACKAGE;
 const isDryRun = process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run');
 const requireTarballsDefault = process.argv.includes('--require-tarballs');
 
@@ -339,6 +339,71 @@ function assertDryRunReleaseAssets({ hasTarball, hasChecksums, tag, tarballPath,
   }
 }
 
+/**
+ * Resolves `TARGET_PACKAGE` (single slug, comma-separated slugs, string array, `'all'`, or
+ * empty/`'none'`) against the topologically ordered list of publishable workspace packages.
+ *
+ * Returns a deduplicated list preserving the topological order of `packages`.
+ * Empty string or `'none'` fails closed by returning `[]` rather than expanding to `'all'`.
+ *
+ * @param {string | readonly string[] | undefined} targetPackage
+ * @param {readonly string[]} packages
+ * @returns {string[]}
+ */
+export function resolveTargetPackages(targetPackage, packages) {
+  if (targetPackage === undefined) {
+    return [...packages];
+  }
+
+  if (Array.isArray(targetPackage)) {
+    const requested = targetPackage.map((entry) => String(entry).trim()).filter(Boolean);
+    if (requested.length === 0) {
+      return [];
+    }
+    const invalid = requested.filter((slug) => !packages.includes(slug));
+    if (invalid.length > 0) {
+      throw new Error(
+        `Invalid TARGET_PACKAGE "${targetPackage.join(',')}". Allowed values: all, ${packages.join(', ')}`,
+      );
+    }
+    const requestedSet = new Set(requested);
+    return packages.filter((pkg) => requestedSet.has(pkg));
+  }
+
+  if (typeof targetPackage !== 'string') {
+    throw new Error(
+      `Invalid TARGET_PACKAGE "${String(targetPackage)}". Allowed values: all, ${packages.join(', ')}`,
+    );
+  }
+
+  const trimmed = targetPackage.trim();
+  if (trimmed === '' || trimmed === 'none') {
+    return [];
+  }
+  if (trimmed === 'all') {
+    return [...packages];
+  }
+
+  const requested = trimmed
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  if (requested.length === 0) {
+    return [];
+  }
+
+  const invalid = requested.filter((slug) => !packages.includes(slug));
+  if (invalid.length > 0) {
+    throw new Error(
+      `Invalid TARGET_PACKAGE "${targetPackage}". Allowed values: all, ${packages.join(', ')}`,
+    );
+  }
+
+  const requestedSet = new Set(requested);
+  return packages.filter((pkg) => requestedSet.has(pkg));
+}
+
 export async function main(options = {}) {
   const {
     targetPkg: targetPackage = targetPkg,
@@ -359,17 +424,21 @@ export async function main(options = {}) {
   } = options;
 
   const packages = providedPackages ?? getPublishPackages(rootDir);
-  logger.log(`📦 Publish check started. Target: ${targetPackage} | Dry run: ${dryRun}`);
+  const targetLabel = Array.isArray(targetPackage)
+    ? targetPackage.join(',') || '(none)'
+    : targetPackage || '(none)';
+  logger.log(`📦 Publish check started. Target: ${targetLabel} | Dry run: ${dryRun}`);
 
-  if (targetPackage !== 'all' && !packages.includes(targetPackage)) {
-    throw new Error(
-      `Invalid TARGET_PACKAGE "${targetPackage}". Allowed values: all, ${packages.join(', ')}`,
-    );
-  }
-
-  const packagesToProcess = targetPackage === 'all' ? packages : [targetPackage];
+  const packagesToProcess = resolveTargetPackages(targetPackage, packages);
   const publishedPackages = [];
   const publishedTarballs = new Set();
+
+  if (packagesToProcess.length === 0) {
+    logger.log('⏭️  No target packages specified. Skipping publish.');
+    writeOutput('published_packages', '');
+    writeOutput('published_tarballs', '');
+    return { publishedPackages: [], publishedTarballs: [] };
+  }
 
   try {
     for (const pkg of packagesToProcess) {
