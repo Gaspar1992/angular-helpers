@@ -1633,4 +1633,126 @@ export class FilePickerComponent {
   readonly fileList = computed(() => Array.from(this.dialog.files() ?? []));
 }`,
   },
+  {
+    id: 'inject-view-transition',
+    name: 'injectViewTransition',
+    symbolKind: 'function',
+    apiName: 'injectViewTransition',
+    description: `SSR-safe, motion-accessible signal primitive wrapping \`document.startViewTransition()\` with Angular \`ApplicationRef.tick()\` render coordination, automatic \`prefers-reduced-motion: reduce\` bypass (WCAG 2.2 SC 2.3.3), CSS View Transitions Level 2 \`types\` support with safe Level 1 fallback, and automatic \`DestroyRef\` cleanup.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport:
+      'Chrome 111+, Edge 111+, Safari 18+, Firefox 144+ (immediate fallback elsewhere + SSR)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['browser-capability', 'inject-event-listener'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Flushes ApplicationRef.tick() after updateCallback settles so the browser snapshots the updated Angular view before animating.',
+      'Respects prefers-reduced-motion: reduce by default (respectReducedMotion: true), bypassing document.startViewTransition and executing the callback immediately.',
+      'Supports CSS View Transitions Level 2 types metadata via start(cb, { types: [...] }) with automatic fallback to the Level 1 callback-only overload.',
+      'SSR-safe: executes updateCallback immediately on the server or unsupported browsers without touching the DOM.',
+    ],
+    methods: [
+      {
+        name: 'injectViewTransition',
+        signature: 'injectViewTransition(options?: ViewTransitionOptions): ViewTransitionRef',
+        description:
+          'Creates a reactive View Transitions API controller bound to the current injection context.',
+        returns: 'ViewTransitionRef',
+      },
+      {
+        name: 'start',
+        signature:
+          'start(updateCallback: ViewTransitionUpdateCallback, options?: ViewTransitionStartOptions): ViewTransitionHandle',
+        description:
+          'Runs updateCallback inside a browser view transition (or immediately on fallback / reduced motion) and flushes Angular rendering.',
+        returns: 'ViewTransitionHandle',
+      },
+      {
+        name: 'skipTransition',
+        signature: 'skipTransition(): void',
+        description:
+          'Skips the currently active transition animation (if any) and resets isTransitioning to false.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectViewTransition',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'ViewTransitionRef',
+      description:
+        'SSR-safe, motion-accessible signal primitive wrapping document.startViewTransition() with Angular render coordination.',
+      fields: [
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description:
+            'Whether document.startViewTransition is available in the current browser runtime.',
+        },
+        {
+          name: 'isTransitioning',
+          type: 'Signal<boolean>',
+          description:
+            'Whether a view transition started by this instance is currently in progress.',
+        },
+        {
+          name: 'start',
+          type: '(updateCallback: ViewTransitionUpdateCallback, options?: ViewTransitionStartOptions) => ViewTransitionHandle',
+          description:
+            'Starts a view transition (or runs updateCallback directly on fallback / reduced motion).',
+        },
+        {
+          name: 'skipTransition',
+          type: '() => void',
+          description: 'Skips any active view transition and resets isTransitioning.',
+        },
+      ],
+      example: `import { Component, signal } from '@angular/core';
+import { injectViewTransition } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-view-transition-fn-demo',
+  template: \`
+    <button type="button" (click)="toggleLayout()">
+      Switch layout ({{ vt.isTransitioning() ? 'Animating...' : layout() }})
+    </button>
+  \`,
+})
+export class ViewTransitionFnDemoComponent {
+  protected readonly layout = signal<'grid' | 'list'>('grid');
+  protected readonly vt = injectViewTransition();
+
+  protected toggleLayout(): void {
+    this.vt.start(() => {
+      this.layout.update((current) => (current === 'grid' ? 'list' : 'grid'));
+    });
+  }
+}`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { injectViewTransition } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-view-transition-demo',
+  template: \`
+    <button type="button" (click)="nextStep()">Next step</button>
+    <p>Step: {{ step() }} (supported: {{ vt.isSupported() }})</p>
+  \`,
+})
+export class ViewTransitionDemoComponent {
+  readonly step = signal(1);
+  readonly vt = injectViewTransition();
+
+  nextStep(): void {
+    this.vt.start(
+      () => {
+        this.step.update((n) => n + 1);
+      },
+      { types: ['slide-forward'] },
+    );
+  }
+}`,
+  },
 ];
