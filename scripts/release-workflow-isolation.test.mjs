@@ -289,6 +289,15 @@ function extractJobProperty(jobYaml, propertyName) {
   return extractDirectScalarProperty(lines.slice(1).join('\n'), propertyName);
 }
 
+function extractJobEnvironmentName(jobYaml) {
+  const jobBody = jobYaml.replaceAll('\r\n', '\n').split('\n').slice(1).join('\n');
+  const environmentBlock = extractYamlChildBlock(jobBody, 'environment');
+  if (environmentBlock !== null) {
+    return extractDirectScalarProperty(environmentBlock, 'name');
+  }
+  return extractDirectScalarProperty(jobBody, 'environment');
+}
+
 function extractWorkflowDispatchInputDefault(workflowYaml, inputName) {
   const onBlock = extractYamlChildBlock(workflowYaml, 'on');
   if (!onBlock) {
@@ -385,6 +394,13 @@ function assertReleaseWorkflowHardening(workflowYaml) {
       );
     }
   }
+
+  const publishEnvironmentName = extractJobEnvironmentName(publishJobYaml);
+  assert.equal(
+    publishEnvironmentName,
+    'npm-release',
+    `Release workflow hardening violation: jobs.publish must declare "environment.name: npm-release" (found "${publishEnvironmentName ?? 'missing'}").`,
+  );
 }
 
 function assertPublishJobIsolation(workflowYaml) {
@@ -968,6 +984,133 @@ jobs:
     assert.throws(
       () => assertReleaseWorkflowHardening(buildMissingPersistCredentials),
       /Release workflow hardening violation.*actions\/checkout in jobs\.build must set "persist-credentials: false"/,
+    );
+  });
+
+  it('fails when jobs.publish omits environment or targets a different environment name', () => {
+    const missingEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(missingEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "missing"\)/,
+    );
+
+    const missingEnvironmentNameWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      url: https://www.npmjs.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(missingEnvironmentNameWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "missing"\)/,
+    );
+
+    const wrongMappingEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm-staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(wrongMappingEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "npm-staging"\)/,
+    );
+
+    const wrongScalarEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(wrongScalarEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "npm-staging"\)/,
     );
   });
 
