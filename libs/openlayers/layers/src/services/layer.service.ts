@@ -44,7 +44,6 @@ const STYLE_PROP = '__angular_helpers_style__';
 interface HeatmapLayerLike extends BaseLayer {
   setBlur(blur: number): void;
   setRadius(radius: number): void;
-  setWeight(weight: unknown): void;
   getSource(): VectorSource | null;
 }
 
@@ -189,7 +188,9 @@ export class OlLayerService {
   private layerCache = new Map<string, BaseLayer>();
   private pendingConfigs: AnyLayerConfig[] = [];
   private pendingAsyncLayerIds = new Set<string>();
-  private heatmapBuilderPromise: Promise<(config: HeatmapLayerConfig) => BaseLayer> | null = null;
+  private heatmapBuilderPromise: Promise<
+    (config: HeatmapLayerConfig, targetProjection?: string) => BaseLayer
+  > | null = null;
   private layerState = signal<LayerInfo[]>([]);
   private spiderManager = new SpiderficationManager(this.layerCache);
 
@@ -283,7 +284,7 @@ export class OlLayerService {
             return;
           }
           this.zoneHelper.runOutsideAngular(() => {
-            const layer = buildHeatmap(heatmapConfig);
+            const layer = buildHeatmap(heatmapConfig, getMapViewProjection(map));
             map.addLayer(layer);
             this.layerCache.set(config.id, layer);
           });
@@ -609,18 +610,26 @@ export class OlLayerService {
   ): void {
     const layer = this.layerCache.get(id);
     if (layer && isHeatmapLayer(layer)) {
-      if (props.blur !== undefined) layer.setBlur(props.blur);
-      if (props.radius !== undefined) layer.setRadius(props.radius);
-      if (props.weight !== undefined) {
-        layer.setWeight(props.weight);
-      }
+      this.zoneHelper.runOutsideAngular(() => {
+        if (props.blur !== undefined) layer.setBlur(props.blur);
+        if (props.radius !== undefined) layer.setRadius(props.radius);
+        if ('weight' in props) {
+          const setHeatmapWeight = layer.get('set-heatmap-weight') as
+            | ((nextWeight: HeatmapLayerConfig['weight']) => boolean)
+            | undefined;
+          if (typeof setHeatmapWeight === 'function' && setHeatmapWeight(props.weight)) {
+            layer.getSource()?.changed();
+            layer.changed();
+          }
+        }
+      });
     } else {
       const pending = this.pendingConfigs.find((c) => c.id === id);
       if (pending && pending.type === 'heatmap') {
         const heatmapConfig = pending as HeatmapLayerConfig;
         if (props.blur !== undefined) heatmapConfig.blur = props.blur;
         if (props.radius !== undefined) heatmapConfig.radius = props.radius;
-        if (props.weight !== undefined) heatmapConfig.weight = props.weight;
+        if ('weight' in props) heatmapConfig.weight = props.weight;
       }
     }
   }
@@ -641,12 +650,12 @@ export class OlLayerService {
     const layer = this.layerCache.get(id);
     if (!layer) {
       const pending = this.pendingConfigs.find((c) => c.id === id);
-      if (pending && pending.type === 'vector') {
+      if (pending && (pending.type === 'vector' || pending.type === 'heatmap')) {
         pending.features = [];
       }
       return;
     }
-    if (!(layer instanceof VectorLayer)) return;
+    if (!(layer instanceof VectorLayer || isHeatmapLayer(layer))) return;
     const source = layer.getSource();
     if (!source) return;
 
@@ -665,12 +674,16 @@ export class OlLayerService {
     const layer = this.layerCache.get(id);
     if (!layer) {
       const pending = this.pendingConfigs.find((c) => c.id === id);
-      if (pending && pending.type === 'vector' && features !== undefined) {
+      if (
+        pending &&
+        (pending.type === 'vector' || pending.type === 'heatmap') &&
+        features !== undefined
+      ) {
         pending.features = features;
       }
       return;
     }
-    if (!(layer instanceof VectorLayer)) return;
+    if (!(layer instanceof VectorLayer || isHeatmapLayer(layer))) return;
 
     const sourceProj = layer.get('coordinate-projection') ?? 'EPSG:4326';
     const map = this.mapService.getMap();

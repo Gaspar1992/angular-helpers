@@ -305,7 +305,7 @@
     {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup",
-      "title": "Angular 22 Modernization: rxResource, viewChild.required(), and cleaner code",
+      "title": "Angular 22 Modernization: rxResource and Cleanup",
       "summary": "We have fully modernized the monorepo for Angular 22! This exciting release includes a massive cleanup of redundant standalone: true flags, migrates openlayers to use viewChild.required(), and deeply integrates rxResource. We added new rxResource injections for battery and network in browser-web-apis, and wrapped the async storage transport in rxResource inside the storage package. A huge leap forward for reactivity and performance!",
       "date_published": "2026-06-05T00:00:00Z",
       "language": "en",
@@ -324,7 +324,7 @@
     {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap",
-      "title": "Upgrading to Angular v22 — and what it means for every package",
+      "title": "Angular v22 Upgrade and Roadmap",
       "summary": "Angular v22 ships stable signals, rxResource, and Signal Forms. We upgraded the entire monorepo, removed 40+ redundant OnPush declarations, implemented injectGeolocationResource with rxResource(), applied injectAsync for lazy service loading, and refactored storage demos to Signal Forms. Here is what changed and what comes next for every package.",
       "date_published": "2026-06-05T00:00:00Z",
       "language": "en",
@@ -470,7 +470,7 @@
     {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation",
-      "title": "worker-http v21.1.0: per-request cancellation with AbortSignal and typed timeouts",
+      "title": "worker-http v21.1: per-request cancellation with AbortSignal and typed timeouts",
       "summary": "v0.7.0 made cancellation work end-to-end internally. v21.1 exposes it: bring your own AbortSignal, override the timeout per request, and branch on a typed WorkerHttpAbortError vs WorkerHttpTimeoutError. No more relying on RxJS unsubscribe to cancel a worker fetch.",
       "date_published": "2026-04-26T00:00:00Z",
       "language": "en",

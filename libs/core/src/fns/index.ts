@@ -13,3 +13,4 @@ export * from './select-signal';
 export * from './derived-async';
 export * from './component-resource';
 export * from './explicit-effect';
+export * from './transfer-state-signal';
