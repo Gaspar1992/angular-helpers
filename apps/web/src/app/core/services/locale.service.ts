@@ -477,10 +477,10 @@ function resolveLanguageSwitchTarget(url: string, isSpanish: boolean): LocaleSwi
     }
   }
 
-  if (cleanPath === '/blog') {
+  if (cleanPath === '/blog' || cleanPath === '/es/blog') {
     return isSpanish
       ? { path: '/blog', queryParams: null, hreflang: 'en' }
-      : { path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' };
+      : { path: '/es/blog', queryParams: null, hreflang: 'es' };
   }
 
   return isSpanish
@@ -510,8 +510,8 @@ export class LocaleService {
 
   readonly locale = computed<AppLocale>(() => (isSpanishRoute(this.currentUrl()) ? 'es' : 'en'));
   readonly isSpanish = computed<boolean>(() => this.locale() === 'es');
-  readonly blogIndexQueryParams = computed<{ readonly lang: 'es' } | null>(() =>
-    this.isSpanish() ? { lang: 'es' } : null,
+  readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() =>
+    this.isSpanish() ? '/es/blog' : '/blog',
   );
   readonly languageSwitchTarget = computed<LocaleSwitchTarget>(() =>
     resolveLanguageSwitchTarget(this.currentUrl(), this.isSpanish()),

@@ -1568,7 +1568,7 @@ describe('BlogPostComponent', () => {
     });
   });
 
-  it('localizes Spanish article chrome, links back to /blog?lang=es, renders EN switcher, and announces code copy in Spanish', async () => {
+  it('localizes Spanish article chrome, links back to /es/blog, renders EN switcher, and announces code copy in Spanish', async () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
@@ -1616,14 +1616,14 @@ describe('BlogPostComponent', () => {
     const breadcrumbLink = el.querySelector<HTMLAnchorElement>(
       'nav[aria-label="Ruta de navegación"] a',
     );
-    expect(breadcrumbLink?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(breadcrumbLink?.getAttribute('href')).toBe('/es/blog');
 
     const tagLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
     );
     expect(tagLinks).toHaveLength(2);
-    expect(tagLinks[0].getAttribute('href')).toBe('/blog?topic=core&lang=es');
-    expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=forms&lang=es');
+    expect(tagLinks[0].getAttribute('href')).toBe('/es/blog?topic=core');
+    expect(tagLinks[1].getAttribute('href')).toBe('/es/blog?q=forms');
 
     const switcher = el.querySelector<HTMLElement>('[data-testid="translation-switcher"]');
     const switcherLink = el.querySelector<HTMLAnchorElement>(
@@ -1641,7 +1641,7 @@ describe('BlogPostComponent', () => {
     expect(announceMock).toHaveBeenCalledWith('Código copiado al portapapeles');
   });
 
-  it('preserves lang=es in tagLinks for both canonical topic tags and search tags on Spanish posts while omitting lang on English posts', () => {
+  it('routes tagLinks to /es/blog for Spanish posts and /blog for English posts without redundant lang query param', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       meta: {
@@ -1660,8 +1660,8 @@ describe('BlogPostComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.tagLinks()).toEqual([
-      { tag: 'worker-http', queryParams: { topic: 'worker-http', lang: 'es' } },
-      { tag: 'zero-copy', queryParams: { q: 'zero-copy', lang: 'es' } },
+      { tag: 'worker-http', queryParams: { topic: 'worker-http' } },
+      { tag: 'zero-copy', queryParams: { q: 'zero-copy' } },
     ]);
 
     const el = fixture.nativeElement as HTMLElement;
@@ -1669,11 +1669,11 @@ describe('BlogPostComponent', () => {
       el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
     );
     expect(spanishTagAnchors.map((a) => a.getAttribute('href'))).toEqual([
-      '/blog?topic=worker-http&lang=es',
-      '/blog?q=zero-copy&lang=es',
+      '/es/blog?topic=worker-http',
+      '/es/blog?q=zero-copy',
     ]);
 
-    // Switching to an English post removes lang from tagLinks
+    // Switching to an English post routes tagLinks to /blog
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
       meta: {
@@ -1683,9 +1683,12 @@ describe('BlogPostComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.tagLinks()).toEqual([
-      { tag: 'worker-http', queryParams: { topic: 'worker-http' } },
-      { tag: 'zero-copy', queryParams: { q: 'zero-copy' } },
+    const englishTagAnchors = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
+    );
+    expect(englishTagAnchors.map((a) => a.getAttribute('href'))).toEqual([
+      '/blog?topic=worker-http',
+      '/blog?q=zero-copy',
     ]);
   });
 

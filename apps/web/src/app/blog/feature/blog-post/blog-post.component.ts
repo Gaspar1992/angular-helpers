@@ -203,8 +203,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
         <div class="max-width-container pt-6 pb-16 sm:pt-8 sm:pb-20 max-w-7xl">
           <nav class="mb-5" [attr.aria-label]="copy().breadcrumbAriaLabel">
             <a
-              routerLink="/blog"
-              [queryParams]="blogIndexQueryParams()"
+              [routerLink]="blogIndexPath()"
               class="inline-flex items-center min-h-6 gap-1.5 text-xs font-semibold text-text-muted no-underline hover:text-primary transition-colors"
             >
               <span aria-hidden="true">←</span>
@@ -233,7 +232,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                   }
                   @for (item of tagLinks(); track item.tag) {
                     <a
-                      [routerLink]="['/blog']"
+                      [routerLink]="blogIndexPath()"
                       [queryParams]="item.queryParams"
                       class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
                     >
@@ -532,8 +531,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                       {{ copy().continueReading }}
                     </h2>
                     <a
-                      routerLink="/blog"
-                      [queryParams]="blogIndexQueryParams()"
+                      [routerLink]="blogIndexPath()"
                       class="inline-flex items-center min-h-6 text-xs font-semibold text-primary hover:underline underline-offset-4 no-underline"
                     >
                       {{ copy().allArticles }} →
@@ -702,8 +700,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
               {{ copy().retry }}
             </button>
             <a
-              routerLink="/blog"
-              [queryParams]="blogIndexQueryParams()"
+              [routerLink]="blogIndexPath()"
               class="btn bg-base-200 border border-border text-base-content hover:border-primary/40 font-bold px-6 rounded-xl no-underline"
             >
               {{ copy().backToBlog }}
@@ -781,12 +778,12 @@ export class BlogPostComponent {
 
   readonly copy = computed<BlogPostCopy>(() => BLOG_POST_COPY[this.isSpanishPost() ? 'es' : 'en']);
 
-  readonly blogIndexQueryParams = computed<{ readonly lang: 'es' } | null>(() => {
+  readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() => {
     const post = this.data();
     if (post) {
-      return post.meta.lang === 'es' ? { lang: 'es' } : null;
+      return post.meta.lang === 'es' ? '/es/blog' : '/blog';
     }
-    return this.localeService.blogIndexQueryParams();
+    return this.localeService.blogIndexPath();
   });
 
   readonly alternatePost = computed<{
@@ -810,22 +807,15 @@ export class BlogPostComponent {
   });
 
   readonly tagLinks = computed<
-    readonly {
-      readonly tag: string;
-      readonly queryParams: ({ topic: string } | { q: string }) & { readonly lang?: 'es' };
-    }[]
+    readonly { readonly tag: string; readonly queryParams: { topic: string } | { q: string } }[]
   >(() => {
     const tags = this.data()?.meta.tags ?? [];
-    const langParams = this.blogIndexQueryParams();
     return tags
       .filter((tag) => Boolean(tag && tag.trim() !== ''))
-      .map((tag) => {
-        const baseParams = getTagFilterQueryParams(tag);
-        return {
-          tag,
-          queryParams: langParams ? { ...baseParams, ...langParams } : baseParams,
-        };
-      });
+      .map((tag) => ({
+        tag,
+        queryParams: getTagFilterQueryParams(tag),
+      }));
   });
 
   readonly tocItems = computed<readonly DocsTocItem[]>(() => {
