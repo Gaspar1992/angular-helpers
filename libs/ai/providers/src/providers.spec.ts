@@ -9,6 +9,7 @@ import {
   serializeProxyTools,
 } from './drivers/driver-utils';
 import { executeWireFetch } from './http-utils';
+import * as mediaEncoding from './media-encoding';
 import {
   createToolCallAccumulator,
   normalizeDriverToolCalls,
@@ -2583,6 +2584,225 @@ describe('@angular-helpers/ai/providers', () => {
 
       expect(bufferedFrames).toEqual(expected);
       expect(streamingFrames).toEqual(expected);
+    });
+
+    it('reads a 2 MB Blob once across 10 multi-turn prompt and promptStreaming turns', async () => {
+      const payload = new Uint8Array(2 * 1024 * 1024);
+      payload.set(pngBytes, 0);
+      const blob = new Blob([payload], { type: 'image/png' });
+      const origArrayBuffer = blob.arrayBuffer.bind(blob);
+      let blobReads = 0;
+      vi.spyOn(blob, 'arrayBuffer').mockImplementation(async () => {
+        blobReads += 1;
+        return origArrayBuffer();
+      });
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const parsed = JSON.parse(String(init?.body)) as { stream?: boolean };
+        if (parsed.stream) {
+          return makeStreamResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n']);
+        }
+        return makeJsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      // Turn 1 attaches the Blob; turns 2..10 send follow-up text questions while history retains the Blob
+      await session.prompt({
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Describe this image' },
+          { type: 'image', value: blob },
+        ],
+      });
+      for (let i = 0; i < 4; i += 1) {
+        await session.prompt(`Follow-up prompt ${i}`);
+      }
+      for (let i = 0; i < 5; i += 1) {
+        let text = '';
+        for await (const chunk of session.promptStreaming!(`Follow-up stream ${i}`)) {
+          text += chunk;
+        }
+        expect(text).toBe('ok');
+      }
+
+      expect(mockFetch).toHaveBeenCalledTimes(10);
+      expect(blobReads).toBe(1);
+    });
+
+    it('normalizes tool turns once, reads a 2 MB Blob once across 10 tool turns, and encodes AudioBuffer once across 5 tool turns', async () => {
+      const normalizeMessagesSpy = vi.spyOn(mediaEncoding, 'normalizeWireMessages');
+
+      const payload = new Uint8Array(2 * 1024 * 1024);
+      payload.set(pngBytes, 0);
+      const blob = new Blob([payload], { type: 'image/png' });
+      const origArrayBuffer = blob.arrayBuffer.bind(blob);
+      let blobReads = 0;
+      vi.spyOn(blob, 'arrayBuffer').mockImplementation(async () => {
+        blobReads += 1;
+        return origArrayBuffer();
+      });
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const parsed = JSON.parse(String(init?.body)) as { stream?: boolean };
+        if (parsed.stream) {
+          return makeStreamResponse(['data: {"choices":[{"delta":{"content":"done"}}]}\n\n']);
+        }
+        return makeJsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }],
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const imageChatMessages = [
+        {
+          id: 'u-img-1',
+          role: 'user' as const,
+          content: 'Inspect this',
+          parts: [
+            { type: 'text' as const, value: 'Inspect this' },
+            { type: 'image' as const, value: blob },
+          ],
+          createdAt: new Date(0),
+        },
+      ];
+
+      for (let i = 0; i < 5; i += 1) {
+        const turn = await session.promptToolTurn!({ messages: imageChatMessages, tools: [] });
+        expect(turn.text).toBe('done');
+      }
+      for (let i = 0; i < 5; i += 1) {
+        let lastText = '';
+        for await (const snapshot of session.promptToolTurnStreaming!({
+          messages: imageChatMessages,
+          tools: [],
+        })) {
+          if (snapshot.text) {
+            lastText = snapshot.text;
+          }
+        }
+        expect(lastText).toBe('done');
+      }
+
+      expect(blobReads).toBe(1);
+      expect(normalizeMessagesSpy).not.toHaveBeenCalled();
+
+      // Passing an AudioBuffer across 5 tool turns runs WAV encoding once instead of 10 times
+      let wavChannelReads = 0;
+      const fakeAudioBuffer = {
+        numberOfChannels: 1,
+        sampleRate: 16000,
+        length: 8,
+        getChannelData: () => {
+          wavChannelReads += 1;
+          return new Float32Array(8);
+        },
+      } as unknown as AudioBuffer;
+
+      const audioChatMessages = [
+        {
+          id: 'u-aud-1',
+          role: 'user' as const,
+          content: 'Transcribe',
+          parts: [
+            { type: 'text' as const, value: 'Transcribe' },
+            { type: 'audio' as const, value: fakeAudioBuffer },
+          ],
+          createdAt: new Date(0),
+        },
+      ];
+
+      const audioProvider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        apiKey: 'test-key',
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            candidates: [{ content: { parts: [{ text: 'transcribed' }] } }],
+          }),
+        ) as typeof fetch,
+      });
+      const audioSession = await audioProvider.createSession();
+
+      for (let i = 0; i < 5; i += 1) {
+        const turn = await audioSession.promptToolTurn!({
+          messages: audioChatMessages,
+          tools: [],
+        });
+        expect(turn.text).toBe('transcribed');
+      }
+
+      expect(wavChannelReads).toBe(1);
+      expect(normalizeMessagesSpy).not.toHaveBeenCalled();
+    });
+
+    it('provides byte-identical normalizedMessages and normalizedChatParts to custom http-proxy mapRequest hooks', async () => {
+      let capturedNormalizedMessages: unknown;
+      let capturedNormalizedChatParts: unknown;
+
+      const imageBlob = new Blob([pngBytes], { type: 'image/png' });
+      const mockFetch = vi.fn(async () => makeJsonResponse({ text: 'proxied' }));
+
+      const provider = createHttpProxyProvider({
+        url: 'https://proxy.test/chat',
+        fetch: mockFetch as typeof fetch,
+        mapRequest: (ctx) => {
+          capturedNormalizedMessages = ctx.normalizedMessages;
+          capturedNormalizedChatParts = ctx.normalizedChatParts;
+          return { ok: true };
+        },
+      });
+      const session = await provider.createSession({ systemPrompt: 'Be concise.' });
+
+      await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'm-user',
+            role: 'user',
+            content: 'Check media',
+            parts: [
+              { type: 'text', value: 'Check media' },
+              { type: 'image', value: imageBlob },
+              { type: 'audio', value: wavBytes },
+            ],
+            createdAt: new Date(0),
+          },
+          {
+            id: 'm-tool',
+            role: 'tool',
+            content: '{"ok":true}',
+            createdAt: new Date(0),
+          },
+        ],
+        tools: [],
+      });
+
+      const expectedParts = [
+        { type: 'text', text: 'Check media' },
+        { type: 'image', mimeType: 'image/png', data: pngBase64 },
+        { type: 'audio', mimeType: 'audio/wav', data: Buffer.from(wavBytes).toString('base64') },
+      ];
+
+      expect(capturedNormalizedChatParts).toEqual({
+        'm-user': expectedParts,
+      });
+      expect(capturedNormalizedMessages).toEqual([
+        { role: 'system', content: 'Be concise.' },
+        { role: 'user', content: expectedParts },
+        { role: 'user', content: '{"ok":true}' },
+      ]);
     });
   });
 });
