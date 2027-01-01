@@ -1,4 +1,13 @@
 import '@angular/compiler';
+import {
+  ElementRef,
+  EnvironmentInjector,
+  Injector,
+  NgZone,
+  PLATFORM_ID,
+  runInInjectionContext,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 import { FullscreenFocusDirective } from './fullscreen-focus.directive';
@@ -62,10 +71,12 @@ describe('FullscreenFocusDirective', () => {
   });
 
   it('should focus host and preventDefault on Tab when fullscreen is active and no focusable elements have dimensions', () => {
+    btn1.hidden = true;
+    btn2.hidden = true;
+
     fullscreenService.fullscreenElement = container;
     fullscreenService.watchSubject.next(true);
 
-    // By default in JSDOM offsetWidth/offsetHeight are 0
     const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true });
     document.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
@@ -220,6 +231,9 @@ describe('FullscreenFocusDirective', () => {
   });
 
   it('should fall back to host focus and clean up temporary tabindex="-1" on fullscreen exit', () => {
+    btn1.hidden = true;
+    btn2.hidden = true;
+
     const trigger = document.createElement('button');
     document.body.appendChild(trigger);
     trigger.focus();
@@ -521,5 +535,153 @@ describe('FullscreenFocusDirective host variants', () => {
     expect(nativeBtn.getAttribute('aria-pressed')).toBe('false');
 
     nativeButtonRender.fixture.destroy();
+  });
+
+  it('should attach document keydown listener outside NgZone and trigger 0 NgZone.run calls on typing and Tab', async () => {
+    const zoneRender = await render(FullscreenFocusDirective, {
+      template: `<div fullscreenFocus><button id="z1">First</button><button id="z2">Second</button></div>`,
+      providers: [{ provide: FullscreenService, useClass: MockFullscreenService }],
+    });
+
+    const service = zoneRender.fixture.debugElement.injector.get(
+      FullscreenService,
+    ) as unknown as MockFullscreenService;
+    const ngZone = zoneRender.fixture.debugElement.injector.get(NgZone);
+    const runOutsideSpy = vi.spyOn(ngZone, 'runOutsideAngular');
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    const host = zoneRender.fixture.nativeElement.querySelector('div') as HTMLDivElement;
+    const z1 = zoneRender.fixture.nativeElement.querySelector('#z1') as HTMLButtonElement;
+    const z2 = zoneRender.fixture.nativeElement.querySelector('#z2') as HTMLButtonElement;
+
+    runOutsideSpy.mockClear();
+    runSpy.mockClear();
+
+    service.fullscreenElement = host;
+    service.watchSubject.next(true);
+
+    expect(runOutsideSpy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(z1);
+
+    // Typing keys and Tab wrapping should not re-enter NgZone
+    for (const key of ['a', 'b', 'Enter']) {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+    }
+    const shiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(z2);
+    expect(runSpy).not.toHaveBeenCalled();
+
+    zoneRender.fixture.destroy();
+  });
+
+  it('should work in zoneless mode when NgZone is null', () => {
+    const host = document.createElement('div');
+    const zl1 = document.createElement('button');
+    const zl2 = document.createElement('button');
+    host.append(zl1, zl2);
+    document.body.appendChild(host);
+
+    const mockService = new MockFullscreenService();
+    const envInjector = TestBed.inject(EnvironmentInjector);
+    const zonelessInjector = Injector.create({
+      parent: envInjector,
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ElementRef, useValue: new ElementRef(host) },
+        { provide: FullscreenService, useValue: mockService },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const directive = runInInjectionContext(zonelessInjector, () => new FullscreenFocusDirective());
+    directive.ngOnInit();
+
+    mockService.fullscreenElement = host;
+    mockService.watchSubject.next(true);
+    expect(document.activeElement).toBe(zl1);
+
+    const shiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(zl2);
+
+    directive.ngOnDestroy();
+    host.remove();
+  });
+
+  it('should filter hidden elements via attributes and computed styles without reading offsetWidth or offsetHeight', async () => {
+    const visRender = await render(FullscreenFocusDirective, {
+      template: `
+        <div fullscreenFocus>
+          <button id="hidden-attr" hidden>Hidden attr</button>
+          <div style="display: none"><button id="display-none-child">Display none child</button></div>
+          <div inert><button id="inert-child">Inert child</button></div>
+          <button id="vis-hidden" style="visibility: hidden">Visibility hidden</button>
+          <button id="visible-first">Visible first</button>
+          <button id="visible-last">Visible last</button>
+        </div>
+      `,
+      providers: [{ provide: FullscreenService, useClass: MockFullscreenService }],
+    });
+
+    const service = visRender.fixture.debugElement.injector.get(
+      FullscreenService,
+    ) as unknown as MockFullscreenService;
+    const host = visRender.fixture.nativeElement.querySelector('div') as HTMLDivElement;
+    const visibleFirst = visRender.fixture.nativeElement.querySelector(
+      '#visible-first',
+    ) as HTMLButtonElement;
+    const visibleLast = visRender.fixture.nativeElement.querySelector(
+      '#visible-last',
+    ) as HTMLButtonElement;
+
+    const offsetWidthSpy = vi.fn(() => 100);
+    const offsetHeightSpy = vi.fn(() => 30);
+    for (const btn of Array.from(host.querySelectorAll('button'))) {
+      Object.defineProperty(btn, 'offsetWidth', { get: offsetWidthSpy, configurable: true });
+      Object.defineProperty(btn, 'offsetHeight', { get: offsetHeightSpy, configurable: true });
+    }
+
+    service.fullscreenElement = host;
+    service.watchSubject.next(true);
+    expect(document.activeElement).toBe(visibleFirst);
+
+    const shiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(visibleLast);
+
+    const forwardTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(forwardTab);
+    expect(forwardTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(visibleFirst);
+
+    expect(offsetWidthSpy).not.toHaveBeenCalled();
+    expect(offsetHeightSpy).not.toHaveBeenCalled();
+
+    visRender.fixture.destroy();
   });
 });

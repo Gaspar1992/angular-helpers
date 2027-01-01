@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  NgZone,
   type OnDestroy,
   type OnInit,
   PLATFORM_ID,
@@ -26,6 +27,103 @@ const INTERACTIVE_DESCENDANT_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+const FULLSCREEN_FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'button:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function isSubtreeHiddenMemoized(
+  el: Element,
+  boundary: Element,
+  win: Window | null,
+  hiddenCache: Map<Element, boolean>,
+): boolean {
+  const cached = hiddenCache.get(el);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  if (el.hasAttribute('hidden') || el.hasAttribute('inert')) {
+    hiddenCache.set(el, true);
+    return true;
+  }
+
+  const parent = el.parentElement;
+  if (
+    parent &&
+    parent !== boundary &&
+    isSubtreeHiddenMemoized(parent, boundary, win, hiddenCache)
+  ) {
+    hiddenCache.set(el, true);
+    return true;
+  }
+
+  if (win) {
+    const style = win.getComputedStyle(el);
+    if (style.display === 'none') {
+      hiddenCache.set(el, true);
+      return true;
+    }
+  }
+
+  hiddenCache.set(el, false);
+  return false;
+}
+
+function isFullscreenCandidateVisible(
+  el: Element,
+  host: Element,
+  win: Window | null,
+  hiddenCache: Map<Element, boolean>,
+): el is HTMLElement {
+  if (el.hasAttribute('tabindex')) {
+    const tabindex = Number.parseInt(el.getAttribute('tabindex') ?? '', 10);
+    if (Number.isNaN(tabindex) || tabindex < 0) {
+      return false;
+    }
+  }
+
+  if (hiddenCache.get(el) === true) {
+    return false;
+  }
+
+  if (el.hasAttribute('hidden') || el.hasAttribute('inert')) {
+    hiddenCache.set(el, true);
+    return false;
+  }
+
+  const parent = el.parentElement;
+  if (parent && parent !== host && isSubtreeHiddenMemoized(parent, host, win, hiddenCache)) {
+    hiddenCache.set(el, true);
+    return false;
+  }
+
+  if (win) {
+    const style = win.getComputedStyle(el);
+    if (style.display === 'none') {
+      hiddenCache.set(el, true);
+      return false;
+    }
+    hiddenCache.set(el, false);
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') {
+      return false;
+    }
+  } else {
+    hiddenCache.set(el, false);
+  }
+
+  return true;
+}
+
 @Directive({
   selector: '[fullscreenFocus]',
   host: {
@@ -39,6 +137,7 @@ export class FullscreenFocusDirective implements OnInit, AfterContentInit, OnDes
   private readonly platformId = inject(PLATFORM_ID);
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly fullscreenService = inject(FullscreenService);
+  private readonly ngZone = inject(NgZone, { optional: true });
 
   private isBrowser = false;
   private watchSub: Subscription | null = null;
@@ -231,7 +330,14 @@ export class FullscreenFocusDirective implements OnInit, AfterContentInit, OnDes
     if (!this.isBrowser || this.isDocumentKeyDownAttached) {
       return;
     }
-    document.addEventListener('keydown', this.onDocumentKeyDown);
+    const register = (): void => {
+      document.addEventListener('keydown', this.onDocumentKeyDown);
+    };
+    if (this.ngZone) {
+      this.ngZone.runOutsideAngular(register);
+    } else {
+      register();
+    }
     this.isDocumentKeyDownAttached = true;
   }
 
@@ -387,23 +493,34 @@ export class FullscreenFocusDirective implements OnInit, AfterContentInit, OnDes
   }
 
   private getFocusableElements(): HTMLElement[] {
-    const selectors = [
-      'a[href]',
-      'area[href]',
-      'input:not([disabled])',
-      'select:not([disabled])',
-      'textarea:not([disabled])',
-      'button:not([disabled])',
-      'iframe',
-      'object',
-      'embed',
-      '[contenteditable]',
-      '[tabindex]:not([tabindex="-1"])',
-    ].join(',');
+    const host = this.elementRef.nativeElement;
+    const win = host.ownerDocument?.defaultView ?? null;
+    const hiddenCache = new Map<Element, boolean>();
 
-    const list = Array.from(
-      this.elementRef.nativeElement.querySelectorAll(selectors),
-    ) as HTMLElement[];
-    return list.filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0);
+    if (host.hasAttribute('hidden') || host.hasAttribute('inert')) {
+      return [];
+    }
+    if (win && win.getComputedStyle(host).display === 'none') {
+      return [];
+    }
+    hiddenCache.set(host, false);
+
+    const candidates = Array.from(host.querySelectorAll(FULLSCREEN_FOCUSABLE_SELECTOR));
+    if (candidates.length > 1) {
+      candidates.sort((a, b) => {
+        if (a === b) {
+          return 0;
+        }
+        return a.compareDocumentPosition(b) & 4 ? -1 : 1;
+      });
+    }
+    const result: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (isFullscreenCandidateVisible(el, host, win, hiddenCache)) {
+        result.push(el);
+      }
+    }
+    return result;
   }
 }
