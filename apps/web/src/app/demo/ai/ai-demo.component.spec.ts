@@ -204,4 +204,122 @@ describe('AiDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('mounts tabs lazily on visit, hides inactive panels with [hidden], and preserves state across tab switches', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiDemoComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({
+          tokenDelayMs: 0,
+          structuredDelayMs: 0,
+          initialContextUsage: 148,
+          contextWindow: 4096,
+        }),
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+
+    // Only chat tab is mounted initially (no eager initialization of unvisited tabs)
+    expect(host.querySelector('[data-testid="ai-tab-panel-chat"]')).toBeTruthy();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(
+      false,
+    );
+    expect(host.querySelector('[data-testid="ai-tab-panel-agent"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ai-tab-panel-tasks"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ai-tab-panel-resources"]')).toBeNull();
+
+    // Send a chat message so context usage updates
+    const chatInput = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-send-btn"]')!;
+    chatInput.value = 'Explain provideAi fallback routing';
+    chatInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    sendBtn.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const usageText = host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim();
+      const match = /^(\d+) \/ 4096 tokens$/.exec(usageText ?? '');
+      expect(match).not.toBeNull();
+      expect(Number(match![1])).toBeGreaterThan(148);
+    });
+    const savedContextUsage = host
+      .querySelector('[data-testid="ai-context-usage"]')
+      ?.textContent?.trim();
+
+    // Switch to Tasks Suite tab -> chat panel stays mounted but hidden
+    host.querySelector<HTMLButtonElement>('#ai-tab-tasks')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(true);
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-tasks"]')?.hidden).toBe(
+      false,
+    );
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-task-mode-detect"]')!.click();
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-run-btn"]')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-language-detections"]')?.textContent).toContain(
+        'es',
+      );
+    });
+
+    // Switch to Resources & Routing tab and select fallback-first policy
+    host.querySelector<HTMLButtonElement>('#ai-tab-resources')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-tasks"]')?.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-resources"]')?.hidden).toBe(
+      false,
+    );
+
+    host
+      .querySelector<HTMLInputElement>('[data-testid="ai-routing-policy-fallback-first"]')!
+      .click();
+    fixture.detectChanges();
+    expect(
+      host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
+    ).toBe('policy: fallback-first');
+
+    // Switch back to Chat tab -> chat transcript and context usage are preserved
+    host.querySelector<HTMLButtonElement>('#ai-tab-chat')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(
+      false,
+    );
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-resources"]')?.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+      savedContextUsage,
+    );
+    expect(host.querySelector('[data-testid="ai-tab-panel-chat"]')?.textContent).toContain(
+      'Explain provideAi fallback routing',
+    );
+
+    // Switch back to Tasks Suite -> language detection results are still present
+    host.querySelector<HTMLButtonElement>('#ai-tab-tasks')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="ai-language-detections"]')?.textContent).toContain(
+      'es',
+    );
+
+    // Switch back to Resources & Routing -> selected policy is still present
+    host.querySelector<HTMLButtonElement>('#ai-tab-resources')!.click();
+    fixture.detectChanges();
+    expect(
+      host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
+    ).toBe('policy: fallback-first');
+
+    fixture.destroy();
+  });
 });

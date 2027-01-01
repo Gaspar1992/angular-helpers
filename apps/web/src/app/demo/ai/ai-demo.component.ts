@@ -86,234 +86,239 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
         data-testid="ai-demo-tab-strip"
       />
 
-      @switch (activeTab()) {
-        @case ('chat') {
-          <section
-            id="ai-panel-chat"
-            role="tabpanel"
-            aria-labelledby="ai-tab-chat"
-            class="space-y-6"
-            data-testid="ai-tab-panel-chat"
+      @if (mountedTabs().has('chat')) {
+        <section
+          id="ai-panel-chat"
+          role="tabpanel"
+          aria-labelledby="ai-tab-chat"
+          [hidden]="activeTab() !== 'chat'"
+          class="space-y-6"
+          data-testid="ai-tab-panel-chat"
+        >
+          <div class="min-w-0">
+            @boundary {
+              <app-ai-streaming-chat-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Streaming Chat"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          </div>
+
+          <div
+            class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch"
+            data-testid="ai-demo-secondary-grid"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 h-full">
               @boundary {
-                <app-ai-streaming-chat-widget />
+                <app-ai-structured-json-widget />
               } @error (let err) {
                 <app-widget-error-fallback
                   [error]="err"
-                  widgetName="Streaming Chat"
+                  widgetName="Structured JSON Output"
                   [compact]="true"
                   (retry)="$reset()"
                 />
               }
             </div>
 
+            <aside class="min-w-0 h-full" aria-label="Prompt API Diagnostics">
+              @boundary {
+                <app-ai-diagnostics-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Prompt API Diagnostics"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            </aside>
+          </div>
+        </section>
+      }
+
+      @if (mountedTabs().has('agent')) {
+        <section
+          id="ai-panel-agent"
+          role="tabpanel"
+          aria-labelledby="ai-tab-agent"
+          [hidden]="activeTab() !== 'agent'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-agent"
+        >
+          @boundary {
+            <app-ai-agent-widget />
+          } @error (let err) {
+            <app-widget-error-fallback
+              [error]="err"
+              widgetName="Agent & Tool Loop"
+              [compact]="true"
+              (retry)="$reset()"
+            />
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('tasks')) {
+        <section
+          id="ai-panel-tasks"
+          role="tabpanel"
+          aria-labelledby="ai-tab-tasks"
+          [hidden]="activeTab() !== 'tasks'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-tasks"
+        >
+          @boundary {
+            <app-ai-tasks-suite-widget />
+          } @error (let err) {
+            <app-widget-error-fallback
+              [error]="err"
+              widgetName="Built-in AI Tasks Suite"
+              [compact]="true"
+              (retry)="$reset()"
+            />
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('resources')) {
+        <section
+          id="ai-panel-resources"
+          role="tabpanel"
+          aria-labelledby="ai-tab-resources"
+          [hidden]="activeTab() !== 'resources'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-resources"
+        >
+          @boundary {
+            <app-ai-resources-routing-widget />
+          } @error (let err) {
+            <app-widget-error-fallback
+              [error]="err"
+              widgetName="Reactive aiResource & Provider Routing"
+              [compact]="true"
+              (retry)="$reset()"
+            />
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('forms')) {
+        <section
+          id="ai-panel-forms"
+          role="tabpanel"
+          aria-labelledby="ai-tab-forms"
+          [hidden]="activeTab() !== 'forms'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-forms"
+        >
+          @defer (on immediate) {
+            @boundary {
+              <app-ai-forms-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="AI Forms Primitives"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @placeholder {
             <div
-              class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch"
-              data-testid="ai-demo-secondary-grid"
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
             >
-              <div class="min-w-0 h-full">
-                @boundary {
-                  <app-ai-structured-json-widget />
-                } @error (let err) {
-                  <app-widget-error-fallback
-                    [error]="err"
-                    widgetName="Structured JSON Output"
-                    [compact]="true"
-                    (retry)="$reset()"
-                  />
-                }
-              </div>
-
-              <aside class="min-w-0 h-full" aria-label="Prompt API Diagnostics">
-                @boundary {
-                  <app-ai-diagnostics-widget />
-                } @error (let err) {
-                  <app-widget-error-fallback
-                    [error]="err"
-                    widgetName="Prompt API Diagnostics"
-                    [compact]="true"
-                    (retry)="$reset()"
-                  />
-                }
-              </aside>
+              Preparing AI Forms playground…
             </div>
-          </section>
-        }
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading AI Forms primitives…
+            </div>
+          }
+        </section>
+      }
 
-        @case ('agent') {
-          <section
-            id="ai-panel-agent"
-            role="tabpanel"
-            aria-labelledby="ai-tab-agent"
-            class="min-w-0"
-            data-testid="ai-tab-panel-agent"
-          >
+      @if (mountedTabs().has('persistence')) {
+        <section
+          id="ai-panel-persistence"
+          role="tabpanel"
+          aria-labelledby="ai-tab-persistence"
+          [hidden]="activeTab() !== 'persistence'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-persistence"
+        >
+          @defer (on immediate) {
             @boundary {
-              <app-ai-agent-widget />
+              <app-ai-persistence-chat-widget />
             } @error (let err) {
               <app-widget-error-fallback
                 [error]="err"
-                widgetName="Agent & Tool Loop"
+                widgetName="Chat Persistence & Message Editing"
                 [compact]="true"
                 (retry)="$reset()"
               />
             }
-          </section>
-        }
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Preparing Chat Persistence playground…
+            </div>
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading Chat Persistence widget…
+            </div>
+          }
+        </section>
+      }
 
-        @case ('tasks') {
-          <section
-            id="ai-panel-tasks"
-            role="tabpanel"
-            aria-labelledby="ai-tab-tasks"
-            class="min-w-0"
-            data-testid="ai-tab-panel-tasks"
-          >
+      @if (mountedTabs().has('telemetry')) {
+        <section
+          id="ai-panel-telemetry"
+          role="tabpanel"
+          aria-labelledby="ai-tab-telemetry"
+          [hidden]="activeTab() !== 'telemetry'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-telemetry"
+        >
+          @defer (on immediate) {
             @boundary {
-              <app-ai-tasks-suite-widget />
+              <app-ai-telemetry-widget />
             } @error (let err) {
               <app-widget-error-fallback
                 [error]="err"
-                widgetName="Built-in AI Tasks Suite"
+                widgetName="Telemetry & Middleware Inspector"
                 [compact]="true"
                 (retry)="$reset()"
               />
             }
-          </section>
-        }
-
-        @case ('resources') {
-          <section
-            id="ai-panel-resources"
-            role="tabpanel"
-            aria-labelledby="ai-tab-resources"
-            class="min-w-0"
-            data-testid="ai-tab-panel-resources"
-          >
-            @boundary {
-              <app-ai-resources-routing-widget />
-            } @error (let err) {
-              <app-widget-error-fallback
-                [error]="err"
-                widgetName="Reactive aiResource & Provider Routing"
-                [compact]="true"
-                (retry)="$reset()"
-              />
-            }
-          </section>
-        }
-
-        @case ('forms') {
-          <section
-            id="ai-panel-forms"
-            role="tabpanel"
-            aria-labelledby="ai-tab-forms"
-            class="min-w-0"
-            data-testid="ai-tab-panel-forms"
-          >
-            @defer (on immediate) {
-              @boundary {
-                <app-ai-forms-widget />
-              } @error (let err) {
-                <app-widget-error-fallback
-                  [error]="err"
-                  widgetName="AI Forms Primitives"
-                  [compact]="true"
-                  (retry)="$reset()"
-                />
-              }
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Preparing AI Forms playground…
-              </div>
-            } @loading (minimum 100ms) {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Loading AI Forms primitives…
-              </div>
-            }
-          </section>
-        }
-
-        @case ('persistence') {
-          <section
-            id="ai-panel-persistence"
-            role="tabpanel"
-            aria-labelledby="ai-tab-persistence"
-            class="min-w-0"
-            data-testid="ai-tab-panel-persistence"
-          >
-            @defer (on immediate) {
-              @boundary {
-                <app-ai-persistence-chat-widget />
-              } @error (let err) {
-                <app-widget-error-fallback
-                  [error]="err"
-                  widgetName="Chat Persistence & Message Editing"
-                  [compact]="true"
-                  (retry)="$reset()"
-                />
-              }
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Preparing Chat Persistence playground…
-              </div>
-            } @loading (minimum 100ms) {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Loading Chat Persistence widget…
-              </div>
-            }
-          </section>
-        }
-
-        @case ('telemetry') {
-          <section
-            id="ai-panel-telemetry"
-            role="tabpanel"
-            aria-labelledby="ai-tab-telemetry"
-            class="min-w-0"
-            data-testid="ai-tab-panel-telemetry"
-          >
-            @defer (on immediate) {
-              @boundary {
-                <app-ai-telemetry-widget />
-              } @error (let err) {
-                <app-widget-error-fallback
-                  [error]="err"
-                  widgetName="Telemetry & Middleware Inspector"
-                  [compact]="true"
-                  (retry)="$reset()"
-                />
-              }
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Preparing Telemetry &amp; Middleware Inspector…
-              </div>
-            } @loading (minimum 100ms) {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-                role="status"
-              >
-                Loading Telemetry Inspector…
-              </div>
-            }
-          </section>
-        }
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Preparing Telemetry &amp; Middleware Inspector…
+            </div>
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading Telemetry Inspector…
+            </div>
+          }
+        </section>
       }
     </div>
   `,
@@ -323,6 +328,7 @@ export class AiDemoComponent {
 
   protected readonly tabs = AI_DEMO_TABS;
   protected readonly activeTab = signal<AiDemoTab>('chat');
+  protected readonly mountedTabs = signal<ReadonlySet<AiDemoTab>>(new Set<AiDemoTab>(['chat']));
 
   constructor() {
     this.deepLink.connect({
@@ -330,13 +336,24 @@ export class AiDemoComponent {
       validTabs: VALID_AI_TABS,
       onTabSelect: (tab) => {
         if (VALID_AI_TABS.includes(tab as AiDemoTab)) {
-          this.activeTab.set(tab as AiDemoTab);
+          this.activateTab(tab as AiDemoTab);
         }
       },
     });
   }
 
   protected setTab(tab: AiDemoTab): void {
+    this.activateTab(tab);
+  }
+
+  private activateTab(tab: AiDemoTab): void {
     this.activeTab.set(tab);
+    if (!this.mountedTabs().has(tab)) {
+      this.mountedTabs.update((tabs) => {
+        const next = new Set(tabs);
+        next.add(tab);
+        return next;
+      });
+    }
   }
 }
