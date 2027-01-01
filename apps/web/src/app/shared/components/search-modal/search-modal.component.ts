@@ -491,6 +491,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                         <span
                           class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate"
                           [class.font-mono]="item.isCode"
+                          [attr.lang]="res.lang ?? 'en'"
                         >
                           @for (seg of item.titleSegments; track $index) {
                             @if (seg.highlighted) {
@@ -510,12 +511,17 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           {{ item.kindLabel }}
                         </span>
                         @if (res.subtitle) {
-                          <span class="text-xs text-base-content/65 truncate">{{
-                            res.subtitle
-                          }}</span>
+                          <span
+                            class="text-xs text-base-content/65 truncate"
+                            [attr.lang]="res.lang ?? 'en'"
+                            >{{ res.subtitle }}</span
+                          >
                         }
                       </div>
-                      <p class="text-[13px] text-base-content/75 leading-snug m-0 line-clamp-2">
+                      <p
+                        class="text-[13px] text-base-content/75 leading-snug m-0 line-clamp-2"
+                        [attr.lang]="res.lang ?? 'en'"
+                      >
                         @for (seg of item.snippetSegments; track $index) {
                           @if (seg.highlighted) {
                             <mark
@@ -1038,10 +1044,11 @@ export class SearchModalComponent {
   }
 
   getKindLabel(res: SearchResult): string {
+    const kindLabels = this.locale.messages().searchModal.kindLabels;
     if (res.kind) {
-      return res.kind.toUpperCase();
+      return kindLabels[res.kind];
     }
-    return res.type.toUpperCase();
+    return kindLabels[res.type];
   }
 
   getKindBadgeClass(res: SearchResult): string {

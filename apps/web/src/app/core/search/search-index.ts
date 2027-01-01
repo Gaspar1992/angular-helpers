@@ -784,6 +784,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
           url: `/blog/${post.slug}`,
           icon: '📄',
           tags: post.tags,
+          ...(post.lang ? { lang: post.lang } : {}),
         },
         post.title,
         [post.slug],
