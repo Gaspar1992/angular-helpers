@@ -9,6 +9,7 @@ import type {
   InMemoryVectorStorePersistenceOptions,
 } from '../rag.types';
 import { createAbortError } from '../utils/abort-utils';
+import { fuseHybridBm25AndVector, resolveHybridOptions } from '../utils/bm25-search';
 import { dotProduct, vectorMagnitude } from '../utils/vector-math';
 
 const DEFAULT_DB_NAME = 'angular-helpers-ai-vectors';
@@ -429,38 +430,83 @@ export function createInMemoryVectorStore<
       const activeObjectFilter = compiledObjectFilter?.hasOwnKeys ? compiledObjectFilter : null;
 
       const queryNorm = vectorMagnitude(vector);
-      const useHeap = limit > TOP_K_HEAP_THRESHOLD;
-      const top: AiVectorSearchResult<TMetadata>[] = [];
+      const hybridConfig = resolveHybridOptions(queryOptions.hybrid, queryOptions.queryText);
 
-      for (const entry of docs.values()) {
-        const doc = entry.document;
-        if (filterFn) {
-          if (!filterFn(doc.metadata, doc)) {
-            continue;
+      let rankedResults: AiVectorSearchResult<TMetadata>[];
+
+      if (hybridConfig) {
+        const vectorCandidates: AiVectorSearchResult<TMetadata>[] = [];
+        for (const entry of docs.values()) {
+          const doc = entry.document;
+          if (filterFn) {
+            if (!filterFn(doc.metadata, doc)) {
+              continue;
+            }
+          } else if (activeObjectFilter) {
+            if (!matchesCompiledObjectFilter(doc.metadata, activeObjectFilter)) {
+              continue;
+            }
           }
-        } else if (activeObjectFilter) {
-          if (!matchesCompiledObjectFilter(doc.metadata, activeObjectFilter)) {
-            continue;
-          }
+
+          const score = cosineSimilarityWithNorms(vector, queryNorm, doc.vector, entry.norm);
+          vectorCandidates.push({ document: doc, score });
         }
 
-        const score = cosineSimilarityWithNorms(vector, queryNorm, doc.vector, entry.norm);
-        if (minScore !== undefined && score < minScore) {
-          continue;
+        const fused = fuseHybridBm25AndVector(vectorCandidates, hybridConfig);
+        rankedResults =
+          minScore !== undefined ? fused.filter((item) => item.score >= minScore) : fused;
+        if (!queryOptions.rerank && rankedResults.length > limit) {
+          rankedResults = rankedResults.slice(0, limit);
+        }
+      } else {
+        const useHeap = limit > TOP_K_HEAP_THRESHOLD;
+        const top: AiVectorSearchResult<TMetadata>[] = [];
+
+        for (const entry of docs.values()) {
+          const doc = entry.document;
+          if (filterFn) {
+            if (!filterFn(doc.metadata, doc)) {
+              continue;
+            }
+          } else if (activeObjectFilter) {
+            if (!matchesCompiledObjectFilter(doc.metadata, activeObjectFilter)) {
+              continue;
+            }
+          }
+
+          const score = cosineSimilarityWithNorms(vector, queryNorm, doc.vector, entry.norm);
+          if (minScore !== undefined && score < minScore) {
+            continue;
+          }
+
+          if (useHeap) {
+            insertBoundedHeap(top, limit, doc, score);
+          } else {
+            insertBoundedSorted(top, limit, doc, score);
+          }
         }
 
         if (useHeap) {
-          insertBoundedHeap(top, limit, doc, score);
-        } else {
-          insertBoundedSorted(top, limit, doc, score);
+          top.sort(compareSearchResults);
         }
+        rankedResults = top;
       }
 
-      if (useHeap) {
-        top.sort(compareSearchResults);
+      if (queryOptions.rerank) {
+        const effectiveQueryText = hybridConfig?.queryText ?? queryOptions.queryText;
+        const reranked = await queryOptions.rerank(rankedResults, {
+          queryText: effectiveQueryText,
+          vector,
+          topK: limit,
+          signal: queryOptions.signal,
+        });
+        if (queryOptions.signal?.aborted) {
+          throw createAbortError(queryOptions.signal.reason);
+        }
+        return reranked.length > limit ? reranked.slice(0, limit) : reranked;
       }
 
-      return top;
+      return rankedResults;
     },
 
     async delete(ids: string | readonly string[]): Promise<void> {
@@ -473,6 +519,31 @@ export function createInMemoryVectorStore<
         await withDb((db) =>
           runIdbTransaction(db, storeName, 'readwrite', (store) => {
             for (const id of idList) {
+              store.delete(id);
+            }
+          }),
+        );
+      }
+    },
+
+    async deleteByPrefix(prefix: string): Promise<void> {
+      await ensureHydrated();
+      const matchingIds: string[] = [];
+      for (const id of docs.keys()) {
+        if (id.startsWith(prefix)) {
+          matchingIds.push(id);
+        }
+      }
+      if (matchingIds.length === 0) {
+        return;
+      }
+      for (const id of matchingIds) {
+        docs.delete(id);
+      }
+      if (canUseIndexedDb(persistence)) {
+        await withDb((db) =>
+          runIdbTransaction(db, storeName, 'readwrite', (store) => {
+            for (const id of matchingIds) {
               store.delete(id);
             }
           }),

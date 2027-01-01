@@ -1,5 +1,6 @@
 import type { Signal } from '@angular/core';
 import type {
+  AiCitation,
   AiEmbeddingBatchResult,
   AiEmbeddingOptions,
   AiEmbeddingOutputFormat,
@@ -10,6 +11,7 @@ import type {
 } from '@angular-helpers/ai';
 
 export type {
+  AiCitation,
   AiEmbeddingBatchResult,
   AiEmbeddingOptions,
   AiEmbeddingOutputFormat,
@@ -39,6 +41,42 @@ export type AiVectorMetadataFilter<
   | Partial<TMetadata>
   | ((metadata: TMetadata | undefined, document: AiVectorDocument<TMetadata>) => boolean);
 
+/** Configuration for opt-in hybrid BM25 + vector search using Reciprocal Rank Fusion (RRF). */
+export interface AiHybridSearchOptions {
+  /** Lexical query string scored with BM25. Falls back to `AiVectorQueryOptions.queryText` when omitted. */
+  readonly queryText?: string;
+  /** Relative weight applied to semantic vector RRF rank contribution. Default: `1`. */
+  readonly vectorWeight?: number;
+  /** Relative weight applied to lexical BM25 RRF rank contribution. Default: `1`. */
+  readonly lexicalWeight?: number;
+  /** Reciprocal Rank Fusion damping constant `k` (`1 / (k + rank)`). Default: `60`. */
+  readonly rrfK?: number;
+  /** BM25 term-frequency saturation parameter `k1`. Default: `1.5`. */
+  readonly bm25K1?: number;
+  /** BM25 document-length normalization parameter `b`. Default: `0.75`. */
+  readonly bm25B?: number;
+}
+
+/** Context passed to an `AiVectorRerankFn` post-retrieval reranking callback. */
+export interface AiVectorRerankContext {
+  readonly queryText?: string;
+  readonly vector: AiEmbeddingVector;
+  readonly topK: number;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Optional post-retrieval reranking callback invoked with candidate search results.
+ * May return a reordered or re-scored list synchronously or asynchronously.
+ */
+export type AiVectorRerankFn<TMetadata extends Record<string, unknown> = Record<string, unknown>> =
+  (
+    results: readonly AiVectorSearchResult<TMetadata>[],
+    context: AiVectorRerankContext,
+  ) =>
+    | readonly AiVectorSearchResult<TMetadata>[]
+    | Promise<readonly AiVectorSearchResult<TMetadata>[]>;
+
 /** Query options for `AiVectorStore.query()`. */
 export interface AiVectorQueryOptions<
   TMetadata extends Record<string, unknown> = Record<string, unknown>,
@@ -49,6 +87,15 @@ export interface AiVectorQueryOptions<
   readonly minScore?: number;
   /** Optional metadata filter (partial object equality or predicate function). */
   readonly filter?: AiVectorMetadataFilter<TMetadata>;
+  /** Optional lexical query text used when `hybrid` search or `rerank` is enabled. */
+  readonly queryText?: string;
+  /**
+   * Opt-in hybrid BM25 lexical + cosine vector search using Reciprocal Rank Fusion (RRF).
+   * Pass `true` to use default weights with `queryText`, or pass `AiHybridSearchOptions` to customize.
+   */
+  readonly hybrid?: boolean | AiHybridSearchOptions;
+  /** Optional post-retrieval reranking hook invoked with candidate search results. */
+  readonly rerank?: AiVectorRerankFn<TMetadata>;
   /** Optional abort signal to cancel querying. */
   readonly signal?: AbortSignal;
 }
@@ -73,6 +120,8 @@ export interface AiVectorStore<
     options?: AiVectorQueryOptions<TMetadata>,
   ): Promise<readonly AiVectorSearchResult<TMetadata>[]>;
   delete(ids: string | readonly string[]): Promise<void>;
+  /** Optional source-scoped cleanup deleting all documents whose `id` starts with `prefix`. */
+  deleteByPrefix?(prefix: string): Promise<void>;
   clear(): Promise<void>;
   get(id: string): Promise<AiVectorDocument<TMetadata> | undefined>;
   count(): Promise<number>;
@@ -103,7 +152,12 @@ export interface InMemoryVectorStore<
 > extends AiVectorStore<TMetadata> {
   /** Loads persisted vectors from IndexedDB into memory (no-op on SSR or when persistence is disabled). */
   hydrate(): Promise<void>;
+  /** Deletes all documents whose `id` starts with `prefix` from memory and IndexedDB. */
+  deleteByPrefix(prefix: string): Promise<void>;
 }
+
+/** Chunking mode supported by `chunkText()`. */
+export type ChunkTextMode = 'text' | 'markdown' | 'code';
 
 /** Options for deterministic text chunking via `chunkText()`. */
 export interface ChunkTextOptions {
@@ -113,6 +167,13 @@ export interface ChunkTextOptions {
   readonly overlap?: number;
   /** Optional separator used to split text into logical segments before packing chunks. */
   readonly separator?: string | RegExp;
+  /**
+   * Optional structure-aware chunking mode.
+   * - `'text'` (default): fixed character windows with optional word boundaries and separators.
+   * - `'markdown'`: respects headings, paragraphs, and fenced code blocks.
+   * - `'code'`: respects top-level declarations, blank lines, and brace/block boundaries.
+   */
+  readonly mode?: ChunkTextMode;
   /** When `true`, avoids splitting mid-word when a whitespace boundary exists. Default: `true`. */
   readonly preserveWords?: boolean;
   /** When `true`, trims leading and trailing whitespace on each chunk. Default: `true`. */
@@ -135,6 +196,26 @@ export interface FormatRagContextOptions {
   readonly separator?: string;
   /** When `true`, includes similarity score metadata in each chunk header. Default: `false`. */
   readonly includeScore?: boolean;
+}
+
+/** Options for converting vector search results into structured `AiCitation` items via `toRagCitations()`. */
+export interface ToRagCitationsOptions<
+  TMetadata extends Record<string, unknown> = Record<string, unknown>,
+> {
+  /** Maximum character length for each citation `snippet`. Default: `200`. */
+  readonly maxSnippetLength?: number;
+  /** Optional custom resolver for the citation `title` (used for accessible link/badge labels). */
+  readonly getTitle?: (
+    result: AiVectorSearchResult<TMetadata>,
+    index: number,
+  ) => string | undefined;
+  /** Optional custom resolver for the citation `url`. */
+  readonly getUrl?: (result: AiVectorSearchResult<TMetadata>, index: number) => string | undefined;
+  /** Optional custom resolver for the citation `snippet`. */
+  readonly getSnippet?: (
+    result: AiVectorSearchResult<TMetadata>,
+    index: number,
+  ) => string | undefined;
 }
 
 /** Named embedding provider entry registered via `AI_EMBEDDING_PROVIDERS` (`multi: true`). */
@@ -203,8 +284,16 @@ export interface InjectRagRetrieverOptions<
   readonly minScore?: number;
   /** Optional default metadata filter. */
   readonly filter?: AiVectorMetadataFilter<TMetadata>;
+  /** Optional default hybrid BM25 + vector search configuration forwarded to `store.query()`. */
+  readonly hybrid?: boolean | AiHybridSearchOptions;
+  /** Optional default post-retrieval reranking hook forwarded to `store.query()`. */
+  readonly rerank?: AiVectorRerankFn<TMetadata>;
   /** Optional custom formatter for the derived `context` signal. */
   readonly formatContext?: (results: readonly AiVectorSearchResult<TMetadata>[]) => string;
+  /** Optional custom citation mapper for the derived `citations` signal. */
+  readonly formatCitations?: (
+    results: readonly AiVectorSearchResult<TMetadata>[],
+  ) => readonly AiCitation[];
   /** Optional default embedding options forwarded to `provider.embed()`. */
   readonly embeddingOptions?: Omit<AiEmbeddingOptions, 'signal'>;
   /**
@@ -248,6 +337,8 @@ export interface AiRagRetrieverHandle<
   readonly results: Signal<readonly AiVectorSearchResult<TMetadata>[]>;
   /** Formatted context string derived from `results()` for grounding `injectChat()` or `injectAiAgent()`. */
   readonly context: Signal<string>;
+  /** Structured `AiCitation` items derived from `results()` for grounded UI source rendering. */
+  readonly citations: Signal<readonly AiCitation[]>;
   /** Last query string submitted to `retrieve()` or observed via reactive `query`. */
   readonly queryText: Signal<string>;
   retrieve(
@@ -283,10 +374,18 @@ export interface CreateRagRetrievalToolOptions<
   readonly minScore?: number;
   /** Optional metadata filter applied to every retrieval call. */
   readonly filter?: AiVectorMetadataFilter<TMetadata>;
+  /** Optional hybrid BM25 + vector search configuration forwarded to `store.query()`. */
+  readonly hybrid?: boolean | AiHybridSearchOptions;
+  /** Optional post-retrieval reranking hook forwarded to `store.query()`. */
+  readonly rerank?: AiVectorRerankFn<TMetadata>;
   /** Optional embedding options forwarded to `provider.embed()`. */
   readonly embeddingOptions?: Omit<AiEmbeddingOptions, 'signal'>;
   /** Optional custom context formatter. */
   readonly formatContext?: (results: readonly AiVectorSearchResult<TMetadata>[]) => string;
+  /** Optional custom citation mapper. */
+  readonly formatCitations?: (
+    results: readonly AiVectorSearchResult<TMetadata>[],
+  ) => readonly AiCitation[];
 }
 
 /** Structured result returned by the `AiToolDescriptor` created by `createRagRetrievalTool()`. */
@@ -295,6 +394,7 @@ export interface RagRetrievalToolResult<
 > {
   readonly query: string;
   readonly context: string;
+  readonly citations: readonly AiCitation[];
   readonly matches: readonly {
     readonly id: string;
     readonly content: string;
