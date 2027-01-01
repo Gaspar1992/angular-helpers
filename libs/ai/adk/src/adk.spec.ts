@@ -15,7 +15,7 @@ import {
 } from '@google/adk';
 import express, { type Request as ExpressRequest, type Response as ExpressResponse } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import { defineAiTool, type StandardSchemaV1 } from '@angular-helpers/ai';
+import { AiSchemaValidationError, defineAiTool, type StandardSchemaV1 } from '@angular-helpers/ai';
 import {
   AiProviderHttpError,
   createAdkProxyProvider,
@@ -455,6 +455,163 @@ describe('@angular-helpers/ai/adk', () => {
       expect(fallbackTool._getDeclaration().parameters).toEqual({
         type: 'OBJECT',
       });
+    });
+
+    it('falls back cleanly when Standard Schema jsonSchema converters throw', () => {
+      const outputThrowsSchema = {
+        '~standard': {
+          version: 1 as const,
+          vendor: 'test',
+          jsonSchema: {
+            output: () => {
+              throw new Error('output conversion unsupported');
+            },
+            input: () => ({
+              type: 'object',
+              properties: { id: { type: 'string' } },
+              required: ['id'],
+            }),
+          },
+          validate: (v: unknown) => ({ value: v as { id: string } }),
+        },
+      } as StandardSchemaV1<unknown, { id: string }>;
+
+      const fallbackToInputTool = toAdkFunctionTool({
+        name: 'output_throws',
+        description: 'Falls back from throwing output converter to input converter',
+        inputSchema: outputThrowsSchema,
+        execute: (args) => args,
+      });
+
+      expect(fallbackToInputTool._getDeclaration().parameters).toEqual({
+        type: 'OBJECT',
+        properties: { id: { type: 'STRING' } },
+        required: ['id'],
+      });
+
+      const bothThrowSchema = {
+        '~standard': {
+          version: 1 as const,
+          vendor: 'test',
+          jsonSchema: {
+            output: () => {
+              throw new Error('output conversion unsupported');
+            },
+            input: () => {
+              throw new Error('input conversion unsupported');
+            },
+          },
+          validate: (v: unknown) => ({ value: v as Record<string, unknown> }),
+        },
+      } as StandardSchemaV1<unknown, Record<string, unknown>>;
+
+      const fallbackToObjectTool = toAdkFunctionTool({
+        name: 'both_throw',
+        description: 'Falls back to generic object schema when both converters throw',
+        inputSchema: bothThrowSchema,
+        execute: (args) => args,
+      });
+
+      expect(fallbackToObjectTool._getDeclaration().parameters).toEqual({
+        type: 'OBJECT',
+      });
+    });
+
+    it('throws AiSchemaValidationError with structured issues and rawValue on invalid arguments', async () => {
+      const jsonSchemaTool = toAdkFunctionTool({
+        name: 'create_item',
+        description: 'Create an item',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            count: { type: 'integer' },
+          },
+          required: ['name'],
+        } as const,
+        execute: (args) => args,
+      });
+
+      const badJsonArgs = { count: 1.5 };
+      let jsonErr: unknown;
+      try {
+        await jsonSchemaTool.runAsync({ args: badJsonArgs, toolContext: undefined as never });
+      } catch (err) {
+        jsonErr = err;
+      }
+
+      expect(jsonErr).toBeInstanceOf(Error);
+      const wrappedJsonErr = jsonErr as Error;
+      expect(wrappedJsonErr.message).toContain('AI schema validation failed:');
+      expect(wrappedJsonErr.cause).toBeInstanceOf(AiSchemaValidationError);
+      const typedJsonErr = wrappedJsonErr.cause as AiSchemaValidationError;
+      expect(typedJsonErr.name).toBe('AiSchemaValidationError');
+      expect(typedJsonErr.message).toMatch(/^AI schema validation failed:/);
+      expect(typedJsonErr.rawValue).toBe(badJsonArgs);
+      expect(typedJsonErr.issues).toEqual([
+        { message: 'Missing required property "name"', path: ['name'] },
+        { message: 'Expected integer, received number', path: ['count'] },
+      ]);
+
+      const standardSchema: StandardSchemaV1<unknown, { query: string }> = {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate(value) {
+            if (
+              typeof value === 'object' &&
+              value !== null &&
+              typeof (value as Record<string, unknown>)['query'] === 'string'
+            ) {
+              return { value: { query: (value as Record<string, string>)['query'] } };
+            }
+            return {
+              issues: [{ message: 'query must be a string', path: [{ key: 'query' }] }],
+            };
+          },
+        },
+      };
+
+      const standardTool = toAdkFunctionTool({
+        name: 'search_items',
+        description: 'Search items',
+        inputSchema: standardSchema,
+        needsApproval: (args) => args.query.length > 10,
+        execute: (args) => args,
+      });
+
+      const badStandardArgs = { query: 42 };
+      let standardErr: unknown;
+      try {
+        await standardTool.runAsync({ args: badStandardArgs, toolContext: undefined as never });
+      } catch (err) {
+        standardErr = err;
+      }
+
+      expect(standardErr).toBeInstanceOf(Error);
+      const wrappedStandardErr = standardErr as Error;
+      expect(wrappedStandardErr.cause).toBeInstanceOf(AiSchemaValidationError);
+      const typedStandardErr = wrappedStandardErr.cause as AiSchemaValidationError;
+      expect(typedStandardErr.message).toBe(
+        'AI schema validation failed: query: query must be a string',
+      );
+      expect(typedStandardErr.rawValue).toBe(badStandardArgs);
+      expect(typedStandardErr.issues).toEqual([
+        { message: 'query must be a string', path: ['query'] },
+      ]);
+
+      let approvalErr: unknown;
+      try {
+        await standardTool.checkRequireConfirmation(badStandardArgs);
+      } catch (err) {
+        approvalErr = err;
+      }
+
+      expect(approvalErr).toBeInstanceOf(AiSchemaValidationError);
+      expect((approvalErr as AiSchemaValidationError).rawValue).toBe(badStandardArgs);
+      expect((approvalErr as AiSchemaValidationError).issues).toEqual([
+        { message: 'query must be a string', path: ['query'] },
+      ]);
     });
   });
 
