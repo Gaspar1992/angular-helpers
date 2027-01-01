@@ -49,7 +49,22 @@ interface PlausibleWindow extends Window {
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const;
 
+export const LANDING_UTM_STORAGE_KEY = 'ah-landing-utm';
+
 const LOCAL_HOSTNAMES = new Set(['', 'localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]']);
+
+const FEED_FILENAMES = new Set(['rss.xml', 'rss-es.xml', 'feed.json', 'feed-es.json']);
+
+interface DelegatedClickMatch {
+  readonly eventName:
+    | 'outbound_github'
+    | 'outbound_npm'
+    | 'outbound_linkedin_profile'
+    | 'outbound_feed'
+    | 'open_demo';
+  readonly destination: 'github' | 'npm' | 'linkedin_profile' | 'feed' | 'demo';
+  readonly href: string;
+}
 
 function isLocalHostname(hostname: string): boolean {
   const normalized = hostname.trim().toLowerCase();
@@ -58,6 +73,155 @@ function isLocalHostname(hostname: string): boolean {
 
 function isUnitTestRuntime(): boolean {
   return '__vitest_worker__' in globalThis;
+}
+
+function normalizePathname(rawPath: string): string {
+  const withoutHash = rawPath.split('#', 1)[0] ?? '';
+  const withoutQuery = withoutHash.split('?', 1)[0] ?? '';
+  const trimmed = withoutQuery.replace(/\/+$/, '');
+  if (!trimmed) {
+    return '/';
+  }
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+function stripBasePathPrefix(pathname: string, basePathPrefix: string): string {
+  const normalized = normalizePathname(pathname);
+  if (!basePathPrefix || basePathPrefix === '/') {
+    return normalized;
+  }
+  if (normalized === basePathPrefix) {
+    return '/';
+  }
+  if (normalized.startsWith(`${basePathPrefix}/`)) {
+    return normalized.slice(basePathPrefix.length) || '/';
+  }
+  return normalized;
+}
+
+function isDemoPath(path: string): boolean {
+  return path === '/demo' || path.startsWith('/demo/');
+}
+
+function sanitizeExternalHref(parsed: URL): string {
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+  return `${parsed.origin}${cleanPath || '/'}`;
+}
+
+function parseStoredUtm(raw: string | null): UtmParams {
+  if (!raw) {
+    return {};
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return {};
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const result: { -readonly [K in keyof UtmParams]: string } = {};
+
+  for (const key of UTM_KEYS) {
+    const value = record[key];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) {
+        result[key] = trimmed;
+      }
+    }
+  }
+
+  return result;
+}
+
+function findAnchorElement(target: EventTarget | null): HTMLAnchorElement | null {
+  if (!target) {
+    return null;
+  }
+  if (typeof (target as Partial<Element>).closest === 'function') {
+    return (target as Element).closest<HTMLAnchorElement>('a[href]');
+  }
+  const parentElement = (target as Partial<Node>).parentElement;
+  if (parentElement && typeof parentElement.closest === 'function') {
+    return parentElement.closest<HTMLAnchorElement>('a[href]');
+  }
+  return null;
+}
+
+function classifyAnchorUrl(
+  parsed: URL,
+  currentOrigins: ReadonlySet<string>,
+  basePathPrefix: string,
+  sourcePath: string,
+): DelegatedClickMatch | null {
+  const hostname = parsed.hostname.toLowerCase();
+  const pathnameLower = parsed.pathname.toLowerCase();
+
+  if (
+    (hostname === 'github.com' || hostname === 'www.github.com') &&
+    (pathnameLower === '/gaspar1992/angular-helpers' ||
+      pathnameLower.startsWith('/gaspar1992/angular-helpers/'))
+  ) {
+    return {
+      eventName: 'outbound_github',
+      destination: 'github',
+      href: sanitizeExternalHref(parsed),
+    };
+  }
+
+  if (
+    (hostname === 'npmjs.com' || hostname === 'www.npmjs.com') &&
+    pathnameLower.startsWith('/package/')
+  ) {
+    return {
+      eventName: 'outbound_npm',
+      destination: 'npm',
+      href: sanitizeExternalHref(parsed),
+    };
+  }
+
+  if (
+    (hostname === 'linkedin.com' || hostname === 'www.linkedin.com') &&
+    pathnameLower.startsWith('/in/') &&
+    !pathnameLower.startsWith('/sharing/')
+  ) {
+    return {
+      eventName: 'outbound_linkedin_profile',
+      destination: 'linkedin_profile',
+      href: sanitizeExternalHref(parsed),
+    };
+  }
+
+  const normalizedTargetPath = stripBasePathPrefix(parsed.pathname, basePathPrefix);
+  const filename = normalizedTargetPath.split('/').pop()?.toLowerCase() ?? '';
+  if (FEED_FILENAMES.has(filename)) {
+    const isSameOrigin = currentOrigins.has(parsed.origin);
+    return {
+      eventName: 'outbound_feed',
+      destination: 'feed',
+      href: isSameOrigin ? normalizedTargetPath : sanitizeExternalHref(parsed),
+    };
+  }
+
+  if (
+    currentOrigins.has(parsed.origin) &&
+    isDemoPath(normalizedTargetPath) &&
+    !isDemoPath(sourcePath)
+  ) {
+    return {
+      eventName: 'open_demo',
+      destination: 'demo',
+      href: normalizedTargetPath,
+    };
+  }
+
+  return null;
 }
 
 export function extractUtmParams(searchOrUrl: string): UtmParams {
@@ -119,6 +283,7 @@ export class AnalyticsService {
     }
     this.initialized = true;
     this.captureLandingUtmFromLocation();
+    this.attachDelegatedClickListener();
 
     if (!this.router) {
       return;
@@ -130,11 +295,9 @@ export class AnalyticsService {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((event) => {
-        if (!hasUtmParams(this.landingUtmSignal())) {
-          const navUtm = extractUtmParams(event.urlAfterRedirects);
-          if (hasUtmParams(navUtm)) {
-            this.landingUtmSignal.set(navUtm);
-          }
+        const navUtm = extractUtmParams(event.urlAfterRedirects);
+        if (hasUtmParams(navUtm)) {
+          this.setLandingUtm(navUtm);
         }
         this.trackPageview(event.urlAfterRedirects);
       });
@@ -181,14 +344,158 @@ export class AnalyticsService {
   }
 
   private captureLandingUtmFromLocation(): void {
-    if (!isPlatformBrowser(this.platformId) || hasUtmParams(this.landingUtmSignal())) {
+    if (!isPlatformBrowser(this.platformId)) {
       return;
     }
     const search = this.document.defaultView?.location?.search ?? '';
     const utm = extractUtmParams(search);
     if (hasUtmParams(utm)) {
-      this.landingUtmSignal.set(utm);
+      this.setLandingUtm(utm);
+      return;
     }
+    if (!hasUtmParams(this.landingUtmSignal())) {
+      const storedUtm = this.readStoredUtm();
+      if (hasUtmParams(storedUtm)) {
+        this.landingUtmSignal.set(storedUtm);
+      }
+    }
+  }
+
+  private setLandingUtm(utm: UtmParams): void {
+    this.landingUtmSignal.set(utm);
+    this.persistLandingUtm(utm);
+  }
+
+  private readStoredUtm(): UtmParams {
+    if (!isPlatformBrowser(this.platformId)) {
+      return {};
+    }
+    try {
+      const raw = this.document.defaultView?.sessionStorage?.getItem(LANDING_UTM_STORAGE_KEY);
+      return parseStoredUtm(raw ?? null);
+    } catch {
+      return {};
+    }
+  }
+
+  private persistLandingUtm(utm: UtmParams): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    try {
+      this.document.defaultView?.sessionStorage?.setItem(
+        LANDING_UTM_STORAGE_KEY,
+        JSON.stringify(utm),
+      );
+    } catch {
+      // Ignore storage failures (e.g., private browsing or disabled storage)
+    }
+  }
+
+  private attachDelegatedClickListener(): void {
+    if (
+      !isPlatformBrowser(this.platformId) ||
+      typeof this.document.addEventListener !== 'function'
+    ) {
+      return;
+    }
+
+    const onDocumentClick = (event: Event): void => {
+      this.handleDelegatedClick(event);
+    };
+
+    this.document.addEventListener('click', onDocumentClick, { passive: true });
+    this.destroyRef.onDestroy(() => {
+      if (typeof this.document.removeEventListener === 'function') {
+        this.document.removeEventListener('click', onDocumentClick);
+      }
+    });
+  }
+
+  private handleDelegatedClick(event: Event): void {
+    const anchor = findAnchorElement(event.target);
+    if (!anchor) {
+      return;
+    }
+
+    const rawHref = anchor.getAttribute('href')?.trim();
+    if (!rawHref || /^(#|mailto:|tel:|javascript:)/i.test(rawHref)) {
+      return;
+    }
+
+    const win = this.document.defaultView;
+    if (!win) {
+      return;
+    }
+
+    const { baseHref, basePathPrefix, currentOrigins } = this.getBasePathInfo(win);
+    let parsed: URL;
+    try {
+      parsed = new URL(rawHref, baseHref || win.location?.href || undefined);
+    } catch {
+      return;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return;
+    }
+
+    const sourcePath = this.getCurrentSourcePath(win, basePathPrefix);
+    const match = classifyAnchorUrl(parsed, currentOrigins, basePathPrefix, sourcePath);
+    if (!match) {
+      return;
+    }
+
+    this.trackEvent(match.eventName, {
+      destination: match.destination,
+      href: match.href,
+      source_path: sourcePath,
+    });
+  }
+
+  private getBasePathInfo(win: Window): {
+    readonly baseHref: string;
+    readonly basePathPrefix: string;
+    readonly currentOrigins: ReadonlySet<string>;
+  } {
+    const origins = new Set<string>();
+    const winOrigin = win.location?.origin ?? '';
+    if (winOrigin) {
+      origins.add(winOrigin);
+    }
+
+    const baseEl =
+      typeof this.document.querySelector === 'function'
+        ? this.document.querySelector('base')
+        : null;
+    const baseHref = baseEl?.href || (winOrigin ? `${winOrigin}/` : '');
+
+    let basePathPrefix = '';
+    if (baseHref) {
+      try {
+        const parsedBase = new URL(baseHref);
+        origins.add(parsedBase.origin);
+        const normalizedBasePath = normalizePathname(parsedBase.pathname);
+        basePathPrefix = normalizedBasePath === '/' ? '' : normalizedBasePath;
+      } catch {
+        // Ignore malformed base href
+      }
+    }
+
+    return {
+      baseHref,
+      basePathPrefix,
+      currentOrigins: origins,
+    };
+  }
+
+  private getCurrentSourcePath(win: Window, basePathPrefix: string): string {
+    const routerUrl = typeof this.router?.url === 'string' ? this.router.url : '';
+    if (routerUrl) {
+      return stripBasePathPrefix(routerUrl, basePathPrefix);
+    }
+    const pathname = win.location?.pathname ?? '/';
+    return stripBasePathPrefix(pathname, basePathPrefix);
   }
 
   private canDispatch(): boolean {

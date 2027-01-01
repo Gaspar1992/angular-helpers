@@ -128,11 +128,17 @@ export class ShareActionsComponent {
     const targetUrl = this.canonicalUrl();
     if (!targetUrl) return '';
     const campaign = this.utmCampaign().trim();
-    if (campaign) {
+    const isSpanish = this.locale() === 'es';
+    if (campaign || isSpanish) {
       const shareTarget = new URL(targetUrl);
-      shareTarget.searchParams.set('utm_source', 'linkedin');
-      shareTarget.searchParams.set('utm_medium', 'social');
-      shareTarget.searchParams.set('utm_campaign', campaign);
+      if (campaign) {
+        shareTarget.searchParams.set('utm_source', 'linkedin');
+        shareTarget.searchParams.set('utm_medium', 'social');
+        shareTarget.searchParams.set('utm_campaign', campaign);
+      }
+      if (isSpanish) {
+        shareTarget.searchParams.set('utm_content', 'es');
+      }
       return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareTarget.toString())}`;
     }
     return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`;
@@ -226,6 +232,7 @@ export class ShareActionsComponent {
   protected onLinkedInShareClick(): void {
     const props: Record<string, string> = {
       channel: 'linkedin',
+      locale: this.locale(),
       title: this.title(),
       subject: this.subject().trim() || 'page',
       url: this.canonicalUrl(),
@@ -258,6 +265,7 @@ export class ShareActionsComponent {
       onSuccess: () => {
         this.analytics.trackEvent('share_copy_link', {
           channel: 'copy_link',
+          locale: this.locale(),
           title: this.title(),
           subject: subj,
           url: targetUrl,
