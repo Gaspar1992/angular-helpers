@@ -114,8 +114,9 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    * Server-side user ID resolver (e.g. from a verified session cookie or signed auth token).
    * Never read `userId` from untrusted client request bodies or raw headers.
    * Required for stateful `runner.runAsync()` sessions — omitting `resolveUserId` allows
-   * stateless `runner.runEphemeral()` requests only (ignoring `stateDelta`) and fails closed
-   * with HTTP 401 on stateful requests.
+   * stateless `runner.runEphemeral()` requests only and fails closed with HTTP 401 on stateful
+   * requests. Client `stateDelta` is rejected with HTTP 400 by default unless
+   * `allowedStateDeltaKeys` or `resolveStateDelta` is configured.
    */
   readonly resolveUserId?: (req: Request) => string | Promise<string>;
   /**
@@ -126,6 +127,37 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
     req: Request,
     payload: AdkValidatedRequest,
   ) => string | undefined | Promise<string | undefined>;
+  /**
+   * Optional server-side state delta resolver executed on the trusted server boundary.
+   * When configured, its return value replaces any client-supplied `stateDelta` and may
+   * intentionally set ADK-scoped keys (`app:`, `user:`, `temp:`).
+   */
+  readonly resolveStateDelta?: (
+    req: Request,
+    payload: AdkValidatedRequest,
+  ) => Record<string, unknown> | undefined | Promise<Record<string, unknown> | undefined>;
+  /**
+   * Explicit allowlist of unprefixed client `stateDelta` keys permitted when `resolveStateDelta`
+   * is not configured (or to constrain client-supplied `payload.stateDelta` before resolution).
+   * Client `stateDelta` is disabled by default when neither `resolveStateDelta` nor
+   * `allowedStateDeltaKeys` is configured. ADK scope prefixes (`app:`, `user:`, `temp:`) and
+   * prototype-pollution keys (`__proto__`, `constructor`, `prototype`) are always rejected for
+   * client-supplied keys even if listed here.
+   */
+  readonly allowedStateDeltaKeys?: readonly string[];
+  /**
+   * Maximum number of top-level keys accepted in a client `stateDelta` object. Default: `32`.
+   */
+  readonly maxStateDeltaKeys?: number;
+  /**
+   * Maximum nesting depth accepted inside a client `stateDelta` object. Default: `4`.
+   */
+  readonly maxStateDeltaDepth?: number;
+  /**
+   * Maximum UTF-8 serialized byte size accepted for a client `stateDelta` object.
+   * Default: `16384` (16 KiB).
+   */
+  readonly maxStateDeltaBytes?: number;
   /**
    * Execution mode when neither `stateless: true` nor a `sessionId` forces a mode.
    * - `'stateful'` (default when a `sessionId` is present): uses `runner.runAsync()`.

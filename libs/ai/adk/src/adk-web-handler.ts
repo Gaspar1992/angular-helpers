@@ -244,6 +244,11 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
         maxTotalMediaBytes: config.maxTotalMediaBytes,
         allowedImageMimeTypes: config.allowedImageMimeTypes,
         allowedAudioMimeTypes: config.allowedAudioMimeTypes,
+        allowedStateDeltaKeys:
+          config.allowedStateDeltaKeys ?? (config.resolveStateDelta ? undefined : []),
+        maxStateDeltaKeys: config.maxStateDeltaKeys,
+        maxStateDeltaDepth: config.maxStateDeltaDepth,
+        maxStateDeltaBytes: config.maxStateDeltaBytes,
         allowedClientToolNames: config.allowedClientToolNames,
       });
     } catch (error: unknown) {
@@ -290,7 +295,30 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       );
     }
 
-    const effectiveStateDelta = hasResolveUserId ? payload.stateDelta : undefined;
+    let resolvedStateDelta: Record<string, unknown> | undefined;
+    if (config.resolveStateDelta) {
+      try {
+        const rawResolved = await config.resolveStateDelta(req, payload);
+        if (rawResolved !== undefined) {
+          if (
+            typeof rawResolved !== 'object' ||
+            rawResolved === null ||
+            Array.isArray(rawResolved)
+          ) {
+            throw new TypeError('"resolveStateDelta" must return a plain object or undefined.');
+          }
+          resolvedStateDelta = Object.keys(rawResolved).length > 0 ? rawResolved : undefined;
+        }
+      } catch (error: unknown) {
+        if (error instanceof AdkRequestValidationError) {
+          return jsonErrorResponse(error.status, error.message);
+        }
+        config.onError?.(error, req);
+        return jsonErrorResponse(500, 'ADK state resolution failed.');
+      }
+    } else if (config.allowedStateDeltaKeys) {
+      resolvedStateDelta = payload.stateDelta;
+    }
 
     const runner = typeof config.runner === 'function' ? await config.runner(req) : config.runner;
 
@@ -327,7 +355,7 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
             userId,
             resolvedSessionId,
             req,
-            effectiveStateDelta,
+            resolvedStateDelta,
           );
         } catch (error: unknown) {
           config.onError?.(error, req);
@@ -343,7 +371,7 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
         return runner.runEphemeral({
           userId,
           newMessage,
-          ...(effectiveStateDelta ? { stateDelta: effectiveStateDelta } : {}),
+          ...(resolvedStateDelta ? { stateDelta: resolvedStateDelta } : {}),
           runConfig,
         });
       }
@@ -351,7 +379,7 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
         userId,
         sessionId: resolvedSessionId,
         newMessage,
-        ...(effectiveStateDelta ? { stateDelta: effectiveStateDelta } : {}),
+        ...(resolvedStateDelta ? { stateDelta: resolvedStateDelta } : {}),
         runConfig,
         abortSignal: controller.signal,
       });

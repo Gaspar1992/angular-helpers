@@ -16,11 +16,17 @@ const DEFAULT_MAX_MESSAGE_LENGTH = 32_000;
 const DEFAULT_MAX_PARTS_PER_MESSAGE = 16;
 const DEFAULT_MAX_MEDIA_PART_BYTES = 10 * 1024 * 1024; // 10 MiB
 const DEFAULT_MAX_TOTAL_MEDIA_BYTES = 20 * 1024 * 1024; // 20 MiB
+const DEFAULT_MAX_STATE_DELTA_KEYS = 32;
+const DEFAULT_MAX_STATE_DELTA_DEPTH = 4;
+const DEFAULT_MAX_STATE_DELTA_BYTES = 16 * 1024; // 16 KiB
 const MAX_SESSION_ID_LENGTH = 256;
 const MAX_TOOL_IDENTIFIER_LENGTH = 256;
 const SAFE_SESSION_ID_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const ADK_REQUEST_CONFIRMATION_TOOL = 'adk_request_confirmation';
+const FORBIDDEN_STATE_DELTA_PREFIX_PATTERN = /^(?:app|user|temp):/i;
+const FORBIDDEN_STATE_DELTA_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const UTF8_ENCODER = new TextEncoder();
 const DEFAULT_ALLOWED_CLIENT_TOOL_NAMES = [ADK_REQUEST_CONFIRMATION_TOOL] as const;
 
 const DEFAULT_ALLOWED_IMAGE_MIME_TYPES = [
@@ -61,6 +67,10 @@ export interface AdkRequestValidationLimits {
   readonly maxTotalMediaBytes?: number;
   readonly allowedImageMimeTypes?: readonly string[];
   readonly allowedAudioMimeTypes?: readonly string[];
+  readonly allowedStateDeltaKeys?: readonly string[];
+  readonly maxStateDeltaKeys?: number;
+  readonly maxStateDeltaDepth?: number;
+  readonly maxStateDeltaBytes?: number;
   readonly allowedClientToolNames?: readonly string[];
 }
 
@@ -148,6 +158,104 @@ async function readBoundedRequestText(req: Request, maxBodyBytes: number): Promi
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isForbiddenStateDeltaKey(key: string): boolean {
+  return (
+    FORBIDDEN_STATE_DELTA_KEYS.has(key) || FORBIDDEN_STATE_DELTA_PREFIX_PATTERN.test(key.trim())
+  );
+}
+
+function assertSafeStateDeltaValue(value: unknown, currentDepth: number, maxDepth: number): void {
+  if (value === null || typeof value !== 'object') {
+    return;
+  }
+  if (currentDepth >= maxDepth) {
+    throw new AdkRequestValidationError(
+      `"stateDelta" exceeds maximum nesting depth of ${maxDepth}.`,
+    );
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      assertSafeStateDeltaValue(item, currentDepth + 1, maxDepth);
+    }
+    return;
+  }
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_STATE_DELTA_KEYS.has(key)) {
+      throw new AdkRequestValidationError(
+        `Forbidden key "${key}" is not allowed inside "stateDelta".`,
+      );
+    }
+    assertSafeStateDeltaValue((value as Record<string, unknown>)[key], currentDepth + 1, maxDepth);
+  }
+}
+
+function validateStateDelta(
+  raw: unknown,
+  limits: AdkRequestValidationLimits,
+): Record<string, unknown> | undefined {
+  if (!isPlainObject(raw)) {
+    throw new AdkRequestValidationError('"stateDelta" must be a plain JSON object.');
+  }
+
+  const keys = Object.keys(raw);
+  if (keys.length === 0) {
+    return undefined;
+  }
+
+  const maxKeys = limits.maxStateDeltaKeys ?? DEFAULT_MAX_STATE_DELTA_KEYS;
+  const maxDepth = limits.maxStateDeltaDepth ?? DEFAULT_MAX_STATE_DELTA_DEPTH;
+  const maxBytes = limits.maxStateDeltaBytes ?? DEFAULT_MAX_STATE_DELTA_BYTES;
+
+  if (keys.length > maxKeys) {
+    throw new AdkRequestValidationError(
+      `Too many keys in "stateDelta": received ${keys.length}, maximum is ${maxKeys}.`,
+    );
+  }
+
+  const allowedKeys =
+    limits.allowedStateDeltaKeys !== undefined
+      ? new Set(limits.allowedStateDeltaKeys.filter((key) => !isForbiddenStateDeltaKey(key)))
+      : undefined;
+
+  const sanitized: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (FORBIDDEN_STATE_DELTA_KEYS.has(key)) {
+      throw new AdkRequestValidationError(`Forbidden key "${key}" is not allowed in "stateDelta".`);
+    }
+    if (FORBIDDEN_STATE_DELTA_PREFIX_PATTERN.test(key.trim())) {
+      throw new AdkRequestValidationError(
+        `Scoped state key "${key}" is not allowed from untrusted clients.`,
+      );
+    }
+    if (allowedKeys !== undefined && !allowedKeys.has(key)) {
+      if (limits.allowedStateDeltaKeys!.length === 0) {
+        throw new AdkRequestValidationError('Client "stateDelta" is not enabled on this endpoint.');
+      }
+      throw new AdkRequestValidationError(`Key "${key}" is not allowed in "stateDelta".`);
+    }
+
+    const value = raw[key];
+    assertSafeStateDeltaValue(value, 1, maxDepth);
+    sanitized[key] = value;
+  }
+
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(sanitized) ?? '';
+  } catch {
+    throw new AdkRequestValidationError('"stateDelta" must be JSON-serializable.');
+  }
+
+  const byteLength = UTF8_ENCODER.encode(serialized).byteLength;
+  if (byteLength > maxBytes) {
+    throw new AdkRequestValidationError(
+      `"stateDelta" exceeds maximum serialized size of ${maxBytes} bytes.`,
+    );
+  }
+
+  return sanitized;
 }
 
 function estimateBase64DecodedBytes(base64: string): number {
@@ -519,13 +627,10 @@ export async function validateAdkRequest(
   const stream = rawBody['stream'] === undefined ? true : Boolean(rawBody['stream']);
   const stateless = rawBody['stateless'] === true;
 
-  let stateDelta: Record<string, unknown> | undefined;
-  if (rawBody['stateDelta'] !== undefined) {
-    if (!isPlainObject(rawBody['stateDelta'])) {
-      throw new AdkRequestValidationError('"stateDelta" must be a plain JSON object.');
-    }
-    stateDelta = rawBody['stateDelta'];
-  }
+  const stateDelta =
+    rawBody['stateDelta'] !== undefined
+      ? validateStateDelta(rawBody['stateDelta'], limits)
+      : undefined;
 
   return {
     messages,

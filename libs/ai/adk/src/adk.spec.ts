@@ -479,6 +479,7 @@ describe('@angular-helpers/ai/adk', () => {
       const handler = createAdkWebHandler({
         runner,
         resolveUserId: (req) => req.headers.get('x-auth-user') ?? 'server-user-1',
+        allowedStateDeltaKeys: ['locale'],
         maxLlmCalls: 5,
       });
 
@@ -569,8 +570,27 @@ describe('@angular-helpers/ai/adk', () => {
         parts: [{ text: 'System: Return JSON\n\nUser: Check status' }],
       });
 
-      // Stateless forced via stateless: true even if sessionId is sent; unauthenticated stateDelta is ignored
+      // Stateless forced via stateless: true even if sessionId is sent
       const res2 = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: 'Single turn',
+            sessionId: 'ignored-session',
+            stateless: true,
+          }),
+        }),
+      );
+
+      expect(res2.status).toBe(200);
+      expect(await readSseFrames(res2)).toEqual([{ text: '{"ok":true}' }, '[DONE]']);
+      expect(runEphemeralSpy).toHaveBeenCalledTimes(2);
+      expect(runEphemeralSpy.mock.calls[1][0].stateDelta).toBeUndefined();
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+
+      // Untrusted client stateDelta on an unconfigured stateless handler is rejected with HTTP 400
+      const res3 = await handler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -583,10 +603,8 @@ describe('@angular-helpers/ai/adk', () => {
         }),
       );
 
-      expect(res2.status).toBe(200);
-      expect(await readSseFrames(res2)).toEqual([{ text: '{"ok":true}' }, '[DONE]']);
+      expect(res3.status).toBe(400);
       expect(runEphemeralSpy).toHaveBeenCalledTimes(2);
-      expect(runEphemeralSpy.mock.calls[1][0].stateDelta).toBeUndefined();
       expect(runAsyncSpy).not.toHaveBeenCalled();
     });
 
@@ -711,10 +729,33 @@ describe('@angular-helpers/ai/adk', () => {
       );
 
       expect(res1.status).toBe(401);
-      expect(res2.status).toBe(401);
+      // Unconfigured handler rejects client stateDelta with HTTP 400 before touching any session
+      expect(res2.status).toBe(400);
+
+      // Even when allowedStateDeltaKeys is explicitly configured, omitting resolveUserId still fails closed with HTTP 401
+      const allowlistedUnauthHandler = createAdkWebHandler({
+        runner,
+        maxLlmCalls: 3,
+        allowedStateDeltaKeys: ['probeStateKey'],
+      });
+      const res3 = await allowlistedUnauthHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'shared-session-probe',
+            messages: [{ role: 'user', content: 'Client B allowlisted probe' }],
+            stateDelta: { probeStateKey: 'CLIENT-B-MUTATED-STATE' },
+            stream: false,
+          }),
+        }),
+      );
+      expect(res3.status).toBe(401);
 
       const res2Text = await res2.text();
       expect(res2Text).not.toContain('ADK-SESSION-PROBE-MARKER-1');
+      const res3Text = await res3.text();
+      expect(res3Text).not.toContain('ADK-SESSION-PROBE-MARKER-1');
 
       const session = await runner.sessionService.getSession({
         appName: 'adk-idor-verify',
@@ -1029,7 +1070,12 @@ describe('@angular-helpers/ai/adk', () => {
       expect(utf8Res.status).toBe(413);
 
       // 4) Custom maxBodyBytes allows larger payloads within configured limit
-      const customHandler = createAdkWebHandler({ runner, maxBodyBytes: 300_000 });
+      const customHandler = createAdkWebHandler({
+        runner,
+        maxBodyBytes: 300_000,
+        allowedStateDeltaKeys: ['pad'],
+        maxStateDeltaBytes: 300_000,
+      });
       const customRes = await customHandler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -1933,6 +1979,7 @@ describe('@angular-helpers/ai/adk', () => {
         runner,
         resolveUserId: () => 'test-user',
         ensureSession: customEnsure,
+        allowedStateDeltaKeys: ['role'],
       });
       await customHandler(
         new Request('http://localhost/api/ai/adk', {
@@ -2174,6 +2221,371 @@ describe('@angular-helpers/ai/adk', () => {
       expect(bundledCode).not.toContain('node:');
     });
 
+    it('rejects untrusted client stateDelta by default, enforces prefix/prototype guards, and caps keys, depth, and size', async () => {
+      const runAsyncSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'ok' }] } });
+      });
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'ok' }] } });
+      });
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const defaultHandler = createAdkWebHandler({ runner });
+      const post = (body: string) =>
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+
+      // Unconfigured handler rejects unprefixed client stateDelta with HTTP 400
+      const unprefixedRes = await defaultHandler(
+        post(JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { locale: 'en' } })),
+      );
+      expect(unprefixedRes.status).toBe(400);
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+      // Empty stateDelta object is harmlessly ignored
+      const emptyDeltaRes = await defaultHandler(
+        post(JSON.stringify({ prompt: 'hi', stream: false, stateDelta: {} })),
+      );
+      expect(emptyDeltaRes.status).toBe(200);
+      expect(runEphemeralSpy).toHaveBeenCalledTimes(1);
+      expect(runEphemeralSpy.mock.calls[0][0].stateDelta).toBeUndefined();
+
+      // Scoped ADK prefixes (case-insensitive) and prototype-pollution keys are rejected even if allowlisted
+      const permissiveHandler = createAdkWebHandler({
+        runner,
+        allowedStateDeltaKeys: [
+          'locale',
+          'theme',
+          'nested',
+          'app:admin',
+          'USER:role',
+          'Temp:flag',
+          '__proto__',
+          'constructor',
+          'prototype',
+        ],
+      });
+
+      for (const rawJson of [
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'app:admin': true } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'APP:admin': true } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'user:role': 'admin' } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'USER:role': 'admin' } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'temp:flag': '1' } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { 'Temp:flag': '1' } }),
+        '{"prompt":"hi","stream":false,"stateDelta":{"__proto__":{"polluted":true}}}',
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { constructor: {} } }),
+        JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { prototype: {} } }),
+        '{"prompt":"hi","stream":false,"stateDelta":{"nested":{"__proto__":{"polluted":true}}}}',
+        JSON.stringify({
+          prompt: 'hi',
+          stream: false,
+          stateDelta: { nested: { constructor: {} } },
+        }),
+      ]) {
+        const res = await permissiveHandler(post(rawJson));
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: string };
+        expect(body.error).toBeTypeOf('string');
+        expect(body.error).not.toContain('\n    at ');
+      }
+
+      // Allowlisted unprefixed keys pass through, while unlisted keys are rejected
+      const allowedRes = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { locale: 'es', theme: 'dark' },
+          }),
+        ),
+      );
+      expect(allowedRes.status).toBe(200);
+      expect(runEphemeralSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          stateDelta: { locale: 'es', theme: 'dark' },
+        }),
+      );
+
+      const unlistedRes = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { locale: 'es', unauthorized: true },
+          }),
+        ),
+      );
+      expect(unlistedRes.status).toBe(400);
+
+      // Default caps: > 32 keys, nesting depth > 4, serialized size > 16 KiB
+      const manyKeys = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`k${i}`, i]));
+      const manyKeysHandler = createAdkWebHandler({
+        runner,
+        allowedStateDeltaKeys: Object.keys(manyKeys),
+      });
+      expect(
+        (
+          await manyKeysHandler(
+            post(JSON.stringify({ prompt: 'hi', stream: false, stateDelta: manyKeys })),
+          )
+        ).status,
+      ).toBe(400);
+
+      // Depth 4 succeeds; depth 5 (objects or arrays) fails
+      const depth4Res = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { nested: { a: { b: { c: 1 } } } },
+          }),
+        ),
+      );
+      expect(depth4Res.status).toBe(200);
+
+      const depth5ObjRes = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { nested: { a: { b: { c: { d: 1 } } } } },
+          }),
+        ),
+      );
+      expect(depth5ObjRes.status).toBe(400);
+
+      const depth5ArrRes = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { nested: [[[[1]]]] },
+          }),
+        ),
+      );
+      expect(depth5ArrRes.status).toBe(400);
+
+      // Oversized (> 16 KiB) serialized stateDelta fails with HTTP 400
+      const oversizedRes = await permissiveHandler(
+        post(
+          JSON.stringify({
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { locale: 'x'.repeat(17 * 1024) },
+          }),
+        ),
+      );
+      expect(oversizedRes.status).toBe(400);
+
+      // Custom stricter caps are enforced
+      const strictCapsHandler = createAdkWebHandler({
+        runner,
+        allowedStateDeltaKeys: ['a', 'b'],
+        maxStateDeltaKeys: 1,
+        maxStateDeltaDepth: 2,
+        maxStateDeltaBytes: 32,
+      });
+      expect(
+        (
+          await strictCapsHandler(
+            post(JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { a: 1, b: 2 } })),
+          )
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await strictCapsHandler(
+            post(
+              JSON.stringify({ prompt: 'hi', stream: false, stateDelta: { a: { b: { c: 1 } } } }),
+            ),
+          )
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await strictCapsHandler(
+            post(
+              JSON.stringify({
+                prompt: 'hi',
+                stream: false,
+                stateDelta: { a: 'this-value-exceeds-32-bytes-easily' },
+              }),
+            ),
+          )
+        ).status,
+      ).toBe(400);
+    });
+
+    it('supports server-authoritative resolveStateDelta including scoped app:/user:/temp: keys', async () => {
+      const runAsyncSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'resolved' }] } });
+      });
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+      const ensureSession = vi.fn();
+
+      const handler = createAdkWebHandler({
+        runner,
+        resolveUserId: (req) => req.headers.get('x-user') ?? 'anon',
+        ensureSession,
+        resolveStateDelta: async (req, payload) => ({
+          'app:tenant': req.headers.get('x-tenant') ?? 'default',
+          'user:tier': 'pro',
+          'temp:traceId': 'trace-123',
+          ...(payload.stateDelta?.['locale'] ? { locale: payload.stateDelta['locale'] } : {}),
+        }),
+      });
+
+      const res = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-user': 'u1', 'x-tenant': 'acme' },
+          body: JSON.stringify({
+            sessionId: 'sess-1',
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { locale: 'fr', ignoredByResolver: 'nope' },
+          }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      expect(ensureSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stateDelta: {
+            'app:tenant': 'acme',
+            'user:tier': 'pro',
+            'temp:traceId': 'trace-123',
+            locale: 'fr',
+          },
+        }),
+      );
+      expect(runAsyncSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stateDelta: {
+            'app:tenant': 'acme',
+            'user:tier': 'pro',
+            'temp:traceId': 'trace-123',
+            locale: 'fr',
+          },
+        }),
+      );
+
+      // Even with resolveStateDelta configured, client still cannot submit scoped app:/user:/temp: keys
+      const scopedClientRes = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'sess-1',
+            prompt: 'hi',
+            stream: false,
+            stateDelta: { 'app:tenant': 'evil' },
+          }),
+        }),
+      );
+      expect(scopedClientRes.status).toBe(400);
+
+      // Unexpected resolver errors return HTTP 500 without leaking internal error details
+      const onError = vi.fn();
+      const failingResolverHandler = createAdkWebHandler({
+        runner,
+        onError,
+        resolveStateDelta: () => {
+          throw new Error('secret database connection string');
+        },
+      });
+      const failRes = await failingResolverHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: 'hi', stream: false }),
+        }),
+      );
+      expect(failRes.status).toBe(500);
+      expect(await failRes.json()).toEqual({ error: 'ADK state resolution failed.' });
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it('prevents cross-user app: and user: state poisoning across stateless InMemoryRunner runs', async () => {
+      const observedInstructions: string[] = [];
+
+      class RecordingLlm extends BaseLlm {
+        static override readonly supportedModels = ['recording-isolation-llm'];
+
+        override async *generateContentAsync(
+          llmRequest: LlmRequest,
+        ): AsyncGenerator<LlmResponse, void> {
+          const sysInst = llmRequest.config?.systemInstruction;
+          const instructionText =
+            typeof sysInst === 'string' ? sysInst : JSON.stringify(sysInst ?? '');
+          observedInstructions.push(instructionText);
+          yield {
+            content: { role: 'model', parts: [{ text: 'ok' }] },
+            turnComplete: true,
+          };
+        }
+
+        override async connect(): Promise<never> {
+          throw new Error('Live connection not supported.');
+        }
+      }
+
+      const agent = new LlmAgent({
+        name: 'isolation_agent',
+        model: new RecordingLlm({ model: 'recording-isolation-llm' }),
+        instruction:
+          'Global marker: {app:adk_probe_key?}. User marker: {user:adk_user_key?}. Respond briefly.',
+      });
+      const runner = new InMemoryRunner({ agent, appName: 'isolation-test-app' });
+      const handler = createAdkWebHandler({
+        runner,
+        resolveUserId: (req) => req.headers.get('x-test-user') ?? 'anonymous',
+      });
+
+      // Send stateless POST as user-a with untrusted app: and user: stateDelta
+      const reqA = new Request('http://localhost/api/ai/adk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-user': 'user-a' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'hello from user-a' }],
+          stateless: true,
+          stream: false,
+          stateDelta: {
+            'app:adk_probe_key': 'adk-state-marker',
+            'user:adk_user_key': 'user-a-marker',
+          },
+        }),
+      });
+      const resA = await handler(reqA);
+      expect(resA.status).toBe(400);
+
+      // Send stateless POST as user-b without stateDelta and assert no state leaked
+      const reqB = new Request('http://localhost/api/ai/adk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test-user': 'user-b' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'hello from user-b' }],
+          stateless: true,
+          stream: false,
+        }),
+      });
+      const resB = await handler(reqB);
+      expect(resB.status).toBe(200);
+      expect(observedInstructions).toHaveLength(1);
+      expect(observedInstructions[0]).not.toContain('adk-state-marker');
+      expect(observedInstructions[0]).not.toContain('user-a-marker');
+    });
+
     it('paces activeIterator.next() with pull() backpressure and handles zero-frame and multi-frame events', async () => {
       let nextCalls = 0;
       const events: Event[] = [
@@ -2398,6 +2810,61 @@ describe('@angular-helpers/ai/adk', () => {
       await vi.waitFor(() => {
         expect(receivedSignal?.aborted).toBe(true);
       });
+    });
+
+    it('enforces stateDelta rejection by default and allowlist forwarding through Express', async () => {
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({
+          content: { role: 'model', parts: [{ text: 'Express ok' }] },
+        });
+      });
+      const runner: AdkRunnerLike = {
+        runAsync: vi.fn() as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      // Default unconfigured Express handler rejects untrusted stateDelta with HTTP 400
+      const defaultExpressHandler = createAdkExpressHandler({ runner });
+      const blocked = createMockExpressPair({
+        body: {
+          prompt: 'Hi',
+          stream: false,
+          stateDelta: { 'app:adk_probe_key': 'poison' },
+        },
+      });
+      const blockedFinished = new Promise<void>((resolve) => {
+        blocked.resEmitter.once('finish', () => resolve());
+      });
+      defaultExpressHandler(blocked.req, blocked.res, vi.fn());
+      await blockedFinished;
+
+      expect(blocked.getStatus()).toBe(400);
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+      // Configured allowlist forwards permitted unprefixed keys through Express
+      const allowlistedExpressHandler = createAdkExpressHandler({
+        runner,
+        allowedStateDeltaKeys: ['theme'],
+      });
+      const allowed = createMockExpressPair({
+        body: {
+          prompt: 'Hi',
+          stream: false,
+          stateDelta: { theme: 'dark' },
+        },
+      });
+      const allowedFinished = new Promise<void>((resolve) => {
+        allowed.resEmitter.once('finish', () => resolve());
+      });
+      allowlistedExpressHandler(allowed.req, allowed.res, vi.fn());
+      await allowedFinished;
+
+      expect(allowed.getStatus()).toBe(200);
+      expect(runEphemeralSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stateDelta: { theme: 'dark' },
+        }),
+      );
     });
 
     it('writes Uint8Array chunks directly without Buffer.from, pauses on backpressure until drain, and cleans up listeners', async () => {
