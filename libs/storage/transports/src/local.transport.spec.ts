@@ -759,4 +759,197 @@ describe('LocalStorageTransport', () => {
     unsub();
     unsubOther();
   });
+
+  it('should post 1 deduplicated BroadcastChannel message for writeMany/deleteMany, batch incoming readMany per group, and guard mid-read unsubscriptions', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'writeMany').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'deleteMany').mockResolvedValue(undefined);
+    let resolveDelayed!: (vals: unknown[]) => void;
+    const idbReadManySpy = vi
+      .spyOn((transport as any).indexedDB, 'readMany')
+      .mockImplementation(async (keys: readonly string[], opts: any) => {
+        if (opts?.dbName === 'delayed-db') {
+          return new Promise<unknown[]>((resolve) => {
+            resolveDelayed = resolve;
+          });
+        }
+        return keys.map((k) => ({
+          key: k,
+          nested: { n: 1 },
+          encrypt: Boolean(opts?.encrypt),
+          passphrase: opts?.passphrase ?? null,
+          serializer: opts?.serializer ?? 'json',
+        }));
+      });
+    const idbReadSpy = vi.spyOn((transport as any).indexedDB, 'read');
+    const cacheReadManySpy = vi
+      .spyOn((transport as any).cacheApi, 'readMany')
+      .mockImplementation(async (keys: readonly string[], opts: any) =>
+        keys.map((k) => ({ key: k, cacheName: opts?.cacheName })),
+      );
+
+    const opts = { storageType: 'indexeddb' as const, dbName: 'batch-db', storeName: 's1' };
+
+    // Empty batches do not post
+    await transport.writeMany([], opts);
+    await transport.deleteMany([], opts);
+    expect(postMessage).not.toHaveBeenCalled();
+
+    // Non-empty writeMany posts 1 deduplicated key-only message
+    await transport.writeMany(
+      [
+        ['k1', { v: 1 }],
+        ['k2', { v: 2 }],
+        ['k1', { v: 3 }],
+      ],
+      opts,
+    );
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'writeMany',
+      keys: ['k1', 'k2'],
+      storageType: 'indexeddb',
+      dbName: 'batch-db',
+      storeName: 's1',
+    });
+
+    // Non-empty deleteMany posts 1 deduplicated message
+    await transport.deleteMany(['k2', 'k1', 'k2'], opts);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'deleteMany',
+      keys: ['k2', 'k1'],
+      storageType: 'indexeddb',
+      dbName: 'batch-db',
+      storeName: 's1',
+    });
+
+    // Incoming writeMany batches into 1 readMany per decode group
+    const plainK1Received: Array<{ key: string; nested: { n: number } } | undefined> = [];
+    const plainK1Mutator = vi.fn((val: { key: string; nested: { n: number } } | undefined) => {
+      if (val) val.nested.n = 999;
+    });
+    const plainK2Cb = vi.fn();
+    const encK1Cb = vi.fn();
+    const cacheACb = vi.fn();
+    const cacheBCb = vi.fn();
+
+    const unsubs = [
+      transport.onChange<{ key: string; nested: { n: number } }>('k1', plainK1Mutator, opts),
+      transport.onChange<{ key: string; nested: { n: number } }>(
+        'k1',
+        (v) => plainK1Received.push(v),
+        opts,
+      ),
+      transport.onChange('k2', plainK2Cb, opts),
+      transport.onChange('k1', encK1Cb, { ...opts, encrypt: true, passphrase: 'p1' }),
+      transport.onChange('k1', cacheACb, { storageType: 'cacheapi', cacheName: 'c1' }),
+      transport.onChange('k1', cacheBCb, { storageType: 'cacheapi', cacheName: 'c2' }),
+    ];
+
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'writeMany',
+          keys: ['k1', 'k2', 'ignored'],
+          storageType: 'indexeddb',
+          dbName: 'batch-db',
+          storeName: 's1',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(idbReadManySpy).toHaveBeenCalledTimes(2);
+    expect(idbReadManySpy).toHaveBeenCalledWith(['k1', 'k2'], expect.any(Object));
+    expect(idbReadSpy).not.toHaveBeenCalled();
+    expect(plainK1Received[0]?.nested.n).toBe(1);
+    expect(plainK2Cb).toHaveBeenCalledWith(expect.objectContaining({ key: 'k2' }));
+    expect(encK1Cb).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'k1', encrypt: true, passphrase: 'p1' }),
+    );
+    expect(cacheACb).not.toHaveBeenCalled();
+
+    // CacheAPI writeMany
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'writeMany',
+          keys: ['k1'],
+          storageType: 'cacheapi',
+          cacheName: 'c1',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(cacheReadManySpy).toHaveBeenCalledTimes(1);
+    expect(cacheACb).toHaveBeenCalledWith({ key: 'k1', cacheName: 'c1' });
+    expect(cacheBCb).not.toHaveBeenCalled();
+
+    // Incoming deleteMany performs 0 reads
+    idbReadManySpy.mockClear();
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'deleteMany',
+          keys: ['k1', 'k2'],
+          storageType: 'indexeddb',
+          dbName: 'batch-db',
+          storeName: 's1',
+        },
+      } as MessageEvent);
+    }
+    expect(idbReadManySpy).not.toHaveBeenCalled();
+    expect(idbReadSpy).not.toHaveBeenCalled();
+    expect(plainK1Received[plainK1Received.length - 1]).toBeUndefined();
+    expect(plainK2Cb).toHaveBeenLastCalledWith(undefined);
+
+    // Mid-read unsubscription guard
+    const unsubbedCb = vi.fn();
+    const activeCb = vi.fn();
+    const unsubD1 = transport.onChange('d1', unsubbedCb, {
+      storageType: 'indexeddb',
+      dbName: 'delayed-db',
+    });
+    const unsubD2 = transport.onChange('d2', activeCb, {
+      storageType: 'indexeddb',
+      dbName: 'delayed-db',
+    });
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'writeMany',
+          keys: ['d1', 'd2'],
+          storageType: 'indexeddb',
+          dbName: 'delayed-db',
+          storeName: 'kv',
+        },
+      } as MessageEvent);
+    }
+    unsubD1();
+    resolveDelayed([{ ok: 1 }, { ok: 2 }]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(unsubbedCb).not.toHaveBeenCalled();
+    expect(activeCb).toHaveBeenCalledWith({ ok: 2 });
+
+    unsubD2();
+    unsubs.forEach((u) => u());
+  });
 });

@@ -203,14 +203,20 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
               [appScrollableRegion]="state.scenario.title + ' benchmark results table'"
             >
               <table class="table table-sm w-full">
+                <caption class="sr-only">
+                  {{
+                    state.scenario.title
+                  }}
+                  benchmark results
+                </caption>
                 <thead>
                   <tr>
-                    <th class="text-base-content/70">Mode</th>
-                    <th class="text-base-content/70 text-right">Total time</th>
-                    <th class="text-base-content/70 text-right">Long tasks</th>
-                    <th class="text-base-content/70 text-right">Long task time</th>
-                    <th class="text-base-content/70 text-right">Dropped frames</th>
-                    <th class="text-base-content/70 text-right">OK / Fail</th>
+                    <th scope="col" class="text-base-content/70">Mode</th>
+                    <th scope="col" class="text-base-content/70 text-right">Total time</th>
+                    <th scope="col" class="text-base-content/70 text-right">Long tasks</th>
+                    <th scope="col" class="text-base-content/70 text-right">Long task time</th>
+                    <th scope="col" class="text-base-content/70 text-right">Dropped frames</th>
+                    <th scope="col" class="text-base-content/70 text-right">OK / Fail</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -218,9 +224,9 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
                     @let result = state.results[mode];
                     @let modeError = state.errors[mode];
                     <tr>
-                      <td class="font-semibold text-base-content">
+                      <th scope="row" class="text-left font-semibold text-base-content">
                         {{ modeLabel(mode) }}
-                      </td>
+                      </th>
                       @if (result) {
                         <td class="text-right font-mono">
                           {{ result.metrics.totalMs | number: '1.0-0' }} ms
