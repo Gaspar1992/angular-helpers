@@ -1,0 +1,143 @@
+<% if (formKind === 'reactive') { %>import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import {
+  create<%= classify(name) %>FormGroup,
+  inject<%= classify(name) %>AiForm,
+} from './<%= dasherize(name) %>.ai-form';
+
+async function flushMicrotasks(count = 8): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+describe('inject<%= classify(name) %>AiForm', () => {
+  it('stages and applies structured autofill previews deterministically', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const form = create<%= classify(name) %>FormGroup();
+    const helper = TestBed.runInInjectionContext(() => inject<%= classify(name) %>AiForm(form));
+    await flushMicrotasks();
+
+    const pending = helper.autofill.autofill('Create a concise ticket about login latency.');
+    await flushMicrotasks();
+
+    const req = controller.expectOne({ method: 'promptStructuredStreaming' });
+    req.flushStructured({
+      title: 'Reduce login latency',
+      summary: 'Investigate and optimize authentication response times.',
+    });
+
+    const parsed = await pending;
+    expect(parsed?.title).toBe('Reduce login latency');
+    expect(helper.autofill.hasPreview()).toBe(true);
+
+    const applied = helper.autofill.apply();
+    expect(applied.appliedFields).toContain('title');
+    expect(form.controls.title.value).toBe('Reduce login latency');
+    expect(form.controls.summary.value).toBe(
+      'Investigate and optimize authentication response times.',
+    );
+
+    controller.verify();
+  });
+
+  it('triggers field completion and applies accepted suggestions', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const form = create<%= classify(name) %>FormGroup();
+    form.controls.summary.setValue('Optimize auth');
+    const helper = TestBed.runInInjectionContext(() => inject<%= classify(name) %>AiForm(form));
+    await flushMicrotasks();
+
+    const pending = helper.summaryCompletion.trigger();
+    await flushMicrotasks();
+
+    const req = controller.expectOne({ method: 'promptStreaming' });
+    req.flush('Optimize authentication flow to reduce p95 latency.');
+
+    await pending;
+    expect(helper.summaryCompletion.hasSuggestion()).toBe(true);
+    expect(helper.summaryCompletion.accept()).toBe(true);
+    expect(form.controls.summary.value).toBe(
+      'Optimize authentication flow to reduce p95 latency.',
+    );
+
+    controller.verify();
+  });
+});
+<% } else { %>import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import type { AiSignalFormField } from '@angular-helpers/ai/forms';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import {
+  inject<%= classify(name) %>AiForm,
+  type <%= classify(name) %>FormValue,
+} from './<%= dasherize(name) %>.ai-form';
+
+async function flushMicrotasks(count = 8): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+function createSignalFormStub(initial: <%= classify(name) %>FormValue): AiSignalFormField<<%= classify(name) %>FormValue> {
+  const rootValue = signal<<%= classify(name) %>FormValue>({ ...initial });
+  const rootDirty = signal(false);
+  const titleValue = signal(initial.title);
+  const summaryValue = signal(initial.summary);
+
+  const tree = (() => ({
+    value: rootValue,
+    dirty: rootDirty,
+  })) as unknown as AiSignalFormField<<%= classify(name) %>FormValue>;
+
+  Object.assign(tree, {
+    title: () => ({ value: titleValue, dirty: signal(false) }),
+    summary: () => ({ value: summaryValue, dirty: signal(false) }),
+  });
+  return tree;
+}
+
+describe('inject<%= classify(name) %>AiForm (Signal Forms)', () => {
+  it('stages and applies structured autofill previews onto a Signal Form field tree', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const form = createSignalFormStub({ title: '', summary: '' });
+    const summaryControl = signal('Draft summary');
+    const helper = TestBed.runInInjectionContext(() =>
+      inject<%= classify(name) %>AiForm(form, summaryControl),
+    );
+    await flushMicrotasks();
+
+    const pending = helper.autofill.autofill('Draft a release note for AI forms.');
+    await flushMicrotasks();
+
+    const req = controller.expectOne({ method: 'promptStructuredStreaming' });
+    req.flushStructured({
+      title: 'AI Forms release',
+      summary: 'Added autofill, field completion, and semantic validators.',
+    });
+
+    const parsed = await pending;
+    expect(parsed?.title).toBe('AI Forms release');
+
+    const applied = helper.autofill.apply();
+    expect(applied.appliedFields).toContain('title');
+    expect(form.title?.().value()).toBe('AI Forms release');
+
+    controller.verify();
+  });
+});
+<% } %>

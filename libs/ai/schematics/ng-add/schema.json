@@ -25,6 +25,8 @@
           "routing-policy",
           "task-prompt-fallback",
           "chat-persistence",
+          "ssr-support",
+          "rag",
           "middleware",
           "interceptors",
           "webmcp"
@@ -61,7 +63,15 @@
           },
           {
             "value": "chat-persistence",
-            "label": "withChatPersistence() — Persist injectChat() and injectAiAgent() threads with SSR-safe Web Storage"
+            "label": "withChatPersistence() — Persist injectChat() and injectAiAgent() threads with SSR-safe Web Storage or IndexedDB"
+          },
+          {
+            "value": "ssr-support",
+            "label": "withSsrSupport() — Enable SSR execution and TransferState hydration for aiResource() and injectRagRetriever()"
+          },
+          {
+            "value": "rag",
+            "label": "withEmbeddingProvider() — Register a RAG embedding provider from @angular-helpers/ai/rag"
           },
           {
             "value": "middleware",
@@ -140,6 +150,54 @@
       "type": "string",
       "description": "Default provider routing policy passed to withRoutingPolicy().",
       "enum": ["built-in-first", "ready-first", "fallback-first"]
+    },
+    "embeddingPreset": {
+      "type": "string",
+      "description": "Built-in embedding provider preset from @angular-helpers/ai/providers to wire with withEmbeddingProvider() when the rag feature is enabled.",
+      "enum": ["http-proxy", "openai", "gemini", "ollama"],
+      "default": "http-proxy",
+      "x-prompt": {
+        "message": "Which embedding provider preset would you like to configure for RAG?",
+        "type": "list",
+        "items": [
+          {
+            "value": "http-proxy",
+            "label": "http-proxy — createHttpProxyEmbeddingProvider() BFF endpoint (/api/ai/embed)"
+          },
+          {
+            "value": "openai",
+            "label": "openai — createOpenAiEmbeddingProvider() via BFF proxy (/api/ai/openai)"
+          },
+          {
+            "value": "gemini",
+            "label": "gemini — createGeminiEmbeddingProvider() via BFF proxy (/api/ai/gemini)"
+          },
+          {
+            "value": "ollama",
+            "label": "ollama — createOllamaEmbeddingProvider() local Ollama instance (http://localhost:11434)"
+          }
+        ]
+      }
+    },
+    "chatPersistenceStorage": {
+      "type": "string",
+      "description": "Storage backend for withChatPersistence() (SSR-safe Web Storage or IndexedDB).",
+      "enum": ["web-storage", "indexeddb"],
+      "default": "web-storage",
+      "x-prompt": {
+        "message": "Which storage backend would you like to use for chat persistence?",
+        "type": "list",
+        "items": [
+          {
+            "value": "web-storage",
+            "label": "web-storage — Default SSR-safe Web Storage (localStorage)"
+          },
+          {
+            "value": "indexeddb",
+            "label": "indexeddb — createIndexedDbChatPersistenceAdapter() for larger threads and binary attachments"
+          }
+        ]
+      }
     },
     "skipInstall": {
       "type": "boolean",

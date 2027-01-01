@@ -8,17 +8,30 @@ import {
   schedulePackageInstall,
   type AdditionalImportRuleSpec,
 } from '../../../../scripts/schematics/ng-add-utils';
-import { PROVIDER_PRESET_SPECS, type BuiltInProviderPreset } from '../provider-presets';
-import type { AiFeatureOption, AiRoutingPolicyOption, Schema } from './schema';
+import {
+  EMBEDDING_PRESET_SPECS,
+  PROVIDER_PRESET_SPECS,
+  type BuiltInEmbeddingPreset,
+  type BuiltInProviderPreset,
+} from '../provider-presets';
+import type {
+  AiChatPersistenceStorageOption,
+  AiFeatureOption,
+  AiRoutingPolicyOption,
+  Schema,
+} from './schema';
 
 const PACKAGE_NAME = '@angular-helpers/ai';
 const PROVIDERS_ENTRY_POINT = '@angular-helpers/ai/providers';
+const RAG_ENTRY_POINT = '@angular-helpers/ai/rag';
 const TASKS_ENTRY_POINT = '@angular-helpers/ai/tasks';
 const WEBMCP_ENTRY_POINT = '@angular-helpers/ai/webmcp';
 const WEBMCP_MIN_ANGULAR_MAJOR = 22;
 
 const DEFAULT_FEATURES: AiFeatureOption[] = ['built-in-prompt', 'tool-registry'];
 const DEFAULT_ROUTING_POLICY: AiRoutingPolicyOption = 'built-in-first';
+const DEFAULT_EMBEDDING_PRESET: BuiltInEmbeddingPreset = 'http-proxy';
+const DEFAULT_CHAT_PERSISTENCE_STORAGE: AiChatPersistenceStorageOption = 'web-storage';
 
 type ActiveProviderPreset = BuiltInProviderPreset;
 
@@ -93,7 +106,14 @@ export function ngAdd(options: Schema = {}): Rule {
       selectedFeatures.has('routing-policy') || options.routingPolicy !== undefined;
     const includeTaskPromptFallback = selectedFeatures.has('task-prompt-fallback');
     const includeToolRegistry = selectedFeatures.has('tool-registry');
-    const includeChatPersistence = selectedFeatures.has('chat-persistence');
+    const chatPersistenceStorage: AiChatPersistenceStorageOption =
+      options.chatPersistenceStorage ?? DEFAULT_CHAT_PERSISTENCE_STORAGE;
+    const includeChatPersistence =
+      selectedFeatures.has('chat-persistence') || chatPersistenceStorage === 'indexeddb';
+    const includeSsrSupport = selectedFeatures.has('ssr-support');
+    const includeRag = selectedFeatures.has('rag');
+    const activeEmbeddingPreset: BuiltInEmbeddingPreset =
+      options.embeddingPreset ?? DEFAULT_EMBEDDING_PRESET;
     const includeMiddleware = selectedFeatures.has('middleware');
     const includeInterceptors = selectedFeatures.has('interceptors');
     const requestedWebMcp = selectedFeatures.has('webmcp');
@@ -131,6 +151,7 @@ export function ngAdd(options: Schema = {}): Rule {
     }
 
     const coreImportSymbols = ['provideAi'];
+    const providerEntryPointSymbols: string[] = [];
     const featureCalls: string[] = [];
     const additionalImports: AdditionalImportRuleSpec[] = [];
 
@@ -153,10 +174,7 @@ export function ngAdd(options: Schema = {}): Rule {
       const spec = PROVIDER_PRESET_SPECS[activePreset];
       coreImportSymbols.push('withProvider');
       featureCalls.push(`withProvider('${spec.id}', () => ${spec.callExpression})`);
-      additionalImports.push({
-        importPath: PROVIDERS_ENTRY_POINT,
-        importSymbols: [spec.factoryImport],
-      });
+      providerEntryPointSymbols.push(spec.factoryImport);
     }
 
     if (includeRoutingPolicy) {
@@ -179,7 +197,34 @@ export function ngAdd(options: Schema = {}): Rule {
 
     if (includeChatPersistence) {
       coreImportSymbols.push('withChatPersistence');
-      featureCalls.push('withChatPersistence()');
+      if (chatPersistenceStorage === 'indexeddb') {
+        coreImportSymbols.push('createIndexedDbChatPersistenceAdapter');
+        featureCalls.push('withChatPersistence(() => createIndexedDbChatPersistenceAdapter())');
+      } else {
+        featureCalls.push('withChatPersistence()');
+      }
+    }
+
+    if (includeSsrSupport) {
+      coreImportSymbols.push('withSsrSupport');
+      featureCalls.push('withSsrSupport()');
+    }
+
+    if (includeRag) {
+      const embeddingSpec = EMBEDDING_PRESET_SPECS[activeEmbeddingPreset];
+      featureCalls.push(`withEmbeddingProvider(() => ${embeddingSpec.callExpression})`);
+      additionalImports.push({
+        importPath: RAG_ENTRY_POINT,
+        importSymbols: ['withEmbeddingProvider'],
+      });
+      providerEntryPointSymbols.push(embeddingSpec.factoryImport);
+    }
+
+    if (providerEntryPointSymbols.length > 0) {
+      additionalImports.unshift({
+        importPath: PROVIDERS_ENTRY_POINT,
+        importSymbols: [...new Set(providerEntryPointSymbols)],
+      });
     }
 
     if (includeMiddleware) {
@@ -221,13 +266,13 @@ export function ngAdd(options: Schema = {}): Rule {
         }
         updatedContext.logger.info('  Next steps:');
         updatedContext.logger.info(
-          '  1. Inject injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), or aiResource() in your components (and explore @angular-helpers/ai/forms for Signal Forms AI helpers)',
+          '  1. Inject injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), or aiResource() in your components (and explore @angular-helpers/ai/forms and @angular-helpers/ai/rag)',
         );
         updatedContext.logger.info(
-          '  2. Wire built-in streaming drivers from @angular-helpers/ai/providers with withProvider(), withFallbackProvider(), and withRoutingPolicy(), or scaffold a driver with: ng generate @angular-helpers/ai:ai-provider <name>',
+          '  2. Wire built-in streaming/embedding drivers from @angular-helpers/ai/providers with withProvider(), withFallbackProvider(), withRoutingPolicy(), and withEmbeddingProvider(), or scaffold a driver with: ng generate @angular-helpers/ai:ai-provider <name>',
         );
         updatedContext.logger.info(
-          '  3. Use W3C task primitives from @angular-helpers/ai/tasks (with optional withTaskPromptFallback()), scaffold tools with: ng generate @angular-helpers/ai:ai-tool <name>, or scaffold Google ADK BFF handlers (@angular-helpers/ai/adk) with: ng generate @angular-helpers/ai:ai-adk-handler <name>',
+          '  3. Use W3C task primitives from @angular-helpers/ai/tasks (with optional withTaskPromptFallback()), Google ADK BFF handlers (@angular-helpers/ai/adk), and scaffold code with: ng generate @angular-helpers/ai:ai-tool | ai-rag | ai-agent | ai-form | ai-adk-handler <name>',
         );
         updatedContext.logger.info(
           '  4. Write deterministic TestBed specs with provideAiTesting(), provideAiTasksTesting(), and AiTestingController from @angular-helpers/ai/testing',

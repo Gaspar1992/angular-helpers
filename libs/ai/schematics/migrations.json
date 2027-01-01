@@ -1,4 +1,10 @@
 {
   "$schema": "../../../node_modules/@angular-devkit/schematics/collection-schema.json",
-  "schematics": {}
+  "schematics": {
+    "migration-v22-0-0-next-3": {
+      "version": "22.0.0-next.3",
+      "description": "Inspect provideAi() usage, check @angular/core compatibility for /webmcp, flag insecure x-user-id ADK handlers, and log 22.0.0-next.3 upgrade guidance.",
+      "factory": "./migrations/v22-0-0-next-3/index.js#migrate"
+    }
+  }
 }

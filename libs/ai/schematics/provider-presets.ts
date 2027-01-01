@@ -109,3 +109,68 @@ export const PROVIDER_PRESET_SPECS: Record<BuiltInProviderPreset, ProviderPreset
     defaultEndpointKind: 'url',
   },
 };
+
+export const BUILT_IN_EMBEDDING_PRESETS = ['http-proxy', 'openai', 'gemini', 'ollama'] as const;
+
+export type BuiltInEmbeddingPreset = (typeof BUILT_IN_EMBEDDING_PRESETS)[number];
+
+export interface EmbeddingPresetSpec {
+  readonly id: BuiltInEmbeddingPreset;
+  readonly factoryImport: string;
+  readonly configTypeImport: string;
+  readonly callExpression: string;
+  readonly description: string;
+  readonly defaultEndpointKind: 'url' | 'baseUrl';
+  readonly defaultModel?: string;
+  readonly defaultBaseUrl?: string;
+  readonly isLocalOnly?: boolean;
+}
+
+/**
+ * Shared registry of built-in `@angular-helpers/ai/providers` embedding factories
+ * used by the `ng-add` schematic when RAG (`withEmbeddingProvider()`) is enabled.
+ *
+ * Cloud presets route through BFF paths by default so API keys never live in browser bundles.
+ */
+export const EMBEDDING_PRESET_SPECS: Record<BuiltInEmbeddingPreset, EmbeddingPresetSpec> = {
+  'http-proxy': {
+    id: 'http-proxy',
+    factoryImport: 'createHttpProxyEmbeddingProvider',
+    configTypeImport: 'HttpProxyEmbeddingProviderConfig',
+    callExpression: "createHttpProxyEmbeddingProvider({ url: '/api/ai/embed' })",
+    description: 'BFF HTTP proxy embedding endpoint (recommended for production browser apps)',
+    defaultEndpointKind: 'url',
+  },
+  openai: {
+    id: 'openai',
+    factoryImport: 'createOpenAiEmbeddingProvider',
+    configTypeImport: 'OpenAiEmbeddingProviderConfig',
+    callExpression:
+      "createOpenAiEmbeddingProvider({ baseUrl: '/api/ai/openai', model: 'text-embedding-3-small' })",
+    description: 'OpenAI-compatible /v1/embeddings driver routed through your BFF proxy',
+    defaultEndpointKind: 'baseUrl',
+    defaultModel: 'text-embedding-3-small',
+  },
+  gemini: {
+    id: 'gemini',
+    factoryImport: 'createGeminiEmbeddingProvider',
+    configTypeImport: 'GeminiEmbeddingProviderConfig',
+    callExpression:
+      "createGeminiEmbeddingProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-embedding-001' })",
+    description: 'Google Gemini embedding driver routed through your BFF proxy',
+    defaultEndpointKind: 'baseUrl',
+    defaultModel: 'gemini-embedding-001',
+  },
+  ollama: {
+    id: 'ollama',
+    factoryImport: 'createOllamaEmbeddingProvider',
+    configTypeImport: 'OllamaEmbeddingProviderConfig',
+    callExpression:
+      "createOllamaEmbeddingProvider({ baseUrl: 'http://localhost:11434', model: 'nomic-embed-text' })",
+    description: 'Local Ollama /api/embed driver',
+    defaultEndpointKind: 'baseUrl',
+    defaultBaseUrl: 'http://localhost:11434',
+    defaultModel: 'nomic-embed-text',
+    isLocalOnly: true,
+  },
+};
