@@ -1,0 +1,142 @@
+# Exhaustive Checks
+# Runs on pushes to main, nightly on a schedule, and via manual workflow_dispatch.
+# Keeps pull request CI fast and isolated from external registry outages while
+# preserving Angular 20–22 LTS compatibility, strict snippet compilation, npm parity,
+# and dependency vulnerability auditing.
+
+name: Exhaustive Checks
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Run nightly at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+# Allow post-merge main and nightly runs to finish without cancelling in-progress sweeps.
+concurrency:
+  group: exhaustive-checks-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NX_DAEMON: 'false'
+
+permissions: {}
+
+jobs:
+  build-packages:
+    name: Build publishable packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
+
+      - name: Cache Nx
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-packages-
+            ${{ runner.os }}-nx-
+
+      - name: Build publishable packages
+        run: pnpm nx run-many -t build:prod
+
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  angular-lts-compat:
+    name: Angular ${{ matrix.angular }} LTS compatibility
+    needs: build-packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        angular: [20, 21, 22]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup
+        with:
+          install-deps: 'false'
+
+      - name: Download built packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-packages
+          path: dist
+
+      - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
+        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+
+  snippets-and-npm-parity:
+    name: Snippets and npm parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
+
+      - name: Verify hero and demo snippets (ngc)
+        run: pnpm run verify:snippets
+
+      - name: Cache npm parity tarballs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/npm-parity
+          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-
+            ${{ runner.os }}-npm-parity-
+
+      - name: Verify npm latest parity
+        env:
+          NPM_PARITY_CACHE_DIR: .cache/npm-parity
+        run: pnpm run verify:npm-parity -- --strict-network
+
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
+
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
