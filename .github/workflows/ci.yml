@@ -213,7 +213,7 @@ jobs:
           node-modules-cache: 'true'
 
       - name: Run Vitest unit test shard with V8 coverage
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob --coverage
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=dot --reporter=github-actions --reporter=blob --coverage
 
       - name: Upload Vitest shard report
         if: always()
@@ -250,7 +250,7 @@ jobs:
           merge-multiple: true
 
       - name: Merge Vitest reports and enforce coverage thresholds
-        run: pnpm exec vitest run --merge-reports=.vitest-reports --coverage
+        run: pnpm exec vitest run --merge-reports=.vitest-reports --reporter=dot --reporter=github-actions --reporter=junit --coverage
 
       - name: Generate coverage summary
         if: always()
