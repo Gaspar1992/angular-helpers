@@ -8,7 +8,7 @@ import {
   type MatcherOptions,
   type SelectorMatcherOptions,
 } from './queries';
-import { type WaitForOptions } from './wait-for';
+import type { WaitForOptions } from './wait-for';
 
 export interface Screen extends BoundQueries {
   /**

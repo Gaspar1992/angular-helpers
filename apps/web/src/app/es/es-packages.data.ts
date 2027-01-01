@@ -113,11 +113,11 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   testing: {
     title: 'Utilidades de testing',
     description:
-      'Helper render() zoneless con ComponentOutputs<T> tipados, consultas accesibles (getByRole, getByText), rerender() y dobles listos para Web Workers, WebCrypto y Storage.',
+      'Utilidades de testing de componentes y DOM para Angular zoneless: render(), consultas accesibles (screen, within, userEvent, waitFor), MockComponent, MockPipe, provideMockHttp, helpers de Signals y mocks headless de navegador (mockWebCrypto, createMockStorage).',
     highlights: [
-      'render() zoneless con tipado estricto de inputs y outputs',
-      'Mocks de worker pool, RPC, WebCrypto y Storage en memoria',
-      'Compatible con Vitest y Jest sin configuración adicional',
+      'render() zoneless con consultas accesibles (screen, within, userEvent, waitFor)',
+      'MockComponent, MockPipe, provideMockService y provideMockHttp() para tests aislados',
+      'Helpers de testing de Signals y mocks headless de navegador (mockWebCrypto, createMockStorage)',
     ],
     tags: ['Testing', 'Vitest', 'Zoneless'],
   },

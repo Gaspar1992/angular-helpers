@@ -19,6 +19,8 @@ import {
   type SearchResultKind,
 } from '../../../core/services/search.service';
 import {
+  resolveSearchCategory,
+  resolveSearchPackageId,
   splitHighlightSegments,
   SUGGESTED_SEARCH_QUERIES,
   type HighlightSegment,
@@ -574,10 +576,10 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   </p>
                   @if (
                     (selectedCategory() !== 'all' || selectedPackage() !== 'all') &&
-                    search.results().length > 0
+                    otherFiltersCount() > 0
                   ) {
                     <p class="text-xs text-base-content/70 m-0">
-                      {{ messages.otherFiltersHint(search.results().length) }}
+                      {{ messages.otherFiltersHint(otherFiltersCount()) }}
                     </p>
                     <button
                       type="button"
@@ -802,6 +804,11 @@ export class SearchModalComponent {
     return this.search.searching() || this.search.settledQuery() !== normalizedQuery;
   });
 
+  protected readonly otherFiltersCount = computed<number>(() => {
+    const serviceUnfiltered = this.search.unfilteredCount?.();
+    return typeof serviceUnfiltered === 'number' ? serviceUnfiltered : this.search.results().length;
+  });
+
   readonly filteredResults = computed<SearchResult[]>(() => {
     const allResults = this.search.results();
     const category = this.selectedCategory();
@@ -887,6 +894,12 @@ export class SearchModalComponent {
       } else {
         this.liveAnnouncer.announce(messages.noResultsAnnouncement(query));
       }
+    });
+
+    // Sync active filter chips with SearchService so worker/fallback filters before slicing
+    effect(() => {
+      this.search.category?.set(this.selectedCategory());
+      this.search.packageId?.set(this.selectedPackage());
     });
 
     // Re-measure package strip overflow when visible package chips change (e.g. version switch)
@@ -1085,32 +1098,10 @@ export class SearchModalComponent {
   }
 
   private resolvePackageId(res: SearchResult): string | null {
-    if (res.packageId) {
-      return res.packageId;
-    }
-    const path = (res.url ?? '').split(/[?#]/)[0];
-    if (path.startsWith('/docs/')) {
-      const seg = path.slice('/docs/'.length).split('/')[0];
-      return KNOWN_PACKAGE_IDS.has(seg) ? seg : null;
-    }
-    if (path.startsWith('/demo/')) {
-      const seg = path.slice('/demo/'.length).split('/')[0];
-      if (seg === 'browser-apis') return 'browser-web-apis';
-      return KNOWN_PACKAGE_IDS.has(seg) ? seg : null;
-    }
-    return null;
+    return resolveSearchPackageId(res, KNOWN_PACKAGE_IDS);
   }
 
   private resolveCategory(res: SearchResult): Exclude<SearchFilterCategory, 'all'> {
-    if (res.category) {
-      return res.category;
-    }
-    if (res.type === 'demo') {
-      return 'demos';
-    }
-    if (res.type === 'blog') {
-      return 'guides';
-    }
-    return 'services';
+    return resolveSearchCategory(res);
   }
 }

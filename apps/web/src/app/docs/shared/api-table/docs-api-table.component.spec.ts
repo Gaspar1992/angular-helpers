@@ -23,9 +23,12 @@ import { DocsApiTableComponent } from './docs-api-table.component';
 import {
   type ApiSymbolMap,
   buildRowAnchorId,
+  formatDescriptionWithWbr,
   isValidSymbolIdentifier,
+  splitCodeWrapSegments,
   stripGenericParams,
   tokenizeApiCode,
+  tokenizeApiCodeWithWrap,
 } from './docs-api-symbol.utils';
 import {
   INPUTS_COLUMNS,
@@ -382,6 +385,68 @@ describe('DocsApiTableComponent', () => {
     expect(activeRow.querySelector('[data-testid="api-row-deprecated-badge"]')).toBeNull();
     expect(activeRow.querySelector('[data-testid="api-row-deprecated-note"]')).toBeNull();
   });
+
+  it('should render semantic <wbr> opportunities in code and description cells without altering textContent', () => {
+    const symbolMap: ApiSymbolMap = new Map([
+      ['GeolocationPosition', { route: ['/docs/browser-web-apis/geolocation'], queryParams: null }],
+    ]);
+
+    TestBed.configureTestingModule({
+      imports: [DocsApiTableComponent],
+      providers: [provideRouter([])],
+    });
+
+    const signature = 'getCurrentPosition(options?: PositionOptions): Promise<GeolocationPosition>';
+    const returns = 'Promise<GeolocationPosition>';
+    const description =
+      'Returns the underlying native navigator.geolocation object and emits IntersectionObserverEntry[].';
+
+    const fixture = TestBed.createComponent(DocsApiTableComponent);
+    fixture.componentRef.setInput('columns', METHODS_COLUMNS);
+    fixture.componentRef.setInput('symbolMap', symbolMap);
+    fixture.componentRef.setInput('rows', [
+      {
+        name: 'getCurrentPosition',
+        signature,
+        returns,
+        description,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const cells = fixture.nativeElement.querySelectorAll(
+      'tbody td',
+    ) as NodeListOf<HTMLTableCellElement>;
+
+    // Name cell: camelCase <wbr> opportunities, identical textContent, no zero-width spaces
+    const nameCode = cells[0].querySelector('code') as HTMLElement;
+    expect(nameCode.textContent).toBe('getCurrentPosition');
+    expect(nameCode.textContent).not.toContain('\u200B');
+    expect(nameCode.querySelectorAll('wbr').length).toBeGreaterThan(0);
+
+    // Signature cell: <wbr> after '(' and '<' and inside linked GeolocationPosition, identical textContent
+    const sigCode = cells[1].querySelector('code') as HTMLElement;
+    expect(sigCode.textContent).toBe(signature);
+    expect(sigCode.textContent).not.toContain('\u200B');
+    expect(sigCode.querySelectorAll('wbr').length).toBeGreaterThan(0);
+    const sigLink = sigCode.querySelector('a.api-symbol-link') as HTMLAnchorElement;
+    expect(sigLink).not.toBeNull();
+    expect(sigLink.textContent).toBe('GeolocationPosition');
+    expect(sigLink.querySelectorAll('wbr').length).toBe(1);
+
+    // Returns cell: <wbr> between Promise< and linked GeolocationPosition, identical textContent
+    const retCode = cells[2].querySelector('code') as HTMLElement;
+    expect(retCode.textContent).toBe(returns);
+    expect(retCode.textContent).not.toContain('\u200B');
+    expect(retCode.querySelectorAll('wbr').length).toBeGreaterThanOrEqual(2);
+
+    // Description cell: <wbr> after navigator. and at camelCase transitions, identical textContent
+    const descSpan = cells[3].querySelector('.docs-cell-desc') as HTMLElement;
+    expect(descSpan.textContent).toBe(description);
+    expect(descSpan.textContent).not.toContain('\u200B');
+    expect(descSpan.innerHTML).toContain('navigator.<wbr>geolocation');
+    expect(descSpan.innerHTML).toContain('Intersection<wbr>Observer<wbr>Entry[]');
+  });
 });
 
 describe('docs-api-symbol.utils', () => {
@@ -420,5 +485,68 @@ describe('docs-api-symbol.utils', () => {
 
     expect(buildRowAnchorId('testRegex', 'methods')).toBe('methods-test-regex');
     expect(buildRowAnchorId('testRegex', '')).toBe('test-regex');
+  });
+
+  it('splits code wrap segments after syntax delimiters and before camelCase transitions', () => {
+    expect(splitCodeWrapSegments('Promise<GeolocationPosition>')).toEqual([
+      'Promise<',
+      'Geolocation',
+      'Position>',
+    ]);
+    expect(splitCodeWrapSegments('navigator.geolocation')).toEqual(['navigator.', 'geolocation']);
+    expect(splitCodeWrapSegments('doWork()')).toEqual(['do', 'Work()']);
+    expect(splitCodeWrapSegments('provideAi(...features: AiFeature[])')).toEqual([
+      'provide',
+      'Ai(',
+      '...',
+      'features: Ai',
+      'Feature[])',
+    ]);
+    expect(splitCodeWrapSegments('HTMLDivElement')).toEqual(['HTML', 'Div', 'Element']);
+    expect(splitCodeWrapSegments('string|number,boolean:void')).toEqual([
+      'string|',
+      'number,',
+      'boolean:',
+      'void',
+    ]);
+    expect(splitCodeWrapSegments('')).toEqual([]);
+  });
+
+  it('preserves RouterLink targets and inserts breakBefore across linked token boundaries', () => {
+    const symbols: ApiSymbolMap = new Map([
+      ['GeolocationPosition', { route: ['/docs/browser-web-apis/geolocation'], queryParams: null }],
+    ]);
+    const expr = 'Promise<GeolocationPosition>';
+    const tokens = tokenizeApiCodeWithWrap(expr, symbols);
+
+    expect(tokens.map((t) => t.segments.join('')).join('')).toBe(expr);
+    expect(tokens).toEqual([
+      { text: 'Promise<', target: null, segments: ['Promise<'], breakBefore: false },
+      {
+        text: 'GeolocationPosition',
+        target: { route: ['/docs/browser-web-apis/geolocation'], queryParams: null },
+        segments: ['Geolocation', 'Position'],
+        breakBefore: true,
+      },
+      { text: '>', target: null, segments: ['>'], breakBefore: false },
+    ]);
+  });
+
+  it('formats description HTML with <wbr> for dotted expressions and inline code without corrupting tags or decimals', () => {
+    expect(
+      formatDescriptionWithWbr('Returns the underlying native navigator.geolocation object.'),
+    ).toBe('Returns the underlying native navigator.<wbr>geolocation object.');
+    expect(formatDescriptionWithWbr('<strong>Performs</strong> work')).toBe(
+      '<strong>Performs</strong> work',
+    );
+    expect(formatDescriptionWithWbr('Orchestrates via <code>OlTimeService</code> in v22.13.')).toBe(
+      'Orchestrates via <code>Ol<wbr>Time<wbr>Service</code> in v22.13.',
+    );
+    expect(formatDescriptionWithWbr('Configures `AI_CHAT_PERSISTENCE` with `injectChat()`.')).toBe(
+      'Configures `AI_<wbr>CHAT_<wbr>PERSISTENCE` with `inject<wbr>Chat()`.',
+    );
+    expect(formatDescriptionWithWbr('Threshold 0.5 and e.g. smooth scrolling.')).toBe(
+      'Threshold 0.5 and e.g. smooth scrolling.',
+    );
   });
 });

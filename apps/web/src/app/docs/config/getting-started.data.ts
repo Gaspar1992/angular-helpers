@@ -1,3 +1,4 @@
+import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generated';
 import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
 
@@ -82,8 +83,14 @@ const V21_DOCUMENTED_LIBRARY_IDS = new Set(
 
 export const V21_DOCUMENTED_PACKAGE_COUNT = V21_DOCUMENTED_LIBRARY_IDS.size;
 
+const DISCOVERED_PACKAGE_BY_ID = new Map(DISCOVERED_PACKAGES.map((pkg) => [pkg.id, pkg]));
+
 function getAngularRangeForPackage(packageId: string): string {
-  return V21_DOCUMENTED_LIBRARY_IDS.has(packageId) ? 'v20–v22' : 'v22 docs only';
+  const angularRange = DISCOVERED_PACKAGE_BY_ID.get(packageId)?.angularRange;
+  if (!angularRange) {
+    throw new Error(`Missing Angular peer range in DISCOVERED_PACKAGES for "${packageId}"`);
+  }
+  return angularRange.replace(/^Angular\s+/, '');
 }
 
 export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] = [
@@ -192,12 +199,15 @@ export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
     angular: 'Angular v22',
     status: 'Recommended',
     packageSupport: `All ${PACKAGE_COUNT} packages (full API surface)`,
-    notes: `Includes all ${V22_NEW_API_COUNT} signal, AI/WebMCP, forms, platform, storage, security, and testing APIs added in v22.`,
+    notes: `Includes all ${V22_NEW_API_COUNT} signal, AI/WebMCP, forms, platform, storage, and security APIs added in v22.`,
   },
   {
     angular: 'Angular v21',
     status: 'Supported (LTS)',
-    packageSupport: `${V21_DOCUMENTED_PACKAGE_COUNT} of ${PACKAGE_COUNT} packages (v21 API docs)`,
+    packageSupport:
+      V21_DOCUMENTED_PACKAGE_COUNT === PACKAGE_COUNT
+        ? `All ${PACKAGE_COUNT} packages (v21 API docs)`
+        : `${V21_DOCUMENTED_PACKAGE_COUNT} of ${PACKAGE_COUNT} packages (v21 API docs)`,
     notes:
       V22_ONLY_PACKAGES.length > 0
         ? `Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs. ${V22_ONLY_PACKAGES.join(' and ')} require Angular v22 docs.`
