@@ -240,4 +240,55 @@ describe('injectPackageInstallCopy', () => {
     fixture2.destroy();
     expect(clearTimeoutSpy).toHaveBeenCalled();
   });
+
+  it('supports releaseChannel and reactive resetMs and analyticsSource inputs', async () => {
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+    const resetMs = signal(1500);
+    const analyticsSource = signal<string | undefined>('pkg-card');
+
+    const fixture = createHostComponent({
+      resetMs,
+      analyticsSource,
+    });
+    const { installCopy } = fixture.componentInstance;
+
+    const ok = await installCopy.copy({
+      key: '@angular-helpers/ai',
+      npmPackage: '@angular-helpers/ai',
+      releaseChannel: 'next',
+    });
+
+    expect(ok).toBe(true);
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/ai@next');
+    expect(installCopy.copied()).toBe(true);
+    expect(installCopy.copiedKey()).toBe('@angular-helpers/ai');
+    expect(trackEventSpy).toHaveBeenCalledWith('copy_install_command', {
+      package: '@angular-helpers/ai',
+      package_manager: 'pnpm',
+      source: 'pkg-card',
+    });
+
+    vi.advanceTimersByTime(1499);
+    expect(installCopy.copied()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(installCopy.copied()).toBe(false);
+
+    // Update reactive inputs and verify updated behavior
+    trackEventSpy.mockClear();
+    resetMs.set(600);
+    analyticsSource.set(undefined);
+
+    await installCopy.copy({
+      key: '@angular-helpers/core',
+      npmPackage: '@angular-helpers/core',
+      releaseChannel: 'stable',
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/core');
+    expect(trackEventSpy).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(600);
+    expect(installCopy.copied()).toBe(false);
+  });
 });
