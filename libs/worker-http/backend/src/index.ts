@@ -65,6 +65,7 @@ export type { WorkerRequestOptions } from './worker-http-client';
 
 export { workerHttpResource } from './worker-http-resource';
 export type {
+  WorkerHttpResourceFn,
   WorkerHttpResourceOptions,
   WorkerHttpResourceRequest,
   WorkerHttpResourceRequestInput,
