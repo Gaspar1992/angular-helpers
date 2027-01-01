@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { DOCUMENT, PLATFORM_ID } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { BrowserCapabilityService, type BrowserCapabilityId } from './browser-capability.service';
@@ -96,5 +97,51 @@ describe('BrowserCapabilityService', () => {
 
     vi.stubGlobal('navigator', {});
     expect(await service.getPermissionState('geolocation' as PermissionName)).toBe('unknown');
+  });
+
+  it('should detect viewTransitions support via document.startViewTransition and require no secure context', () => {
+    expect(service.requiresSecureContext('viewTransitions')).toBe(false);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const originalDescriptor = Object.getOwnPropertyDescriptor(doc, 'startViewTransition');
+
+    try {
+      Reflect.deleteProperty(doc, 'startViewTransition');
+      expect(service.isSupported('viewTransitions')).toBe(false);
+
+      Object.defineProperty(doc, 'startViewTransition', {
+        value: 'not-a-function',
+        configurable: true,
+        writable: true,
+      });
+      expect(service.isSupported('viewTransitions')).toBe(false);
+
+      Object.defineProperty(doc, 'startViewTransition', {
+        value: vi.fn(),
+        configurable: true,
+        writable: true,
+      });
+      expect(service.isSupported('viewTransitions')).toBe(true);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(doc, 'startViewTransition', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(doc, 'startViewTransition');
+      }
+    }
+  });
+
+  it('should return false for viewTransitions on SSR platform even if document has startViewTransition', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        BrowserCapabilityService,
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: DOCUMENT, useValue: { startViewTransition: vi.fn() } },
+      ],
+    });
+
+    const ssrService = TestBed.inject(BrowserCapabilityService);
+    expect(ssrService.isSupported('viewTransitions')).toBe(false);
   });
 });

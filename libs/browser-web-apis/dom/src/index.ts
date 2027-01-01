@@ -86,3 +86,11 @@ export {
   type FileDialogOpenOptions,
   type FileDialogRef,
 } from './fns/inject-file-dialog';
+export {
+  injectViewTransition,
+  type ViewTransitionOptions,
+  type ViewTransitionStartOptions,
+  type ViewTransitionUpdateCallback,
+  type ViewTransitionHandle,
+  type ViewTransitionRef,
+} from './fns/inject-view-transition';
