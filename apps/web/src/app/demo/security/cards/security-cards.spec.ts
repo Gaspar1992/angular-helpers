@@ -75,6 +75,7 @@ describe('Extracted demo cards & shared log service', () => {
 
     const input = el.querySelector('#sec-password-strength-input') as HTMLInputElement;
     expect(input).toBeTruthy();
+    expect(input.getAttribute('autocomplete')).toBe('new-password');
     expect(input.className).not.toContain('py-10');
 
     // Empty submission warns inline
@@ -400,6 +401,8 @@ describe('Extracted demo cards & shared log service', () => {
     const component = fixture.componentInstance;
     const el = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+
+    expect(el.querySelector('#sec-storage-passphrase')?.getAttribute('autocomplete')).toBeNull();
 
     const promptSpy = vi.spyOn(globalThis, 'prompt').mockReturnValue('should-not-be-called');
     try {

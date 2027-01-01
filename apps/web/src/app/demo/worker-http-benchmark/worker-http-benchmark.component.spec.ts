@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BenchmarkMode, BenchmarkRunResult } from './services/benchmark-runner.service';
-import type { BenchmarkScenario } from './services/benchmark-scenarios';
+import { SCENARIOS, type BenchmarkScenario } from './services/benchmark-scenarios';
 
 const runnerMocks = vi.hoisted(() => ({
   run: vi.fn(),
@@ -278,5 +278,65 @@ describe('WorkerHttpBenchmarkComponent', () => {
     for (const button of runScenarioBtns) {
       expect(button.textContent?.trim()).toBe('Run');
     }
+  });
+
+  it('renders scenario-specific sr-only captions, scoped column headers, and scoped row headers on all benchmark tables', async () => {
+    vi.useFakeTimers();
+
+    const { fixture } = setup(async (scenario, mode) => {
+      if (mode === 'worker-pool-1') {
+        throw new Error('Simulated failure');
+      }
+      return makeResult(scenario.id, mode);
+    });
+    const el = fixture.nativeElement as HTMLElement;
+
+    const assertTableSemantics = () => {
+      const tables = Array.from(el.querySelectorAll('table'));
+      expect(tables.length).toBe(SCENARIOS.length);
+
+      tables.forEach((table, index) => {
+        const scenario = SCENARIOS[index];
+        const caption = table.firstElementChild;
+        expect(caption?.tagName).toBe('CAPTION');
+        expect(caption?.classList.contains('sr-only')).toBe(true);
+        expect(caption?.textContent?.trim()).toBe(`${scenario.title} benchmark results`);
+
+        const colHeaders = Array.from(table.querySelectorAll('thead th[scope="col"]'));
+        expect(colHeaders.map((th) => th.textContent?.trim())).toEqual([
+          'Mode',
+          'Total time',
+          'Long tasks',
+          'Long task time',
+          'Dropped frames',
+          'OK / Fail',
+        ]);
+
+        const rowHeaders = Array.from(table.querySelectorAll('tbody th[scope="row"]'));
+        expect(rowHeaders.map((th) => th.textContent?.trim())).toEqual([
+          'Main thread',
+          'Worker (pool=1)',
+          'Worker (pool=4)',
+        ]);
+        for (const rowHeader of rowHeaders) {
+          expect(rowHeader.classList.contains('text-left')).toBe(true);
+        }
+      });
+    };
+
+    // Initial unrun state (rows with spanned placeholder cells)
+    assertTableSemantics();
+    expect(el.querySelectorAll('table tbody td[colspan="5"]').length).toBe(SCENARIOS.length * 3);
+
+    // Run first scenario so its table contains both result rows and a spanned error row
+    const firstRunBtn = el.querySelector('section header button') as HTMLButtonElement;
+    firstRunBtn.click();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    assertTableSemantics();
+    const firstTable = el.querySelector('table');
+    expect(firstTable?.querySelectorAll('tbody td[colspan="5"]').length).toBe(1);
+    expect(firstTable?.textContent).toContain('Failed: Simulated failure');
   });
 });
