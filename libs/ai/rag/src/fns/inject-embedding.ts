@@ -6,7 +6,7 @@ import type {
   AiEmbeddingResult,
   AiEmbeddingUsage,
 } from '@angular-helpers/ai';
-import { AI_EMBEDDING_PROVIDER } from '../providers/rag.providers';
+import { resolveInjectedEmbeddingProvider } from '../providers/rag.providers';
 import type { AiEmbeddingHandle, InjectEmbeddingOptions } from '../rag.types';
 import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
 
@@ -21,8 +21,7 @@ export function injectEmbedding(options: InjectEmbeddingOptions = {}): AiEmbeddi
   assertInInjectionContext(injectEmbedding);
 
   const destroyRef = inject(DestroyRef);
-  const diProvider = inject(AI_EMBEDDING_PROVIDER, { optional: true });
-  const provider: AiEmbeddingProvider | null = options.provider ?? diProvider;
+  const provider: AiEmbeddingProvider | null = resolveInjectedEmbeddingProvider(options.provider);
 
   const runner = createRagRequestRunner(destroyRef);
   const result = signal<AiEmbeddingResult | null>(null);

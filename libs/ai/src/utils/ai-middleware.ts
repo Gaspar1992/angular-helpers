@@ -24,6 +24,7 @@ const STREAMING_OPERATIONS: ReadonlySet<AiInterceptorOperation> = new Set([
  * `AI_MIDDLEWARE` token registrations.
  */
 const ADAPTED_MIDDLEWARE_SOURCES = new WeakMap<AiInterceptorFn, AiProviderMiddleware>();
+const ADAPTED_MIDDLEWARE_SYMBOL = Symbol.for('@angular-helpers/ai:adapted-middleware');
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   return (
@@ -49,7 +50,7 @@ function applyMiddlewareParams(
   request: AiInterceptorRequest,
   params: AiMiddlewareParams,
 ): AiInterceptorRequest {
-  const nextSignal = params.options?.signal;
+  const nextSignal = params.options?.signal ?? params.embeddingOptions?.signal;
   return {
     operation: request.operation,
     providerId: request.providerId,
@@ -58,6 +59,11 @@ function applyMiddlewareParams(
     ...(params.responseConstraint !== undefined
       ? { responseConstraint: params.responseConstraint }
       : {}),
+    ...(params.embeddingOptions !== undefined
+      ? { embeddingOptions: params.embeddingOptions }
+      : request.embeddingOptions !== undefined
+        ? { embeddingOptions: request.embeddingOptions }
+        : {}),
     ...(request.tools !== undefined ? { tools: request.tools } : {}),
     ...(nextSignal !== undefined ? { signal: nextSignal } : {}),
     session: request.session,
@@ -87,6 +93,9 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
       input: request.input,
       ...(request.responseConstraint !== undefined
         ? { responseConstraint: request.responseConstraint }
+        : {}),
+      ...(request.embeddingOptions !== undefined
+        ? { embeddingOptions: request.embeddingOptions }
         : {}),
       ...(request.signal !== undefined ? { options: { signal: request.signal } } : {}),
     };
@@ -162,6 +171,11 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
   };
 
   ADAPTED_MIDDLEWARE_SOURCES.set(interceptor, middleware);
+  Object.defineProperty(interceptor, ADAPTED_MIDDLEWARE_SYMBOL, {
+    value: middleware,
+    enumerable: false,
+    configurable: false,
+  });
   return interceptor;
 }
 

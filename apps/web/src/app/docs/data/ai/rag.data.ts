@@ -18,9 +18,17 @@ export const AI_RAG_SERVICES: ServiceDoc[] = [
       {
         name: 'withEmbeddingProvider',
         signature:
-          'withEmbeddingProvider(providerOrFactory: AiEmbeddingProvider | (() => AiEmbeddingProvider)): AiFeature',
+          'withEmbeddingProvider(providerOrFactory: AiEmbeddingProvider | (() => AiEmbeddingProvider)): AiFeature | withEmbeddingProvider(id: string, providerOrFactory: AiEmbeddingProvider | (() => AiEmbeddingProvider)): AiFeature',
         description:
-          'Registers an `AiEmbeddingProvider` instance or factory with `provideAi()` via `AI_EMBEDDING_PROVIDER` so `injectEmbedding()` and `injectRagRetriever()` can generate embeddings via DI.',
+          'Registers an `AiEmbeddingProvider` instance or factory with `provideAi()` via `AI_EMBEDDING_PROVIDER` and `AI_EMBEDDING_PROVIDERS`, wrapping it with DI-configured `AI_INTERCEPTORS` and `AI_MIDDLEWARE` hooks and enabling ordered failover when called multiple times.',
+        returns: 'AiFeature',
+      },
+      {
+        name: 'withEmbeddingProviders',
+        signature:
+          'withEmbeddingProviders(...providers: readonly EmbeddingProviderRegistration[]): AiFeature',
+        description:
+          'Registers multiple named or unnamed `AiEmbeddingProvider` entries in ordered failover priority, applying DI-configured `AI_INTERCEPTORS` and `AI_MIDDLEWARE` hooks to each candidate provider.',
         returns: 'AiFeature',
       },
       {
@@ -35,7 +43,7 @@ export const AI_RAG_SERVICES: ServiceDoc[] = [
         signature:
           'injectRagRetriever<TMetadata extends Record<string, unknown> = Record<string, unknown>>(options: InjectRagRetrieverOptions<TMetadata>): AiRagRetrieverHandle<TMetadata>',
         description:
-          'Signal-based RAG retrieval primitive that embeds queries, searches an `AiVectorStore` for top-K nearest neighbors, formats context for `injectChat()` / `injectAiAgent()`, aborts stale requests on rapid query changes, and cleans up on `DestroyRef`.',
+          'Signal-based RAG retrieval primitive that embeds queries, searches an `AiVectorStore` for top-K nearest neighbors, formats context for `injectChat()` / `injectAiAgent()`, aborts stale requests on rapid query changes, supports SSR gating with `PendingTasks` and `TransferState` hydration, and cleans up on `DestroyRef`.',
         returns: 'AiRagRetrieverHandle<TMetadata>',
       },
       {
