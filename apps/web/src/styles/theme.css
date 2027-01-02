@@ -151,16 +151,15 @@
   --ah-shadow-popover:
     0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in oklab, white, transparent 96%);
 
-  --ah-scrollbar-track: var(--ah-bg-main);
-  --ah-scrollbar-thumb: color-mix(in oklab, white 22%, transparent);
+  --ah-scrollbar-track: transparent;
+  --ah-scrollbar-thumb: color-mix(in oklab, white 20%, transparent);
+  --ah-scrollbar-thumb-hover: color-mix(in oklab, white 38%, transparent);
 
   --ah-focus-ring-color: var(--ah-primary);
   --ah-focus-ring-width: 2px;
   --ah-focus-ring-offset: 2px;
 
   accent-color: var(--ah-primary);
-  scrollbar-color: var(--ah-scrollbar-thumb) var(--ah-scrollbar-track);
-  scrollbar-width: thin;
 
   --radius-selector: var(--ah-radius-lg);
   --radius-field: var(--ah-radius-sm);
@@ -238,8 +237,9 @@
   --ah-shadow-popover:
     0 16px 36px -10px rgba(20, 27, 43, 0.14), 0 4px 12px -4px rgba(20, 27, 43, 0.06);
 
-  --ah-scrollbar-track: var(--ah-bg-main);
+  --ah-scrollbar-track: transparent;
   --ah-scrollbar-thumb: color-mix(in oklab, #141b2b 22%, transparent);
+  --ah-scrollbar-thumb-hover: color-mix(in oklab, #141b2b 38%, transparent);
 }
 
 ::selection {
@@ -252,22 +252,32 @@
   color: var(--ah-text-main);
 }
 
-@supports not (scrollbar-color: auto) {
-  :root {
-    scrollbar-width: auto;
+/* Modern slim scrollbars across Chromium, Safari, and Firefox */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-color: var(--ah-scrollbar-thumb) var(--ah-scrollbar-track);
+    scrollbar-width: thin;
   }
+}
 
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
-  ::-webkit-scrollbar-track {
-    background: var(--ah-scrollbar-track);
-  }
+::-webkit-scrollbar-track {
+  background: var(--ah-scrollbar-track);
+}
 
-  ::-webkit-scrollbar-thumb {
-    background: var(--ah-scrollbar-thumb);
-    border-radius: var(--ah-radius-full);
-  }
+::-webkit-scrollbar-thumb {
+  background: var(--ah-scrollbar-thumb);
+  border-radius: var(--ah-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ah-scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }

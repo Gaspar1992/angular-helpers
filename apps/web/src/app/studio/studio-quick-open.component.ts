@@ -40,7 +40,7 @@ export interface QuickOpenEntry {
   template: `
     @if (open()) {
       <div
-        class="fixed inset-0 z-50 flex items-start justify-center bg-base-300/75 px-4 pt-[12vh] backdrop-blur-sm"
+        class="fixed inset-0 z-[100] flex items-start justify-center bg-base-300/75 px-4 pt-[12vh] backdrop-blur-sm"
         data-testid="studio-quick-open-backdrop"
         [appDialogFocusTrap]="true"
       >
