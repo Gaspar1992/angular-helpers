@@ -43,7 +43,7 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
               type="button"
               (click)="fetch('https://jsonplaceholder.typicode.com/users/1')"
               [disabled]="status() === 'running'"
-              class="btn btn-secondary border border-success/30 text-success hover:bg-success/10"
+              class="btn btn-secondary border border-border-control-success text-success hover:bg-success/10"
             >
               GET /users/1
             </button>

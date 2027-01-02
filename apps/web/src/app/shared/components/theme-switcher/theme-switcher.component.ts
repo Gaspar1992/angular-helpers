@@ -40,7 +40,7 @@ interface ThemeOption {
           appRovingFocus="both"
           itemSelector="[role='radio']"
           (activeIndexChange)="onRadioIndexChange($event)"
-          class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-base-content/[0.04] border border-border-subtle"
+          class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-base-content/[0.04] border border-border-control"
         >
           @for (option of options(); track option.id) {
             <button
@@ -79,12 +79,12 @@ interface ThemeOption {
           class="w-8 h-8 rounded-lg flex items-center justify-center border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           [class.bg-primary/10]="menuOpen()"
           [class.text-primary]="menuOpen()"
-          [class.border-primary/30]="menuOpen()"
+          [class.border-border-control-primary]="menuOpen()"
           [class.bg-base-content/[0.04]]="!menuOpen()"
           [class.hover:bg-base-content/[0.08]]="!menuOpen()"
           [class.text-base-content/75]="!menuOpen()"
           [class.hover:text-base-content]="!menuOpen()"
-          [class.border-border]="!menuOpen()"
+          [class.border-border-control]="!menuOpen()"
           [attr.aria-label]="triggerAriaLabel()"
           aria-haspopup="menu"
           [attr.aria-expanded]="menuOpen()"

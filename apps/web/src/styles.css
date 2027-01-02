@@ -49,6 +49,9 @@
   --color-border: var(--ah-border);
   --color-border-subtle: var(--ah-border-subtle);
   --color-border-control: var(--ah-border-control);
+  --color-border-control-primary: var(--ah-border-control-primary);
+  --color-border-control-error: var(--ah-border-control-error);
+  --color-border-control-success: var(--ah-border-control-success);
 }
 
 @theme {

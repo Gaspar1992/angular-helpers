@@ -25,7 +25,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
         </button>
         <button
           type="button"
-          class="btn btn-ghost border border-base-content/10 font-bold px-6"
+          class="btn btn-ghost border border-border-control font-bold px-6"
           (click)="resetRate()"
           data-testid="rate-reset"
         >

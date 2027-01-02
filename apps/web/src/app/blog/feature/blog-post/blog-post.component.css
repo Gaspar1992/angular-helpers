@@ -146,7 +146,7 @@
     font-weight: 800;
     padding: 0.4rem 1rem;
     background: color-mix(in oklab, var(--ah-text-main) 4%, transparent);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--ah-border-control);
     border-radius: var(--radius-lg);
     color: var(--color-text-secondary);
     cursor: pointer;
@@ -157,7 +157,7 @@
     &:hover {
       background-color: var(--color-border-subtle);
       color: var(--color-text-main);
-      border-color: var(--color-text-muted);
+      border-color: var(--ah-border-control-primary);
     }
 
     &:active {
@@ -166,7 +166,7 @@
 
     &.copy-failed {
       color: var(--color-error);
-      border-color: color-mix(in oklab, var(--color-error) 40%, transparent);
+      border-color: var(--ah-border-control-error);
       background-color: color-mix(in oklab, var(--color-error) 12%, transparent);
     }
   }

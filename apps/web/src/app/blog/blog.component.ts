@@ -545,7 +545,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                     [class.font-bold]="selectedTopic() === topic.value"
                     [class.bg-base-200]="selectedTopic() !== topic.value"
                     [class.text-base-content]="selectedTopic() !== topic.value"
-                    [class.border-border-subtle]="selectedTopic() !== topic.value"
+                    [class.border-border-control]="selectedTopic() !== topic.value"
                     [class.hover:border-primary]="selectedTopic() !== topic.value"
                     [class.font-medium]="selectedTopic() !== topic.value"
                   >

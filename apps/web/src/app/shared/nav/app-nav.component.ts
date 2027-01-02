@@ -79,7 +79,7 @@ function isMacPlatform(): boolean {
           target="_blank"
           rel="noopener noreferrer"
           [attr.aria-label]="releaseLabel + ' ' + locale.messages().nav.releasesAriaSuffix"
-          class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-[11px] leading-4 text-base-content/75 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+          class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md border border-border-control bg-base-content/[0.04] font-mono text-[11px] leading-4 text-base-content/75 no-underline hover:text-base-content hover:border-border-control-primary hover:bg-base-content/[0.08] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
         >
           {{ releaseLabel }}
         </a>
@@ -92,7 +92,7 @@ function isMacPlatform(): boolean {
         <!-- Search Trigger Button -->
         <button
           type="button"
-          class="group flex items-center justify-center lg:justify-start gap-2 min-w-11 min-h-11 w-11 h-11 sm:min-w-9 sm:min-h-9 sm:w-9 sm:h-9 lg:min-w-0 lg:min-h-0 lg:w-auto lg:h-auto lg:px-3 lg:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-base-content/[0.04] hover:bg-base-content/[0.08] border border-border sm:border-border-subtle hover:border-border rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          class="group flex items-center justify-center lg:justify-start gap-2 min-w-11 min-h-11 w-11 h-11 sm:min-w-9 sm:min-h-9 sm:w-9 sm:h-9 lg:min-w-0 lg:min-h-0 lg:w-auto lg:h-auto lg:px-3 lg:py-1.5 text-xs text-base-content/70 hover:text-base-content bg-base-content/[0.04] hover:bg-base-content/[0.08] border border-border-control hover:border-border-control-primary rounded-lg transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           (click)="openSearch()"
           aria-keyshortcuts="Control+K"
         >
@@ -158,7 +158,7 @@ function isMacPlatform(): boolean {
           [attr.lang]="languageSwitch().hreflang"
           (click)="onLanguageSwitchClick()"
           data-testid="nav-language-link"
-          class="inline-flex min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 sm:h-8 px-2 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-xs font-bold tracking-wide text-base-content/85 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+          class="inline-flex min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 sm:h-8 px-2 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-control text-xs font-bold tracking-wide text-base-content/85 no-underline hover:text-base-content hover:border-border-control-primary hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
         >
           {{ languageSwitch().label }}
         </a>
@@ -169,7 +169,7 @@ function isMacPlatform(): boolean {
           target="_blank"
           rel="noopener noreferrer"
           [attr.aria-label]="locale.messages().nav.githubAriaLabel"
-          class="hidden sm:inline-flex w-8 h-8 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-base-content/80 hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+          class="hidden sm:inline-flex w-8 h-8 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-control text-base-content/80 hover:text-base-content hover:border-border-control-primary hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
         >
           <svg
             aria-hidden="true"
@@ -190,7 +190,7 @@ function isMacPlatform(): boolean {
         <button
           #mobileMenuTrigger
           type="button"
-          class="sm:hidden min-w-11 min-h-11 w-11 h-11 rounded-lg border border-border bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          class="sm:hidden min-w-11 min-h-11 w-11 h-11 rounded-lg border border-border-control bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           [class.bg-base-content/10]="mobileMenuOpen()"
           [attr.aria-expanded]="mobileMenuOpen()"
           [attr.aria-controls]="mobileMenuOpen() ? 'mobile-nav-panel' : null"
@@ -247,7 +247,7 @@ function isMacPlatform(): boolean {
             #mobileMenuClose
             type="button"
             [attr.aria-label]="locale.messages().nav.closeMobileNavAriaLabel"
-            class="min-w-11 min-h-11 w-11 h-11 rounded-lg border border-border bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+            class="min-w-11 min-h-11 w-11 h-11 rounded-lg border border-border-control bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
             (click)="closeMobileMenu(true)"
           >
             <svg
