@@ -1,4 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { isDisabledControl } from './dom-a11y.internal';
 
 export interface UserEventTabOptions {
   shift?: boolean;
@@ -148,23 +149,6 @@ function syncChangeDetection(fixture?: ComponentFixture<unknown>): void {
   } catch {
     // Allow standalone DOM usage outside an active TestBed.
   }
-}
-
-function isDisabledControl(el: Element): boolean {
-  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') {
-    return true;
-  }
-  if ('disabled' in el && Boolean((el as HTMLButtonElement).disabled)) {
-    return true;
-  }
-  const disabledFieldset = el.closest('fieldset[disabled]');
-  if (disabledFieldset) {
-    const firstLegend = disabledFieldset.querySelector(':scope > legend');
-    if (!firstLegend || !firstLegend.contains(el)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isElementSelfHidden(el: HTMLElement): boolean {

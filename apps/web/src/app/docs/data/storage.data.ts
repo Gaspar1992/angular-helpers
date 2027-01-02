@@ -482,9 +482,13 @@ export const appConfig = {
 
 // storage.worker.ts
 /// <reference lib="webworker" />
-import { attachStorageWorker } from '@angular-helpers/storage/worker';
+import {
+  attachStorageWorker,
+  withWorkerCrypto,
+  withWorkerToon,
+} from '@angular-helpers/storage/worker';
 
-attachStorageWorker();`,
+attachStorageWorker(withWorkerCrypto(), withWorkerToon());`,
   },
   {
     id: 'offline-sync',
@@ -551,6 +555,7 @@ export class OfflineStatusComponent {
       'Automatically used by LocalStorageTransport when a worker factory is provided.',
       'Supports zero-copy transfer for large ArrayBuffer payloads.',
       'Ensures that main thread remains responsive during heavy crypto or serialization tasks.',
+      'Configure the worker entry with composable tree-shakable features — attachStorageWorker(withWorkerCrypto(), withWorkerToon(), withWorkerSerializer(strategy)) — or call bare attachStorageWorker() for a minimal JSON-only worker bundle.',
     ],
     methods: [
       {

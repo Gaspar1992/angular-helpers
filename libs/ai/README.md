@@ -9,7 +9,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
-### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.2`)
+### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.3`)
 
 - `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives including `injectProofreader()` with opt-in prompt fallback)
 - `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness with `provideAiTesting()` and `AiTestingController`)
@@ -17,11 +17,12 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
 - `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
 - `@angular-helpers/ai/rag`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable RAG & embeddings — vector math, deterministic chunking, in-memory/IndexedDB vector store, `withEmbeddingProvider()`, `injectEmbedding()`, `injectRagRetriever()`, and `createRagRetrievalTool()`)
+- `@angular-helpers/ai/mcp`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (zero-dependency remote MCP client — Streamable HTTP & HTTP+SSE transport, reactive `injectMcpClient()` signals for tools, resources, and prompts, and optional `AiToolRegistry` binding for `injectAiAgent()`)
 - `@angular-helpers/ai/webgpu`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable local WebGPU inference via optional `@mlc-ai/web-llm` or `@huggingface/transformers` peers — `createWebGpuProvider()` with `availability()`, download progress, abort handling, and streaming `AiSession`)
 
 ## Installation
 
-Install the `@next` preview (`22.0.0-next.2`, including all seven entry points and schematic options) with Angular CLI schematics:
+Install the `@next` preview (`22.0.0-next.3`, including all eight entry points — `.`, `./providers`, `./tasks`, `./testing`, `./webmcp`, `./adk`, `./forms`, `./rag` — and schematic options) with Angular CLI schematics:
 
 ```bash
 ng add @angular-helpers/ai@next
@@ -50,7 +51,7 @@ Available `--provider-preset` values: `none` (default), `http-proxy`, `openai`, 
 
 ## Code Generators (`@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.3`):** The `ai-tool`, `ai-provider`, and `ai-adk-handler` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
 
 Scaffold a typed `defineAiTool(...)` module and unit test:
 
@@ -63,6 +64,12 @@ Scaffold a streaming wire driver built on `defineAiProviderDriver()` + `createAi
 ```bash
 ng generate @angular-helpers/ai:ai-provider custom-gateway
 ng generate @angular-helpers/ai:ai-provider claude --preset=anthropic
+```
+
+Scaffold a server-only `@angular-helpers/ai/adk` handler (Express or Web Fetch) with an optional browser proxy provider and unit test:
+
+```bash
+ng generate @angular-helpers/ai:ai-adk-handler assistant --runtime=express
 ```
 
 ## Quick Start
@@ -80,7 +87,7 @@ export const appConfig: ApplicationConfig = {
 
 ### Multi-Provider Routing & Task Fallback (`@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.3`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
@@ -542,7 +549,7 @@ Full multi-file TypeScript and HTML recipes are available in the interactive doc
 
 ## Providers (`@angular-helpers/ai/providers` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.3`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
 
 Zero-dependency, tree-shakable secondary entry point built on an Abstract Factory + Protocol Driver architecture:
 
@@ -690,7 +697,7 @@ export const adkWebHandler = createAdkWebHandler({
 
 ## Angular Forms Primitives (`@angular-helpers/ai/forms` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.3`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
 
 Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@angular/forms` is declared as an optional peer dependency so non-form consumers incur zero overhead):
 
@@ -783,9 +790,15 @@ export class ProfileFormComponent {
 
 ## RAG & Embeddings (`@angular-helpers/ai/rag` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/rag`, the embedding drivers in `@angular-helpers/ai/providers`, and the mock embedding helpers in `@angular-helpers/ai/testing`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.3`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/rag`, `withSsrSupport()`, `injectChatThreads()`, `createIndexedDbChatPersistenceAdapter()`, the embedding drivers in `@angular-helpers/ai/providers`, and the mock embedding helpers in `@angular-helpers/ai/testing`.
 
 The `@angular-helpers/ai/rag` secondary entry point provides tree-shakeable embedding contracts, pure vector utilities (`cosineSimilarity()`, `dotProduct()`, `normalizeVector()`, `chunkText()`), a pluggable in-memory vector store with optional SSR-safe IndexedDB persistence (`createInMemoryVectorStore()`), signal primitives (`injectEmbedding()`, `injectRagRetriever()`), and an agent tool helper (`createRagRetrievalTool()`).
+
+### SSR Support, Reasoning/Citations & IndexedDB Threads (`22.0.0-next.3`)
+
+- **`withSsrSupport({ timeoutMs })`**: Opts remote providers into Angular SSR execution for `aiResource()` and `injectRagRetriever()` using `PendingTasks` and `TransferState` hydration without duplicate client requests.
+- **`createIndexedDbChatPersistenceAdapter()` & `injectChatThreads()`**: Persist multi-turn conversations and binary multimodal attachments natively in IndexedDB with SSR-safe degradation, while reactively listing, refreshing, and deleting persisted thread IDs.
+- **Reasoning deltas & grounded citations**: Stream reasoning traces (`onReasoningDelta` / `chat.streamingReasoning()`) and source citations (`onCitation` / `chat.streamingCitations()`) alongside assistant responses.
 
 Pair it with built-in embedding drivers from `@angular-helpers/ai/providers` (`createOpenAiEmbeddingProvider()`, `createGeminiEmbeddingProvider()`, `createOllamaEmbeddingProvider()`, `createHttpProxyEmbeddingProvider()`) and deterministic mocks from `@angular-helpers/ai/testing` (`createMockEmbeddingProvider()`):
 

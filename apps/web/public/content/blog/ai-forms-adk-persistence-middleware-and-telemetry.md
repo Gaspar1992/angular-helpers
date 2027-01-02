@@ -214,9 +214,13 @@ const runner = new InMemoryRunner({
   }),
 });
 
+declare function verifySessionToken(authHeader: string | null): Promise<string>;
+
 export const adkHandler = createAdkExpressHandler({
   runner,
-  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+  // Verify a signed session cookie or auth token server-side; never trust raw
+  // client headers or fall back to a shared anonymous ID for stateful sessions.
+  resolveUserId: (req) => verifySessionToken(req.headers.get('authorization')),
 });
 ```
 

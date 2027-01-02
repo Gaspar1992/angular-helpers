@@ -68,7 +68,8 @@ describe('WorkerStorageTransport', () => {
     expect(lastMessageSent).toBeDefined();
     expect(lastMessageSent.type).toBe('read');
     expect(lastMessageSent.key).toBe('user_1');
-    expect(lastMessageSent.options.useToon).toBe(true);
+    expect(lastMessageSent.options.serializer).toBe('toon');
+    expect('useToon' in lastMessageSent.options).toBe(false);
     expect(lastMessageSent.requestId).toBeDefined();
 
     const requestId = lastMessageSent.requestId;
@@ -130,7 +131,8 @@ describe('WorkerStorageTransport', () => {
     expect(lastMessageSent.type).toBe('write');
     expect(lastMessageSent.key).toBe('user_4');
     expect(lastMessageSent.payload).toEqual({ role: 'admin' });
-    expect(lastMessageSent.options.useToon).toBe(true);
+    expect(lastMessageSent.options.serializer).toBe('toon');
+    expect('useToon' in lastMessageSent.options).toBe(false);
 
     const requestId = lastMessageSent.requestId;
     mockWorker.onmessage({
@@ -719,7 +721,8 @@ describe('WorkerStorageTransport', () => {
     expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
     expect(lastMessageSent.type).toBe('readMany');
     expect(lastMessageSent.keys).toEqual(['a', 'b']);
-    expect(lastMessageSent.options.useToon).toBe(true);
+    expect(lastMessageSent.options.serializer).toBe('toon');
+    expect('useToon' in lastMessageSent.options).toBe(false);
     mockWorker.onmessage({
       data: { type: 'response', requestId: lastMessageSent.requestId, payload: [1, 2] },
     } as MessageEvent);

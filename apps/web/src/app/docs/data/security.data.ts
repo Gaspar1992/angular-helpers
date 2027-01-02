@@ -1599,6 +1599,88 @@ export class SignupSignalFormsComponent {
   });
 }`,
   },
+  {
+    id: 'router-guards',
+    name: 'Router Auth & Role Guards',
+    symbolKind: 'utility',
+    description:
+      'Optional functional Angular Router CanActivateFn and CanMatchFn guard factories in @angular-helpers/security/router for authentication, role/claim checks, safe open-redirect-protected return URLs, optional JwtService integration, and explicit SSR policies.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/security/router',
+    requiresSecureContext: false,
+    browserSupport: 'Angular 20–22 with @angular/router + SSR (configurable ssrPolicy)',
+    ssrSupport: 'ssr-safe',
+    related: ['jwt', 'oauth-pkce'],
+    notes: [
+      'Imported from the optional @angular-helpers/security/router entry point so apps without @angular/router pay zero bundle cost and receive no peer warnings.',
+      'Redirects via Router.createUrlTree() and validates return URLs with sanitizeReturnUrl() to block external and protocol-relative open redirects.',
+      'Defaults to ssrPolicy: "deny" (fail-closed) so server renders never access client-only token stores.',
+    ],
+    methods: [
+      {
+        name: 'authGuard',
+        signature: 'authGuard(options: AuthGuardOptions): CanActivateFn',
+        description:
+          'Creates a functional CanActivateFn that checks authentication via sync/Promise/Observable predicates or JwtService expiry checks.',
+        returns: 'CanActivateFn',
+      },
+      {
+        name: 'authMatchGuard',
+        signature: 'authMatchGuard(options: AuthGuardOptions): CanMatchFn',
+        description:
+          'Creates a functional CanMatchFn for lazy routes using the same authentication and safe redirect options as authGuard.',
+        returns: 'CanMatchFn',
+      },
+      {
+        name: 'roleGuard',
+        signature: 'roleGuard<TClaims>(options: RoleGuardOptions<TClaims>): CanActivateFn',
+        description:
+          'Creates a functional CanActivateFn that enforces role lists (any/all) or custom claim predicates with optional JwtService decoding.',
+        returns: 'CanActivateFn',
+      },
+      {
+        name: 'roleMatchGuard',
+        signature: 'roleMatchGuard<TClaims>(options: RoleGuardOptions<TClaims>): CanMatchFn',
+        description:
+          'Creates a functional CanMatchFn for lazy routes using the same role/claim checks as roleGuard.',
+        returns: 'CanMatchFn',
+      },
+      {
+        name: 'sanitizeReturnUrl',
+        signature: 'sanitizeReturnUrl(url: string | null | undefined): string | null',
+        description:
+          'Validates and normalizes an app-relative return URL, rejecting external origins, protocol-relative URLs, backslashes, dangerous schemes, and control characters.',
+        returns: 'string | null',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import type { Routes } from '@angular/router';
+import { authGuard, roleGuard } from '@angular-helpers/security/router';
+
+@Component({
+  selector: 'app-admin-page',
+  template: \`<section><h2>Admin</h2></section>\`,
+})
+export class AdminPageComponent {}
+
+export const routes: Routes = [
+  {
+    path: 'admin',
+    component: AdminPageComponent,
+    canActivate: [
+      authGuard({
+        getToken: () => sessionStorage.getItem('access_token'),
+        redirectTo: '/login',
+      }),
+      roleGuard({
+        roles: ['admin'],
+        getToken: () => sessionStorage.getItem('access_token'),
+        redirectTo: '/unauthorized',
+      }),
+    ],
+  },
+];`,
+  },
 ];
 
 export const SECURITY_INTERFACES = [

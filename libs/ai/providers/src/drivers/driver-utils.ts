@@ -120,7 +120,10 @@ export function buildMultimodalWireRequest<TConfig, TPayload>(
 /** Returns a stable deduplication key for an `AiCitation`. */
 export function getCitationDedupKey(citation: AiCitation): string {
   if (typeof citation.id === 'string' && citation.id.length > 0) {
-    return `id:${citation.id}`;
+    const hasSpan = citation.startIndex !== undefined || citation.endIndex !== undefined;
+    return hasSpan
+      ? `id:${citation.id}|${citation.startIndex ?? ''}|${citation.endIndex ?? ''}`
+      : `id:${citation.id}`;
   }
   return [
     citation.url ?? '',

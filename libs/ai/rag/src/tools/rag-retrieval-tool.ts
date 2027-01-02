@@ -1,6 +1,6 @@
 import { defineAiTool, type AiToolDescriptor } from '@angular-helpers/ai';
 import type { CreateRagRetrievalToolOptions, RagRetrievalToolResult } from '../rag.types';
-import { formatRagContext } from '../utils/format-rag-context';
+import { formatRagContext, toRagCitations } from '../utils/format-rag-context';
 
 const RAG_RETRIEVAL_TOOL_INPUT_SCHEMA = {
   type: 'object',
@@ -28,6 +28,7 @@ export function createRagRetrievalTool<
 ): AiToolDescriptor<typeof RAG_RETRIEVAL_TOOL_INPUT_SCHEMA> {
   const defaultTopK = options.defaultTopK ?? 5;
   const formatContextFn = options.formatContext ?? ((results) => formatRagContext(results));
+  const formatCitationsFn = options.formatCitations ?? ((results) => toRagCitations(results));
 
   return defineAiTool({
     name: options.name ?? 'search_knowledge_base',
@@ -46,11 +47,15 @@ export function createRagRetrievalTool<
         topK,
         minScore: options.minScore,
         filter: options.filter,
+        ...(options.hybrid || options.rerank ? { queryText: args.query } : {}),
+        ...(options.hybrid !== undefined ? { hybrid: options.hybrid } : {}),
+        ...(options.rerank !== undefined ? { rerank: options.rerank } : {}),
       });
 
       return {
         query: args.query,
         context: formatContextFn(matches),
+        citations: formatCitationsFn(matches),
         matches: matches.map((entry) => ({
           id: entry.document.id,
           content: entry.document.content,

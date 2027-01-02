@@ -12,6 +12,7 @@ import { AiResourcesRoutingWidgetComponent } from './widgets/ai-resources-routin
 import { AiFormsWidgetComponent } from './widgets/ai-forms-widget.component';
 import { AiPersistenceChatWidgetComponent } from './widgets/ai-persistence-chat-widget.component';
 import { AiTelemetryWidgetComponent } from './widgets/ai-telemetry-widget.component';
+import { AiRagWidgetComponent } from './widgets/ai-rag-widget.component';
 import { AiPlaygroundStateService } from './ai-playground-state.service';
 
 export type AiDemoTab =
@@ -21,7 +22,8 @@ export type AiDemoTab =
   | 'resources'
   | 'forms'
   | 'persistence'
-  | 'telemetry';
+  | 'telemetry'
+  | 'rag';
 
 const AI_DEMO_TABS: readonly DemoTabItem<AiDemoTab>[] = [
   { id: 'chat', icon: '💬', label: 'Chat & Structured' },
@@ -31,6 +33,7 @@ const AI_DEMO_TABS: readonly DemoTabItem<AiDemoTab>[] = [
   { id: 'forms', icon: '📝', label: 'Forms & Validation' },
   { id: 'persistence', icon: '💾', label: 'Persistence & Edit' },
   { id: 'telemetry', icon: '📡', label: 'Telemetry & Middleware' },
+  { id: 'rag', icon: '🔎', label: 'RAG & SSR' },
 ];
 
 const VALID_AI_TABS: readonly AiDemoTab[] = [
@@ -41,6 +44,7 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
   'forms',
   'persistence',
   'telemetry',
+  'rag',
 ];
 
 @Component({
@@ -60,6 +64,7 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
     AiFormsWidgetComponent,
     AiPersistenceChatWidgetComponent,
     AiTelemetryWidgetComponent,
+    AiRagWidgetComponent,
   ],
   template: `
     <div class="demo-page space-y-5">
@@ -372,6 +377,46 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
               role="status"
             >
               Loading Telemetry Inspector…
+            </div>
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('rag')) {
+        <section
+          id="ai-panel-rag"
+          role="tabpanel"
+          aria-labelledby="ai-tab-rag"
+          [hidden]="activeTab() !== 'rag'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-rag"
+        >
+          @defer (when activeTab() === 'rag') {
+            @boundary {
+              <app-ai-rag-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="RAG Retrieval & SSR Diagnostics"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @loading {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading RAG &amp; SSR playground…
+            </div>
+          } @placeholder {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60"
+              role="status"
+              aria-live="polite"
+            >
+              Loading RAG &amp; SSR playground…
             </div>
           }
         </section>

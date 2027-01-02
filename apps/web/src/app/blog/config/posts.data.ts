@@ -2,6 +2,31 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'ai-rag-reasoning-ssr-and-indexeddb-threads',
+    title:
+      'RAG & Embeddings, Reasoning Traces, SSR Hydration, and IndexedDB Threads in @angular-helpers/ai',
+    publishedAt: '2027-01-01',
+    alternateSlug: 'ai-rag-reasoning-ssr-and-indexeddb-threads-es',
+    channel: 'next',
+    readingTimeMinutes: 5,
+    tags: ['ai', 'angular', 'rag', 'embeddings', 'ssr', 'indexeddb', 'signals'],
+    excerpt:
+      'Adopt tree-shakeable RAG retrieval with @angular-helpers/ai/rag, streaming reasoning deltas and citations, SSR TransferState hydration via withSsrSupport(), IndexedDB multi-thread persistence with injectChatThreads(), and the ai-adk-handler schematic in @angular-helpers/ai@22.0.0-next.3.',
+  },
+  {
+    slug: 'ai-rag-reasoning-ssr-and-indexeddb-threads-es',
+    title:
+      'RAG y embeddings, trazas de razonamiento, hidratación SSR e hilos en IndexedDB en @angular-helpers/ai',
+    publishedAt: '2027-01-01',
+    lang: 'es',
+    alternateSlug: 'ai-rag-reasoning-ssr-and-indexeddb-threads',
+    channel: 'next',
+    readingTimeMinutes: 5,
+    tags: ['ai', 'angular', 'rag', 'embeddings', 'ssr', 'indexeddb', 'signals'],
+    excerpt:
+      'Adopta recuperación RAG con tree-shaking en @angular-helpers/ai/rag, trazas de razonamiento y citas en streaming, hidratación SSR con TransferState mediante withSsrSupport(), persistencia multi-hilo en IndexedDB con injectChatThreads() y el generador ai-adk-handler en @angular-helpers/ai@22.0.0-next.3.',
+  },
+  {
     slug: 'ai-forms-adk-persistence-middleware-and-telemetry',
     title:
       'AI Forms, Google ADK SSR, Chat Persistence, Middleware, and Telemetry in @angular-helpers/ai',

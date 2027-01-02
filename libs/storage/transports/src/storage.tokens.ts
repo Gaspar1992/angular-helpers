@@ -1,12 +1,22 @@
 import { inject, InjectionToken } from '@angular/core';
 import type {
+  StorageCompressionFormat,
+  StorageCompressionOptions,
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializerStrategy,
   StorageTransport,
   TransportStrategyOptions,
 } from '@angular-helpers/storage/worker';
 
-export type { StorageCryptoStrategy, StorageSerializerStrategy, TransportStrategyOptions };
+export type {
+  StorageCompressionFormat,
+  StorageCompressionOptions,
+  StorageCompressionStrategy,
+  StorageCryptoStrategy,
+  StorageSerializerStrategy,
+  TransportStrategyOptions,
+};
 
 /**
  * Logger interface for `@angular-helpers/storage`.
@@ -77,9 +87,96 @@ export const STORAGE_SERIALIZERS = new InjectionToken<readonly StorageSerializer
   'STORAGE_SERIALIZERS',
 );
 
+/**
+ * Optional DI token providing native stream compression/decompression (registered by `withCompression()`).
+ */
+export const STORAGE_COMPRESSION = new InjectionToken<StorageCompressionStrategy>(
+  'STORAGE_COMPRESSION',
+);
+
 export type StorageBackendType = 'local' | 'session' | 'indexeddb' | 'cacheapi' | 'memory';
 
 export type WorkerStorageBackendType = 'indexeddb' | 'cacheapi';
+
+export type StorageQuotaEvictionStrategy = 'expired-only' | 'fifo' | 'lru';
+
+export interface StorageEvictionEvent {
+  readonly key: string;
+  readonly reason: 'expired' | 'fifo' | 'lru';
+  readonly storageType: StorageBackendType;
+  readonly prefix?: string;
+}
+
+export interface StorageQuotaPolicy {
+  /**
+   * Eviction strategy applied when a write fails with `QuotaExceededError`.
+   * - `'expired-only'`: Only sweeps expired `StorageEnvelope` entries.
+   * - `'fifo'`: Sweeps expired entries first, then evicts oldest-written keys.
+   * - `'lru'`: Sweeps expired entries first, then evicts least-recently-used keys.
+   * Defaults to `'expired-only'`.
+   */
+  readonly strategy?: StorageQuotaEvictionStrategy;
+  /**
+   * Maximum number of keys to evict in a single recovery attempt.
+   * Defaults to `10`.
+   */
+  readonly maxEvictions?: number;
+  /**
+   * Logical or physical keys to exclude from stale-key (`'fifo'` / `'lru'`) eviction.
+   */
+  readonly preserveKeys?: readonly string[];
+  /**
+   * Optional callback invoked whenever a key is evicted during quota recovery.
+   */
+  readonly onEvict?: (event: StorageEvictionEvent) => void;
+}
+
+/**
+ * Optional DI token configuring automatic quota eviction policy (registered by `withQuotaEviction()`).
+ */
+export const STORAGE_QUOTA_POLICY = new InjectionToken<StorageQuotaPolicy>('STORAGE_QUOTA_POLICY');
+
+/**
+ * Lightweight pub/sub notifier bridging quota eviction events to reactive quota monitors
+ * such as `injectStorageQuota()`.
+ */
+export interface StorageQuotaNotifier {
+  notify(event: StorageEvictionEvent): void;
+  subscribe(listener: (event: StorageEvictionEvent) => void): () => void;
+}
+
+function createStorageQuotaNotifier(): StorageQuotaNotifier {
+  const listeners = new Set<(event: StorageEvictionEvent) => void>();
+  return {
+    notify(event: StorageEvictionEvent): void {
+      for (const listener of Array.from(listeners)) {
+        try {
+          listener(event);
+        } catch {
+          // Ignore subscriber errors so remaining listeners still receive notifications
+        }
+      }
+    },
+    subscribe(listener: (event: StorageEvictionEvent) => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/**
+ * Root-scoped notifier emitting `StorageEvictionEvent`s when `StorageTransportRouter`
+ * evicts keys during `QuotaExceededError` recovery.
+ */
+export const STORAGE_QUOTA_NOTIFIER = new InjectionToken<StorageQuotaNotifier>(
+  'STORAGE_QUOTA_NOTIFIER',
+  {
+    providedIn: 'root',
+    factory: () => createStorageQuotaNotifier(),
+  },
+);
 
 /**
  * Registration entry binding one or more storage backend types to a `StorageTransport`.

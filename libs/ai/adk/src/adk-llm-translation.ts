@@ -1,6 +1,7 @@
 import type { LlmRequest, LlmResponse } from '@google/adk';
 import type {
   AiChatMessage,
+  AiCitation,
   AiPromptMessage,
   AiSessionOptions,
   AiToolCall,
@@ -16,6 +17,7 @@ export type AdkGenerateContentConfig = NonNullable<LlmRequest['config']>;
 export type AdkContent = LlmRequest['contents'][number];
 export type AdkPart = NonNullable<AdkContent['parts']>[number];
 export type AdkUsageMetadata = NonNullable<LlmResponse['usageMetadata']>;
+export type AdkGroundingMetadata = NonNullable<LlmResponse['groundingMetadata']>;
 
 const GEMINI_TYPE_TO_JSON_TYPE: Record<string, string> = {
   OBJECT: 'object',
@@ -523,4 +525,75 @@ export function accumulateWireUsage(
   if (typeof usage.contextUsage === 'number') {
     current.totalTokens = usage.contextUsage;
   }
+}
+
+/**
+ * Converts normalized `AiCitation[]` collected from an `AiWireDriver` into ADK
+ * `LlmResponse.groundingMetadata` (`groundingChunks` and optional `groundingSupports`).
+ */
+export function buildLlmGroundingMetadata(
+  citations: readonly AiCitation[],
+): AdkGroundingMetadata | undefined {
+  if (citations.length === 0) {
+    return undefined;
+  }
+
+  const groundingChunks: NonNullable<AdkGroundingMetadata['groundingChunks']> = [];
+  const groundingSupports: NonNullable<AdkGroundingMetadata['groundingSupports']> = [];
+
+  for (const citation of citations) {
+    const url =
+      typeof citation.url === 'string' && citation.url.length > 0 ? citation.url : undefined;
+    const title =
+      typeof citation.title === 'string' && citation.title.length > 0 ? citation.title : undefined;
+    const snippet =
+      typeof citation.snippet === 'string' && citation.snippet.length > 0
+        ? citation.snippet
+        : undefined;
+    const startIndex = typeof citation.startIndex === 'number' ? citation.startIndex : undefined;
+    const endIndex = typeof citation.endIndex === 'number' ? citation.endIndex : undefined;
+
+    if (url === undefined && title === undefined && snippet === undefined) {
+      continue;
+    }
+
+    const chunkIndex = groundingChunks.length;
+    if (url !== undefined) {
+      groundingChunks.push({
+        web: {
+          uri: url,
+          ...(title !== undefined ? { title } : {}),
+        },
+      });
+    } else {
+      groundingChunks.push({
+        retrievedContext: {
+          ...(title !== undefined ? { title } : {}),
+          ...(snippet !== undefined ? { text: snippet } : {}),
+        },
+      });
+    }
+
+    const hasSegmentSpan = startIndex !== undefined || endIndex !== undefined;
+    const needsSnippetSupport = url !== undefined && snippet !== undefined;
+    if (hasSegmentSpan || needsSnippetSupport) {
+      groundingSupports.push({
+        segment: {
+          ...(startIndex !== undefined ? { startIndex } : {}),
+          ...(endIndex !== undefined ? { endIndex } : {}),
+          ...(snippet !== undefined ? { text: snippet } : {}),
+        },
+        groundingChunkIndices: [chunkIndex],
+      });
+    }
+  }
+
+  if (groundingChunks.length === 0) {
+    return undefined;
+  }
+
+  return {
+    groundingChunks,
+    ...(groundingSupports.length > 0 ? { groundingSupports } : {}),
+  };
 }

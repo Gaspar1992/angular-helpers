@@ -23,6 +23,24 @@
       "factory": "./ai-adk-handler/index.cjs#aiAdkHandler",
       "schema": "./ai-adk-handler/schema.json",
       "aliases": ["adk-handler"]
+    },
+    "ai-rag": {
+      "description": "Generate a typed RAG service using @angular-helpers/ai/rag (injectRagRetriever, createInMemoryVectorStore, chunkText) and unit test",
+      "factory": "./ai-rag/index.cjs#aiRag",
+      "schema": "./ai-rag/schema.json",
+      "aliases": ["rag"]
+    },
+    "ai-agent": {
+      "description": "Generate a typed AI agent service using injectAiAgent() with optional tool wiring and unit test",
+      "factory": "./ai-agent/index.cjs#aiAgent",
+      "schema": "./ai-agent/schema.json",
+      "aliases": ["agent"]
+    },
+    "ai-form": {
+      "description": "Generate a typed AI form helper using @angular-helpers/ai/forms (autofill, field completion, semantic async validator) and unit test",
+      "factory": "./ai-form/index.cjs#aiForm",
+      "schema": "./ai-form/schema.json",
+      "aliases": ["form"]
     }
   }
 }

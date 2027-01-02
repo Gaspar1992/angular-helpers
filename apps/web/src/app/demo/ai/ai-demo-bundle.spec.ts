@@ -79,7 +79,7 @@ describe('AI demo route isolation and deferred tab bundle guardrails', () => {
 
     expect(componentSource).not.toContain("@defer (when activeTab() === 'chat')");
 
-    for (const tab of ['agent', 'tasks', 'resources'] as const) {
+    for (const tab of ['agent', 'tasks', 'resources', 'rag'] as const) {
       const deferPattern = new RegExp(
         `@if\\s*\\(mountedTabs\\(\\)\\.has\\('${tab}'\\)\\)[\\s\\S]*?@defer\\s*\\(when\\s+activeTab\\(\\)\\s*===\\s*'${tab}'\\)[\\s\\S]*?@loading[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"[\\s\\S]*?@placeholder[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"`,
       );
@@ -145,6 +145,7 @@ describe('AI demo route isolation and deferred tab bundle guardrails', () => {
       'apps/web/src/app/demo/ai/widgets/ai-agent-widget.component.ts',
       'apps/web/src/app/demo/ai/widgets/ai-tasks-suite-widget.component.ts',
       'apps/web/src/app/demo/ai/widgets/ai-resources-routing-widget.component.ts',
+      'apps/web/src/app/demo/ai/widgets/ai-rag-widget.component.ts',
     ];
 
     for (const widgetPath of deferredWidgets) {

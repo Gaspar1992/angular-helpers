@@ -1303,5 +1303,262 @@ describe('aiResource', () => {
       expect(resource.status()).toBe('resolved');
       expect(transferState.hasKey(makeStateKey('circular-key'))).toBe(false);
     });
+
+    it('derives distinct TransferState keys for identical prompts with different schemas and hydrates independently', async () => {
+      const schemaA = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+      } as const;
+      const schemaB = {
+        type: 'object',
+        properties: { count: { type: 'number' } },
+        required: ['count'],
+      } as const;
+      // Equivalent to schemaA with keys in a different order (tests canonicalization)
+      const schemaAReordered = {
+        required: ['title'],
+        properties: { title: { type: 'string' } },
+        type: 'object',
+      } as const;
+
+      const serverSession = makeMockSession({
+        promptStructured: vi
+          .fn()
+          .mockResolvedValueOnce({ title: 'Alpha' })
+          .mockResolvedValueOnce({ count: 42 }),
+      });
+      const serverProvider = makeMockProvider('fallback', 'available', serverSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => serverProvider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      TestBed.runInInjectionContext(() => {
+        aiResource({ request: () => 'Same prompt', schema: schemaA });
+        aiResource({ request: () => 'Same prompt', schema: schemaB });
+      });
+
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      const serialized = JSON.parse(serverTransferState.toJson()) as Record<string, unknown>;
+      const keys = Object.keys(serialized);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).not.toBe(keys[1]);
+
+      // Browser hydration with reordered schemaA and schemaB must hydrate both independently with zero provider calls
+      TestBed.resetTestingModule();
+      const browserSession = makeMockSession();
+      const browserProvider = makeMockProvider('fallback', 'available', browserSession);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withFallbackProvider(() => browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      for (const [k, v] of Object.entries(serialized)) {
+        browserTransferState.set(makeStateKey<unknown>(k), v);
+      }
+
+      const [resA, resB] = TestBed.runInInjectionContext(() => [
+        aiResource({ request: () => 'Same prompt', schema: schemaAReordered }),
+        aiResource({ request: () => 'Same prompt', schema: schemaB }),
+      ]);
+
+      expect(resA.value()).toEqual({ title: 'Alpha' });
+      expect(resA.status()).toBe('resolved');
+      expect(resB.value()).toEqual({ count: 42 });
+      expect(resB.status()).toBe('resolved');
+
+      await flushAsync();
+      expect(browserProvider.createSession).not.toHaveBeenCalled();
+    });
+
+    it('restores lastTurnUsage, cumulativeUsage, reasoning, and citations during SSR hydration without extra provider calls', async () => {
+      const turnUsage = {
+        inputTokens: 40,
+        outputTokens: 15,
+        totalTokens: 55,
+        durationMs: 120,
+      };
+      const cumulativeUsage = {
+        inputTokens: 40,
+        outputTokens: 15,
+        totalTokens: 55,
+        turnCount: 1,
+      };
+      const citation1 = {
+        id: 'grounding-0',
+        title: 'Angular SSR',
+        url: 'https://angular.dev/guide/ssr',
+        snippet: 'Server rendering improves FCP.',
+        startIndex: 0,
+        endIndex: 30,
+      };
+      const citation2 = {
+        id: 'grounding-0',
+        title: 'Angular SSR',
+        url: 'https://angular.dev/guide/ssr',
+        snippet: 'TransferState avoids duplicate fetches.',
+        startIndex: 35,
+        endIndex: 74,
+      };
+
+      const serverSession: AiSession = {
+        lastTurnUsage: turnUsage,
+        cumulativeUsage,
+        lastTurnReasoning: 'SSR chain of thought',
+        lastTurnCitations: [citation1, citation2],
+        prompt: vi.fn().mockResolvedValue('Hydrated summary'),
+        promptStreaming: vi.fn(),
+        promptStructured: vi.fn(),
+        destroy: vi.fn(),
+      };
+      const serverProvider = makeMockProvider('fallback', 'available', serverSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => serverProvider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      const serverResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => 'Summarize SSR',
+          transferKey: 'ssr-meta-key',
+        }),
+      );
+
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      expect(serverResource.value()).toBe('Hydrated summary');
+      expect(serverResource.reasoning()).toBe('SSR chain of thought');
+      expect(serverResource.citations()).toEqual([citation1, citation2]);
+      expect(serverResource.lastTurnUsage?.()).toEqual(turnUsage);
+      expect(serverResource.cumulativeUsage?.()).toEqual(cumulativeUsage);
+
+      const serialized = JSON.parse(serverTransferState.toJson()) as Record<string, unknown>;
+
+      // Hydrate on browser
+      TestBed.resetTestingModule();
+      const browserSession = makeMockSession();
+      const browserProvider = makeMockProvider('fallback', 'available', browserSession);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withFallbackProvider(() => browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      for (const [k, v] of Object.entries(serialized)) {
+        browserTransferState.set(makeStateKey<unknown>(k), v);
+      }
+
+      const browserResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => 'Summarize SSR',
+          transferKey: 'ssr-meta-key',
+        }),
+      );
+
+      expect(browserResource.value()).toBe('Hydrated summary');
+      expect(browserResource.status()).toBe('resolved');
+      expect(browserResource.lastTurnUsage?.()).toEqual(turnUsage);
+      expect(browserResource.cumulativeUsage?.()).toEqual(cumulativeUsage);
+      expect(browserResource.reasoning()).toBe('SSR chain of thought');
+      expect(browserResource.citations()).toEqual([citation1, citation2]);
+
+      await flushAsync();
+      expect(browserProvider.createSession).not.toHaveBeenCalled();
+    });
+  });
+
+  it('streams reasoning deltas and deduplicated citations, syncs unary session metadata, and resets on new turns or clear()', async () => {
+    const span1 = {
+      id: 'grounding-0',
+      title: 'Angular Docs',
+      url: 'https://angular.dev/guide/signals',
+      snippet: 'Signals are reactive.',
+      startIndex: 0,
+      endIndex: 21,
+    };
+    const span2 = {
+      id: 'grounding-0',
+      title: 'Angular Docs',
+      url: 'https://angular.dev/guide/signals',
+      snippet: 'Computed derives state.',
+      startIndex: 25,
+      endIndex: 48,
+    };
+
+    const streamingSession: AiSession = {
+      prompt: vi.fn(),
+      promptStreaming: vi.fn().mockImplementation(async function* (input, opts) {
+        opts?.onReasoningDelta?.(`Thinking about ${String(input)}... `);
+        opts?.onCitation?.(span1);
+        opts?.onCitation?.({ ...span1 });
+        yield 'Part 1 ';
+        opts?.onReasoningDelta?.('Done.');
+        opts?.onCitation?.(span2);
+        yield 'Part 2';
+      }),
+      promptStructured: vi.fn(),
+      destroy: vi.fn(),
+    };
+    const provider = makeMockProvider('fallback', 'available', streamingSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const topic = signal<string | undefined>('signals');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({ request: () => topic(), sessionMode: 'stateful' }),
+    );
+
+    await flushAsync();
+    expect(resource.value()).toBe('Part 1 Part 2');
+    expect(resource.reasoning()).toBe('Thinking about signals... Done.');
+    expect(resource.citations()).toEqual([span1, span2]);
+
+    // Changing request resets prior reasoning/citations before accumulating the new turn
+    topic.set('resources');
+    await flushAsync();
+    expect(resource.reasoning()).toBe('Thinking about resources... Done.');
+    expect(resource.citations()).toEqual([span1, span2]);
+
+    // clear() resets reasoning and citations
+    resource.clear();
+    expect(resource.reasoning()).toBe('');
+    expect(resource.citations()).toEqual([]);
   });
 });

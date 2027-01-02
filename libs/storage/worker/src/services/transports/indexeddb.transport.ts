@@ -1,9 +1,11 @@
 import type { StorageTransport } from '../storage-transport';
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializer,
   StorageSerializerStrategy,
   StorageSignalOptions,
+  StorageTransportRuntimeContext,
   TransportStrategyOptions,
 } from '../../interfaces/storage-options.types';
 
@@ -23,6 +25,8 @@ interface AcquiredDatabase {
 export class IndexedDBTransport implements StorageTransport {
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly compression?: StorageCompressionStrategy;
+  private readonly runtimeContext: StorageTransportRuntimeContext;
 
   constructor(
     private secretPassphrase?: string,
@@ -30,6 +34,8 @@ export class IndexedDBTransport implements StorageTransport {
   ) {
     this.crypto = strategies?.crypto;
     this.serializers = strategies?.serializers;
+    this.compression = strategies?.compression;
+    this.runtimeContext = strategies?.runtimeContext ?? 'main-thread';
   }
 
   setPassphrase(passphrase: string): void {
@@ -292,6 +298,11 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private missingCryptoError(): Error {
+    if (this.runtimeContext === 'worker') {
+      return new Error(
+        '[IndexedDBTransport] Encryption requested (encrypt: true), but withWorkerCrypto() was not provided in attachStorageWorker(...).',
+      );
+    }
     return new Error(
       '[IndexedDBTransport] Encryption requested (encrypt: true), but withCrypto() was not provided in provideStorage(...).',
     );
@@ -299,8 +310,18 @@ export class IndexedDBTransport implements StorageTransport {
 
   private missingSerializerError(serializerName: string): Error {
     if (serializerName === 'toon') {
+      if (this.runtimeContext === 'worker') {
+        return new Error(
+          '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withWorkerToon() was not provided in attachStorageWorker(...).',
+        );
+      }
       return new Error(
         '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withToon() was not provided in provideStorage(...).',
+      );
+    }
+    if (this.runtimeContext === 'worker') {
+      return new Error(
+        `[IndexedDBTransport] Serializer "${serializerName}" is not registered. Provide withWorkerSerializer(...) in attachStorageWorker(...).`,
       );
     }
     return new Error(
@@ -375,17 +396,21 @@ export class IndexedDBTransport implements StorageTransport {
       return undefined;
     }
 
+    let text = raw;
     if (options?.encrypt) {
       if (!this.crypto) {
         throw this.missingCryptoError();
       }
       const passphrase = options.passphrase ?? this.secretPassphrase;
       if (!passphrase) throw new Error('Encryption passphrase not provided');
-      const decrypted = await this.crypto.decrypt(raw, passphrase);
-      return await this.deserializePayload<T>(decrypted, options);
+      text = await this.crypto.decrypt(raw, passphrase);
     }
 
-    return await this.deserializePayload<T>(raw, options);
+    if (this.compression) {
+      text = await this.compression.decompress(text);
+    }
+
+    return await this.deserializePayload<T>(text, options);
   }
 
   private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<string> {
@@ -393,6 +418,10 @@ export class IndexedDBTransport implements StorageTransport {
     const encryptData = options?.encrypt ?? false;
 
     let payload = await this.serializePayload(data, options);
+
+    if (this.compression) {
+      payload = await this.compression.compress(payload);
+    }
 
     if (encryptData) {
       const passphrase = options?.passphrase ?? this.secretPassphrase;

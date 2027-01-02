@@ -4,6 +4,7 @@ import type {
   AiAvailabilityOptions,
   AiChatMessage,
   AiChatPersistenceAdapter,
+  AiCitation,
   AiCumulativeUsage,
   AiFinishReason,
   AiPromptInput,
@@ -82,6 +83,10 @@ export interface AiTestRequestFlushMetadata {
   readonly contextUsage?: number;
   /** Optional updated `contextWindow` for the owning testing session. */
   readonly contextWindow?: number;
+  /** Optional accumulated reasoning/thinking trace for this turn (`session.lastTurnReasoning`). */
+  readonly reasoning?: string;
+  /** Optional grounded source citations for this turn (`session.lastTurnCitations`). */
+  readonly citations?: readonly AiCitation[];
 }
 
 /** Named provider configuration for multi-provider `provideAiTesting()` setups. */
@@ -229,6 +234,16 @@ export interface MockAiSessionOptions extends Partial<AiSession> {
   readonly toolTurnStream?:
     | readonly AiAgentTurnResult[]
     | ((input: AiToolTurnInput, options?: AiPromptOptions) => AsyncIterable<AiAgentTurnResult>);
+  /**
+   * Optional reasoning/thinking deltas emitted via `options.onReasoningDelta` during
+   * prompt and streaming calls. Also populates `lastTurnReasoning` when not explicitly set.
+   */
+  readonly reasoningDeltas?: readonly string[];
+  /**
+   * Optional grounded source citations emitted via `options.onCitation` during
+   * prompt and streaming calls. Also populates `lastTurnCitations` when not explicitly set.
+   */
+  readonly citations?: readonly AiCitation[];
 }
 
 /** Runner-agnostic mock `AiSession` returned by `createMockAiSession()`. */
@@ -244,6 +259,8 @@ export interface MockAiSession extends AiSession {
   outputTokens?: number;
   totalTokens?: number;
   finishReason?: AiFinishReason;
+  lastTurnReasoning?: string;
+  lastTurnCitations?: readonly AiCitation[];
 }
 
 /** Options for `createMockAiProvider()`. */

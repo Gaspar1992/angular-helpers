@@ -1,0 +1,60 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { provideAi } from '@angular-helpers/ai';
+import {
+  withEmbeddingProvider,<% if (includeTool) { %>
+  type RagRetrievalToolResult,<% } %>
+} from '@angular-helpers/ai/rag';
+import { createMockEmbeddingProvider } from '@angular-helpers/ai/testing';
+import { <%= classify(name) %>RagService } from './<%= dasherize(name) %>.rag.service';
+
+describe('<%= classify(name) %>RagService', () => {
+  it('chunks, indexes, and retrieves relevant documents deterministically', async () => {
+    const mockEmbeddings = createMockEmbeddingProvider();
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withEmbeddingProvider(mockEmbeddings))],
+    });
+
+    const service = TestBed.inject(<%= classify(name) %>RagService);
+
+    const chunks = service.chunkDocument('Angular signals enable fine-grained reactivity.', {
+      chunkSize: 30,
+      overlap: 5,
+    });
+    expect(chunks.length).toBeGreaterThan(0);
+
+    await service.indexDocument(
+      'angular-signals',
+      'Angular signals provide reactive state management for zoneless apps.',
+      { title: 'Angular Signals' },
+    );
+
+    const results = await service.search('reactive state signals');
+    expect(results.length).toBeGreaterThan(0);
+    expect(service.results().length).toBeGreaterThan(0);
+    expect(service.context()).toContain('Angular signals');
+    expect(service.buildGroundedPrompt('Explain signals')).toContain('Explain signals');
+  });
+<% if (includeTool) { %>
+  it('creates an agent-compatible retrieval tool backed by the vector store', async () => {
+    const mockEmbeddings = createMockEmbeddingProvider();
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withEmbeddingProvider(mockEmbeddings))],
+    });
+
+    const service = TestBed.inject(<%= classify(name) %>RagService);
+    await service.indexDocument('guide', 'Use provideAi with withEmbeddingProvider for RAG.');
+
+    const tool = service.createRetrievalTool();
+    expect(tool.name).toBe('<%= toolName %>');
+
+    const result = (await tool.execute({
+      query: 'withEmbeddingProvider RAG',
+      topK: 2,
+    })) as RagRetrievalToolResult;
+    expect(result.matches.length).toBeGreaterThan(0);
+    expect(result.context).toContain('withEmbeddingProvider');
+  });
+<% } %>});

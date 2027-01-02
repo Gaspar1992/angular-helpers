@@ -1,4 +1,5 @@
 {
   "testing": ["RenderResult", "withFlushedEffects"],
+  "testing/matchers": ["domMatchers", "extendExpect"],
   "testing/router": ["RoutedRenderResult"]
 }

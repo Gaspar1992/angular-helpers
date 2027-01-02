@@ -111,7 +111,7 @@ export interface AiWireSampling {
 }
 
 /** Context passed to `AiWireDriver.buildRequest()`. */
-export interface AiWireRequestContext<TConfig> {
+export interface AiWireRequestContext<TConfig, TSessionState = unknown> {
   readonly config: TConfig;
   readonly messages: readonly AiPromptMessage[];
   /**
@@ -132,6 +132,8 @@ export interface AiWireRequestContext<TConfig> {
   readonly sampling?: AiWireSampling;
   readonly responseConstraint?: object;
   readonly stream: boolean;
+  /** Optional per-session state created by `AiWireDriver.createSessionState()`. */
+  readonly sessionState?: TSessionState;
 }
 
 /**
@@ -140,7 +142,7 @@ export interface AiWireRequestContext<TConfig> {
  * to inherit multi-turn history, streaming, abort rollback, partial JSON parsing,
  * token usage tracking, HTTP errors, and SSR safety.
  */
-export interface AiWireDriver<TConfig> {
+export interface AiWireDriver<TConfig, TSessionState = unknown> {
   readonly id: string;
   readonly streamFormat: AiStreamFormat;
   /**
@@ -155,6 +157,16 @@ export interface AiWireDriver<TConfig> {
    */
   readonly supportedModalities?: readonly AiModalityType[];
   /**
+   * Optional hook to initialize per-session mutable state (such as server-side
+   * response chaining cursors). Invoked once per `createSession()` call.
+   */
+  createSessionState?(config: TConfig, options: AiSessionOptions): TSessionState;
+  /**
+   * Optional hook to clone per-session state when `AiSession.clone()` is called,
+   * ensuring branched sessions maintain isolated state.
+   */
+  cloneSessionState?(state: TSessionState): TSessionState;
+  /**
    * Optional hook to resolve the wire stream format from the HTTP response (e.g. via
    * protocol negotiation headers) instead of using the static `streamFormat` or `'json'` default.
    */
@@ -163,8 +175,14 @@ export interface AiWireDriver<TConfig> {
     config: TConfig,
     stream: boolean,
   ): AiStreamFormat | undefined;
-  buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;
-  parseFrame(frame: string | Record<string, unknown>, config: TConfig): AiWireChunk | null;
+  buildRequest(
+    ctx: AiWireRequestContext<TConfig, TSessionState>,
+  ): AiWireRequest | Promise<AiWireRequest>;
+  parseFrame(
+    frame: string | Record<string, unknown>,
+    config: TConfig,
+    sessionState?: TSessionState,
+  ): AiWireChunk | null;
   checkAvailability?(config: TConfig, signal?: AbortSignal): Promise<AiAvailability>;
 }
 

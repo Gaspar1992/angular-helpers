@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,6 +16,7 @@ import {
   withFallbackProvider,
   withMiddleware,
   type AiChatMessage,
+  type AiCitation,
   type AiTelemetryFinishEvent,
   type AiTelemetryStartEvent,
 } from '@angular-helpers/ai';
@@ -1717,6 +1718,191 @@ describe('@angular-helpers/ai/testing', () => {
       ]);
 
       controller.verify();
+    });
+  });
+
+  describe('reasoning traces and citations', () => {
+    const citationA: AiCitation = {
+      id: 'cite-1',
+      title: 'Angular Signals Guide',
+      url: 'https://angular.dev/guide/signals',
+      snippet: 'Signals track state reactively.',
+    };
+    const citationB: AiCitation = {
+      id: 'cite-2',
+      title: 'Testing Overview',
+      url: 'https://angular.dev/guide/testing',
+    };
+
+    it('forwards emitReasoningDelta() and emitCitation() to callbacks and updates lastTurnReasoning/lastTurnCitations on flush()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const provider = TestBed.inject(AI_FALLBACK_PROVIDER);
+      const session = await provider.createSession({});
+
+      const deltas: string[] = [];
+      const citations: AiCitation[] = [];
+
+      const pending = session.prompt('Explain signals', {
+        onReasoningDelta: (delta) => deltas.push(delta),
+        onCitation: (citation) => citations.push(citation),
+      });
+
+      const req = controller.expectOne('Explain signals');
+      req.emitReasoningDelta('Checking docs... ');
+      req.emitReasoningDelta('Done.');
+      req.emitCitation(citationA);
+
+      expect(deltas).toEqual(['Checking docs... ', 'Done.']);
+      expect(citations).toEqual([citationA]);
+
+      req.flush('Signals are reactive primitives.');
+      expect(await pending).toBe('Signals are reactive primitives.');
+      expect(session.lastTurnReasoning).toBe('Checking docs... Done.');
+      expect(session.lastTurnCitations).toEqual([citationA]);
+
+      expect(() => req.emitReasoningDelta('late')).toThrow(/already settled/i);
+      expect(() => req.emitCitation(citationB)).toThrow(/already settled/i);
+
+      // Explicit flush metadata overrides emitted reasoning/citations and works without streaming callbacks
+      const pending2 = session.prompt('Second turn');
+      controller.expectOne('Second turn').flush('Second reply', {
+        reasoning: 'Explicit turn reasoning',
+        citations: [citationB],
+      });
+      expect(await pending2).toBe('Second reply');
+      expect(session.lastTurnReasoning).toBe('Explicit turn reasoning');
+      expect(session.lastTurnCitations).toEqual([citationB]);
+
+      controller.verify();
+    });
+
+    it('streams reasoning deltas and citations into injectChat() and supports accessible component disclosures', async () => {
+      @Component({
+        selector: 'test-reasoning-chat',
+        changeDetection: ChangeDetectionStrategy.OnPush,
+        template: `
+          <div role="status" aria-live="polite">
+            @if (chat.streamingReasoning()) {
+              <p class="live-reasoning">{{ chat.streamingReasoning() }}</p>
+            }
+          </div>
+          @for (msg of chat.messages(); track msg.id) {
+            @if (msg.role === 'assistant') {
+              <article class="assistant-msg">
+                <p class="content">{{ msg.content }}</p>
+                @if (msg.reasoning) {
+                  <details class="reasoning-disclosure">
+                    <summary>Reasoning</summary>
+                    <p>{{ msg.reasoning }}</p>
+                  </details>
+                }
+                @if (msg.citations?.length) {
+                  <ul class="citations" aria-label="Sources">
+                    @for (cite of msg.citations; track cite.id ?? cite.title) {
+                      <li>{{ cite.title }}</li>
+                    }
+                  </ul>
+                }
+              </article>
+            }
+          }
+        `,
+      })
+      class ReasoningChatComponent {
+        readonly chat = injectChat();
+      }
+
+      TestBed.configureTestingModule({
+        imports: [ReasoningChatComponent],
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const fixture = TestBed.createComponent(ReasoningChatComponent);
+      fixture.detectChanges();
+      await flushMicrotasks();
+
+      const pending = fixture.componentInstance.chat.sendMessage('What are signals?');
+      await flushMicrotasks(8);
+
+      const req = controller.expectOne({ method: 'promptStreaming', input: 'What are signals?' });
+      req.emitReasoningDelta('Step 1: recall docs. ');
+      req.emitCitation(citationA);
+      req.emitChunk('Signals are ');
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.chat.streamingCitations()).toEqual([citationA]);
+
+      req.emitReasoningDelta('Step 2: summarize.');
+      req.emitChunk('reactive primitives.');
+      req.complete({
+        citations: [citationA, citationB],
+      });
+
+      const reply = await pending;
+      fixture.detectChanges();
+
+      expect(reply?.content).toBe('Signals are reactive primitives.');
+      expect(reply?.reasoning).toBe('Step 1: recall docs. Step 2: summarize.');
+      expect(reply?.citations).toEqual([citationA, citationB]);
+
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('.reasoning-disclosure')?.textContent).toContain(
+        'Step 1: recall docs. Step 2: summarize.',
+      );
+      expect(host.querySelectorAll('.citations li')).toHaveLength(2);
+
+      controller.verify();
+    });
+
+    it('forwards reasoningDeltas, citations, lastTurnReasoning, and lastTurnCitations in createMockAiSession()', async () => {
+      const session = createMockAiSession({
+        promptResponse: 'Mock answer',
+        streamChunks: ['Chunk A', 'Chunk B'],
+        structuredResponse: { ok: true },
+        structuredStreamPartials: [{ ok: false }, { ok: true }],
+        reasoningDeltas: ['Plan. ', 'Execute.'],
+        citations: [citationA],
+      });
+
+      expect(session.lastTurnReasoning).toBe('Plan. Execute.');
+      expect(session.lastTurnCitations).toEqual([citationA]);
+
+      const promptDeltas: string[] = [];
+      const promptCitations: AiCitation[] = [];
+      const answer = await session.prompt('hello', {
+        onReasoningDelta: (d) => promptDeltas.push(d),
+        onCitation: (c) => promptCitations.push(c),
+      });
+      expect(answer).toBe('Mock answer');
+      expect(promptDeltas).toEqual(['Plan. ', 'Execute.']);
+      expect(promptCitations).toEqual([citationA]);
+
+      const streamDeltas: string[] = [];
+      const streamCitations: AiCitation[] = [];
+      const receivedChunks: string[] = [];
+      for await (const chunk of session.promptStreaming('stream me', {
+        onReasoningDelta: (d) => streamDeltas.push(d),
+        onCitation: (c) => streamCitations.push(c),
+      })) {
+        receivedChunks.push(chunk);
+      }
+      expect(receivedChunks).toEqual(['Chunk A', 'Chunk B']);
+      expect(streamDeltas).toEqual(['Plan. ', 'Execute.']);
+      expect(streamCitations).toEqual([citationA]);
+
+      const explicitSession = createMockAiSession({
+        lastTurnReasoning: 'Explicit summary',
+        lastTurnCitations: [citationB],
+        reasoningDeltas: ['Ignored for getter'],
+        citations: [citationA],
+      });
+      expect(explicitSession.lastTurnReasoning).toBe('Explicit summary');
+      expect(explicitSession.lastTurnCitations).toEqual([citationB]);
     });
   });
 });

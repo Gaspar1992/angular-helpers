@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "SchematicsAngularHelpersAiForm",
+  "title": "@angular-helpers/ai ai-form generator options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the AI form helper to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the AI form helper?"
+    },
+    "formKind": {
+      "type": "string",
+      "description": "Angular form flavor to target: Reactive Forms (createAiAsyncValidator) or Signal Forms (createAiSignalFormValidator).",
+      "enum": ["reactive", "signal"],
+      "default": "reactive",
+      "x-prompt": {
+        "message": "Which Angular form API would you like to target?",
+        "type": "list",
+        "items": [
+          {
+            "value": "reactive",
+            "label": "reactive — Reactive Forms (FormGroup + createAiAsyncValidator)"
+          },
+          {
+            "value": "signal",
+            "label": "signal — Signal Forms (AiSignalFormField + createAiSignalFormValidator)"
+          }
+        ]
+      }
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The directory path where the AI form helper should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

@@ -1,4 +1,5 @@
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializerStrategy,
   StorageSignalOptions,
@@ -7,6 +8,7 @@ import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import type { StorageTransport } from './services/storage-transport';
 import { IndexedDBTransport } from './services/transports/indexeddb.transport';
 import { detectTransferables } from './utils/detect-transferables';
+import type { StorageWorkerFeature } from './worker-features';
 
 export type StorageWorkerTransportLike = StorageTransport & {
   setPassphrase?(passphrase: string): void;
@@ -21,6 +23,7 @@ export interface StorageWorkerHandlerOptions {
   transport?: StorageWorkerTransportLike;
   crypto?: StorageCryptoStrategy;
   serializers?: readonly StorageSerializerStrategy[];
+  compression?: StorageCompressionStrategy;
   channelName?: string;
   resolveOptions?: (options?: WorkerStorageRequest['options']) => StorageSignalOptions | undefined;
   onWarn?: (message: string, error?: unknown) => void;
@@ -151,18 +154,91 @@ async function runKeyedBatch<Item>(
   );
 }
 
+function isStorageWorkerFeature(value: unknown): value is StorageWorkerFeature {
+  if (typeof value !== 'object' || value === null || !('kind' in value)) {
+    return false;
+  }
+  const kind = (value as { kind?: unknown }).kind;
+  return kind === 'crypto' || kind === 'toon' || kind === 'serializer';
+}
+
+function parseWorkerHandlerArgs(
+  args: readonly (StorageWorkerHandlerOptions | StorageWorkerFeature | undefined)[],
+): {
+  options?: StorageWorkerHandlerOptions;
+  features: StorageWorkerFeature[];
+} {
+  if (args.length > 0 && args[0] !== undefined && !isStorageWorkerFeature(args[0])) {
+    return {
+      options: args[0] as StorageWorkerHandlerOptions,
+      features: args
+        .slice(1)
+        .filter((arg): arg is StorageWorkerFeature => isStorageWorkerFeature(arg)),
+    };
+  }
+
+  return {
+    options: undefined,
+    features: args.filter((arg): arg is StorageWorkerFeature => isStorageWorkerFeature(arg)),
+  };
+}
+
+function resolveWorkerStrategies(
+  handlerOptions: StorageWorkerHandlerOptions | undefined,
+  features: readonly StorageWorkerFeature[],
+): {
+  crypto?: StorageCryptoStrategy;
+  serializers?: readonly StorageSerializerStrategy[];
+} {
+  let crypto = handlerOptions?.crypto;
+  const serializersByName = new Map<string, StorageSerializerStrategy>();
+
+  if (handlerOptions?.serializers) {
+    for (const strategy of handlerOptions.serializers) {
+      serializersByName.set(strategy.name, strategy);
+    }
+  }
+
+  for (const feature of features) {
+    if (feature.crypto !== undefined) {
+      crypto = feature.crypto;
+    }
+    if (feature.serializers) {
+      for (const strategy of feature.serializers) {
+        serializersByName.set(strategy.name, strategy);
+      }
+    }
+  }
+
+  const serializers =
+    serializersByName.size > 0 ? Array.from(serializersByName.values()) : undefined;
+
+  return { crypto, serializers };
+}
+
 /**
  * Creates a framework-agnostic Web Worker message handler for storage RPC operations
  * and cross-tab BroadcastChannel synchronization.
  */
 export function createStorageWorkerHandler(
+  ...features: StorageWorkerFeature[]
+): StorageWorkerHandler;
+export function createStorageWorkerHandler(
   handlerOptions?: StorageWorkerHandlerOptions,
+  ...features: StorageWorkerFeature[]
+): StorageWorkerHandler;
+export function createStorageWorkerHandler(
+  ...args: (StorageWorkerHandlerOptions | StorageWorkerFeature | undefined)[]
 ): StorageWorkerHandler {
+  const { options: handlerOptions, features } = parseWorkerHandlerArgs(args);
+  const { crypto, serializers } = resolveWorkerStrategies(handlerOptions, features);
   const transport =
     handlerOptions?.transport ??
     new IndexedDBTransport(undefined, {
-      crypto: handlerOptions?.crypto,
-      serializers: handlerOptions?.serializers,
+      crypto,
+      serializers,
+      compression: handlerOptions?.compression,
+      runtimeContext: 'worker',
     });
   const channelName = handlerOptions?.channelName ?? 'ah-storage-sync-channel';
   const resolveOptions = handlerOptions?.resolveOptions;
@@ -419,11 +495,17 @@ export function createStorageWorkerHandler(
 /**
  * Creates a storage worker handler and binds it to the active worker scope's `onmessage`.
  */
+export function attachStorageWorker(...features: StorageWorkerFeature[]): StorageWorkerHandler;
 export function attachStorageWorker(
   handlerOptions?: StorageWorkerHandlerOptions,
+  ...features: StorageWorkerFeature[]
+): StorageWorkerHandler;
+export function attachStorageWorker(
+  ...args: (StorageWorkerHandlerOptions | StorageWorkerFeature | undefined)[]
 ): StorageWorkerHandler {
+  const { options: handlerOptions, features } = parseWorkerHandlerArgs(args);
   const scope = handlerOptions?.scope ?? (globalThis as unknown as StorageWorkerScope);
-  const handler = createStorageWorkerHandler({ ...handlerOptions, scope });
+  const handler = createStorageWorkerHandler({ ...handlerOptions, scope }, ...features);
   scope.onmessage = handler.handleMessage;
   return handler;
 }

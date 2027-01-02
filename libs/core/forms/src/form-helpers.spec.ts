@@ -6,6 +6,7 @@ import {
   EnvironmentInjector,
   Injector,
   PLATFORM_ID,
+  signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -24,14 +25,21 @@ import {
   Validators,
   type AsyncValidatorFn,
 } from '@angular/forms';
-import { debouncedSignal, previousSignal, selectSignal } from '@angular-helpers/core';
+import { provideRouter, Router } from '@angular/router';
+import { debouncedSignal, previousSignal, selectSignal, WINDOW } from '@angular-helpers/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
   controlEventsSignal,
   controlStateSignal,
   controlStatusSignal,
   controlValueSignal,
+  createUnsavedChangesCanDeactivateGuard,
+  formErrorSummarySignal,
   linkedControlValue,
+  provideFormErrorMessages,
+  unsavedChangesGuard,
+  type FormErrorVisibility,
+  type HasUnsavedChangesGuard,
 } from './index';
 
 describe('@angular-helpers/core/forms', () => {
@@ -784,6 +792,528 @@ describe('@angular-helpers/core/forms', () => {
         expect(linked()).toBe('hydrated');
         expect(state.value()).toBe('hydrated');
       });
+    });
+  });
+
+  describe('formErrorSummarySignal', () => {
+    it('throws outside an injection context without an injector option', () => {
+      const control = new FormControl('', { validators: [Validators.required] });
+      expect(() => formErrorSummarySignal(control)).toThrow();
+    });
+
+    it('uses a single control.events subscription and traverses nested FormGroup, FormArray, and FormRecord trees deterministically', () => {
+      TestBed.runInInjectionContext(() => {
+        const form = new FormGroup(
+          {
+            email: new FormControl('not-an-email', {
+              nonNullable: true,
+              validators: [Validators.required, Validators.email],
+            }),
+            address: new FormGroup({
+              street: new FormControl('', {
+                nonNullable: true,
+                validators: [Validators.required],
+              }),
+              zip: new FormControl('12', {
+                nonNullable: true,
+                validators: [Validators.minLength(5)],
+              }),
+            }),
+            items: new FormArray([
+              new FormGroup({
+                name: new FormControl('', {
+                  nonNullable: true,
+                  validators: [Validators.required],
+                }),
+              }),
+              new FormGroup({
+                name: new FormControl('Valid Item', {
+                  nonNullable: true,
+                  validators: [Validators.required],
+                }),
+              }),
+            ]),
+            flags: new FormRecord({
+              terms: new FormControl(false, {
+                nonNullable: true,
+                validators: [Validators.requiredTrue],
+              }),
+            }),
+          },
+          {
+            validators: () => ({ formMismatch: { message: 'Review conflicting fields.' } }),
+          },
+        );
+
+        const subscribeSpy = vi.spyOn(form.events, 'subscribe');
+        const summary = formErrorSummarySignal(form);
+
+        expect(subscribeSpy).toHaveBeenCalledTimes(1);
+        expect(summary.hasErrors()).toBe(true);
+        expect(summary.count()).toBe(6);
+
+        const pathsAndKeys = summary.errors().map((entry) => ({
+          path: entry.path,
+          segments: entry.segments,
+          key: entry.key,
+        }));
+
+        expect(pathsAndKeys).toEqual([
+          { path: '', segments: [], key: 'formMismatch' },
+          { path: 'email', segments: ['email'], key: 'email' },
+          { path: 'address.street', segments: ['address', 'street'], key: 'required' },
+          { path: 'address.zip', segments: ['address', 'zip'], key: 'minlength' },
+          { path: 'items.0.name', segments: ['items', 0, 'name'], key: 'required' },
+          { path: 'flags.terms', segments: ['flags', 'terms'], key: 'required' },
+        ]);
+
+        // WCAG 2.2 3.3.1 (Error Identification) & 3.3.3 (Error Suggestion) default messages
+        expect(summary.errors()[0].message).toBe('Review conflicting fields.');
+        expect(summary.errors()[1].message).toContain('Email');
+        expect(summary.errors()[1].message).toContain('name@example.com');
+        expect(summary.errors()[2].message).toContain('Street');
+        expect(summary.errors()[2].message).toContain('required');
+        expect(summary.errors()[3].message).toContain('5 characters');
+        expect(summary.errors()[3].message).toContain('currently 2');
+        expect(summary.firstError()?.path).toBe('');
+
+        // Reactive updates on nested value changes, dynamic FormArray push, and FormRecord addControl
+        form.controls.email.setValue('alice@example.com');
+        expect(summary.errors().some((e) => e.path === 'email')).toBe(false);
+
+        form.controls.items.push(
+          new FormGroup({
+            name: new FormControl('', {
+              nonNullable: true,
+              validators: [Validators.required],
+            }),
+          }),
+        );
+        expect(summary.errors().some((e) => e.path === 'items.2.name')).toBe(true);
+
+        form.controls.flags.addControl(
+          'privacy',
+          new FormControl(false, { nonNullable: true, validators: [Validators.requiredTrue] }),
+        );
+        expect(summary.errors().some((e) => e.path === 'flags.privacy')).toBe(true);
+      });
+    });
+
+    it('supports visibility filters (all, touched, dirty, submitted) and skips disabled controls by default', () => {
+      TestBed.runInInjectionContext(() => {
+        const mode = signal<FormErrorVisibility>('touched');
+        const form = new FormGroup({
+          name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+          age: new FormControl(10, { nonNullable: true, validators: [Validators.min(18)] }),
+          disabledField: new FormControl(
+            { value: '', disabled: true },
+            { nonNullable: true, validators: [Validators.required] },
+          ),
+        });
+
+        // Manually set an error on disabled control to verify disabled skipping
+        form.controls.disabledField.setErrors({ customDisabled: true });
+
+        const summary = formErrorSummarySignal(form, { visibility: mode });
+
+        // Initially nothing is touched
+        expect(summary.count()).toBe(0);
+        expect(summary.hasErrors()).toBe(false);
+
+        // Touch name -> appears
+        form.controls.name.markAsTouched();
+        expect(summary.errors().map((e) => e.path)).toEqual(['name']);
+        expect(summary.errors()[0].touched).toBe(true);
+        expect(summary.errors()[0].dirty).toBe(false);
+
+        // Switch to dirty -> nothing dirty yet
+        mode.set('dirty');
+        expect(summary.count()).toBe(0);
+
+        form.controls.age.markAsDirty();
+        expect(summary.errors().map((e) => e.path)).toEqual(['age']);
+        expect(summary.errors()[0].dirty).toBe(true);
+
+        // Switch to all -> disabledField is still skipped
+        mode.set('all');
+        expect(summary.errors().map((e) => e.path)).toEqual(['name', 'age']);
+
+        // includeDisabled: true includes disabled control errors
+        const summaryWithDisabled = formErrorSummarySignal(form, { includeDisabled: true });
+        expect(summaryWithDisabled.errors().map((e) => e.path)).toEqual([
+          'name',
+          'age',
+          'disabledField',
+        ]);
+      });
+    });
+
+    it('tracks submitted and reset events with visibility: submitted in a real reactive form component', () => {
+      @Component({
+        selector: 'test-error-summary-host',
+        imports: [ReactiveFormsModule],
+        template: `
+          <form [formGroup]="form" (ngSubmit)="onSubmit()">
+            <input id="email" formControlName="email" />
+            <div formGroupName="address">
+              <input id="address-zip" formControlName="zip" />
+            </div>
+            <button type="submit">Submit</button>
+          </form>
+        `,
+      })
+      class TestErrorSummaryHostComponent {
+        readonly form = new FormGroup({
+          email: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+          address: new FormGroup({
+            zip: new FormControl('12', {
+              nonNullable: true,
+              validators: [Validators.minLength(5)],
+            }),
+          }),
+        });
+        readonly summary = formErrorSummarySignal(this.form, { visibility: 'submitted' });
+        submits = 0;
+
+        onSubmit(): void {
+          this.submits += 1;
+        }
+      }
+
+      const fixture = TestBed.createComponent(TestErrorSummaryHostComponent);
+      fixture.detectChanges();
+
+      const comp = fixture.componentInstance;
+      expect(comp.summary.submitted()).toBe(false);
+      expect(comp.summary.submittedCount()).toBe(0);
+      expect(comp.summary.count()).toBe(0);
+
+      const formEl = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+      formEl.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+
+      expect(comp.submits).toBe(1);
+      expect(comp.summary.submitted()).toBe(true);
+      expect(comp.summary.submittedCount()).toBe(1);
+      expect(comp.summary.errors().map((e) => e.path)).toEqual(['email', 'address.zip']);
+
+      // Focus helpers target browser DOM elements
+      const emailInput = fixture.nativeElement.querySelector('#email') as HTMLInputElement;
+      const zipInput = fixture.nativeElement.querySelector('#address-zip') as HTMLInputElement;
+      const emailFocusSpy = vi.spyOn(emailInput, 'focus');
+      const zipFocusSpy = vi.spyOn(zipInput, 'focus');
+
+      expect(comp.summary.focusFirstError()).toBe(true);
+      expect(emailFocusSpy).toHaveBeenCalledTimes(1);
+
+      expect(comp.summary.focusControl('address.zip')).toBe(true);
+      expect(zipFocusSpy).toHaveBeenCalledTimes(1);
+
+      expect(comp.summary.focusControl('nonexistent')).toBe(false);
+
+      // Reset clears submitted state and increments resetCount
+      comp.form.reset();
+      expect(comp.summary.resetCount()).toBe(1);
+      expect(comp.summary.submitted()).toBe(false);
+      expect(comp.summary.count()).toBe(0);
+
+      // Destroy cleans up subscription
+      fixture.destroy();
+      comp.form.controls.email.setValue('valid@example.com');
+      expect(comp.summary.resetCount()).toBe(1);
+    });
+
+    it('resolves messages in priority order: formatMessage > local messages > FORM_ERROR_MESSAGES > defaults', () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideFormErrorMessages({
+            required: ({ label }) => `Global required: ${label}`,
+            email: 'Global invalid email',
+          }),
+        ],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const form = new FormGroup({
+          email: new FormControl('bad', { nonNullable: true, validators: [Validators.email] }),
+          username: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+          bio: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+          code: new FormControl('ab', { nonNullable: true, validators: [Validators.minLength(4)] }),
+        });
+
+        const summary = formErrorSummarySignal(form, {
+          labels: { username: 'User Name' },
+          messages: {
+            'bio.required': 'Local bio required message',
+          },
+          formatMessage: (ctx) =>
+            ctx.path === 'code' ? `Formatted code error (${ctx.key})` : undefined,
+        });
+
+        const byPath = new Map(summary.errors().map((e) => [e.path, e.message]));
+        expect(byPath.get('email')).toBe('Global invalid email');
+        expect(byPath.get('username')).toBe('Global required: User Name');
+        expect(byPath.get('bio')).toBe('Local bio required message');
+        expect(byPath.get('code')).toBe('Formatted code error (minlength)');
+      });
+    });
+
+    it('is SSR-safe under PLATFORM_ID=server and returns false from focus helpers without touching DOM', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const form = new FormGroup({
+          title: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+        });
+
+        const summary = formErrorSummarySignal(form);
+        expect(summary.count()).toBe(1);
+        expect(summary.focusFirstError()).toBe(false);
+        expect(summary.focusControl('title')).toBe(false);
+      });
+    });
+  });
+
+  describe('unsavedChangesGuard', () => {
+    it('throws outside an injection context without an injector option', () => {
+      const control = new FormControl('');
+      expect(() => unsavedChangesGuard(control)).toThrow();
+    });
+
+    it('tracks AbstractControl dirty state, prevents beforeunload only when dirty, and cleans up on DestroyRef', () => {
+      const listeners = new Map<string, EventListener>();
+      const addEventListener = vi.fn((type: string, listener: EventListener) => {
+        listeners.set(type, listener);
+      });
+      const removeEventListener = vi.fn((type: string, listener: EventListener) => {
+        if (listeners.get(type) === listener) {
+          listeners.delete(type);
+        }
+      });
+      const confirmSpy = vi.fn(() => true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: WINDOW,
+            useValue: {
+              addEventListener,
+              removeEventListener,
+              confirm: confirmSpy,
+            } as unknown as Window,
+          },
+        ],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+      const form = new FormGroup({
+        title: new FormControl('Initial', { nonNullable: true }),
+      });
+
+      const guard = unsavedChangesGuard(form, { injector: child });
+      expect(addEventListener).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+      expect(guard.dirty()).toBe(false);
+      expect(guard.canDeactivate()).toBe(true);
+      expect(confirmSpy).not.toHaveBeenCalled();
+
+      // Clean beforeunload does not prevent default
+      const cleanEvent = { preventDefault: vi.fn(), returnValue: undefined as unknown };
+      listeners.get('beforeunload')?.(cleanEvent as unknown as Event);
+      expect(cleanEvent.preventDefault).not.toHaveBeenCalled();
+
+      // Dirty form prevents beforeunload and triggers confirm on canDeactivate
+      form.controls.title.markAsDirty();
+      expect(guard.dirty()).toBe(true);
+
+      const dirtyEvent = { preventDefault: vi.fn(), returnValue: undefined as unknown };
+      listeners.get('beforeunload')?.(dirtyEvent as unknown as Event);
+      expect(dirtyEvent.preventDefault).toHaveBeenCalledTimes(1);
+      expect(dirtyEvent.returnValue).toBe('');
+
+      expect(guard.canDeactivate()).toBe(true);
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+      // bypassOnce skips prompt exactly once
+      guard.bypassOnce();
+      expect(guard.canDeactivate()).toBe(true);
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+      // Next check prompts again
+      expect(guard.canDeactivate()).toBe(true);
+      expect(confirmSpy).toHaveBeenCalledTimes(2);
+
+      // markSaved marks control pristine and clears dirty state
+      guard.markSaved();
+      expect(form.dirty).toBe(false);
+      expect(guard.dirty()).toBe(false);
+      expect(guard.canDeactivate()).toBe(true);
+      expect(confirmSpy).toHaveBeenCalledTimes(2);
+
+      // Subsequent edit makes it dirty again
+      form.controls.title.markAsDirty();
+      expect(guard.dirty()).toBe(true);
+
+      // DestroyRef removes beforeunload listener and unsubscribes
+      child.destroy();
+      expect(removeEventListener).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+      expect(listeners.size).toBe(0);
+    });
+
+    it('supports Signal<boolean> and predicate () => boolean sources with sync and async confirm callbacks', async () => {
+      const isDirtySig = signal(false);
+      const asyncConfirm = vi.fn(async () => false);
+      let externalDirty = true;
+      const syncConfirm = vi.fn(() => true);
+
+      const { sigGuard, predGuard } = TestBed.runInInjectionContext(() => ({
+        sigGuard: unsavedChangesGuard(isDirtySig, {
+          confirm: asyncConfirm,
+          beforeUnload: false,
+        }),
+        predGuard: unsavedChangesGuard(() => externalDirty, {
+          confirm: syncConfirm,
+          beforeUnload: false,
+        }),
+      }));
+
+      expect(sigGuard.dirty()).toBe(false);
+      expect(sigGuard.canDeactivate()).toBe(true);
+
+      isDirtySig.set(true);
+      expect(sigGuard.dirty()).toBe(true);
+      await expect(sigGuard.canDeactivate()).resolves.toBe(false);
+      expect(asyncConfirm).toHaveBeenCalledTimes(1);
+
+      sigGuard.markSaved();
+      expect(sigGuard.dirty()).toBe(false);
+      expect(sigGuard.canDeactivate()).toBe(true);
+
+      // Subsequent signal transition resets saved state
+      isDirtySig.set(false);
+      isDirtySig.set(true);
+      expect(sigGuard.dirty()).toBe(true);
+
+      // Predicate source
+      expect(predGuard.canDeactivate()).toBe(true);
+      expect(syncConfirm).toHaveBeenCalledTimes(1);
+
+      externalDirty = false;
+      expect(predGuard.canDeactivate()).toBe(true);
+      expect(syncConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('performs no DOM or window listener work under SSR (PLATFORM_ID=server)', () => {
+      const addEventListener = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          {
+            provide: WINDOW,
+            useValue: { addEventListener } as unknown as Window,
+          },
+        ],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const control = new FormControl('draft', { nonNullable: true });
+        control.markAsDirty();
+
+        const guard = unsavedChangesGuard(control);
+        expect(guard.dirty()).toBe(true);
+        expect(addEventListener).not.toHaveBeenCalled();
+        expect(guard.canDeactivate()).toBe(true);
+      });
+    });
+  });
+
+  describe('createUnsavedChangesCanDeactivateGuard', () => {
+    it('integrates with Angular Router canDeactivate routes for sync and async confirmation', async () => {
+      let allowLeave = false;
+
+      @Component({
+        selector: 'test-editor-page',
+        template: '<p>Editor</p>',
+      })
+      class EditorPageComponent implements HasUnsavedChangesGuard {
+        readonly form = new FormGroup({
+          body: new FormControl('Hello', { nonNullable: true }),
+        });
+        readonly unsavedChangesGuard = unsavedChangesGuard(this.form, {
+          confirm: async () => allowLeave,
+          beforeUnload: false,
+        });
+      }
+
+      @Component({
+        selector: 'test-home-page',
+        template: '<p>Home</p>',
+      })
+      class HomePageComponent {}
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: 'edit',
+              component: EditorPageComponent,
+              canDeactivate: [createUnsavedChangesCanDeactivateGuard<EditorPageComponent>()],
+            },
+            {
+              path: 'edit-selector',
+              component: EditorPageComponent,
+              canDeactivate: [
+                createUnsavedChangesCanDeactivateGuard(
+                  (component: EditorPageComponent) => component.unsavedChangesGuard,
+                ),
+              ],
+            },
+            { path: 'home', component: HomePageComponent },
+          ]),
+        ],
+      });
+
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/edit');
+      expect(router.url).toBe('/edit');
+
+      const activeComponent = router.routerState.root.firstChild?.component as
+        | typeof EditorPageComponent
+        | undefined;
+      expect(activeComponent).toBe(EditorPageComponent);
+
+      // Navigate cleanly when pristine
+      const navClean = await router.navigateByUrl('/home');
+      expect(navClean).toBe(true);
+      expect(router.url).toBe('/home');
+
+      // Navigate to selector-guarded route, mark dirty, block navigation when confirm returns false
+      await router.navigateByUrl('/edit-selector');
+      const instance = TestBed.runInInjectionContext(() => {
+        const comp = new EditorPageComponent();
+        comp.form.controls.body.markAsDirty();
+        return comp;
+      });
+
+      const guardFn = createUnsavedChangesCanDeactivateGuard(
+        (c: EditorPageComponent) => c.unsavedChangesGuard,
+      );
+      const blocked = await guardFn(instance, null as never, null as never, null as never);
+      expect(blocked).toBe(false);
+
+      // Allow when async confirm resolves true
+      allowLeave = true;
+      const allowed = await guardFn(instance, null as never, null as never, null as never);
+      expect(allowed).toBe(true);
+
+      // Allow when bypassOnce is called even if confirm would return false
+      allowLeave = false;
+      instance.unsavedChangesGuard.bypassOnce();
+      const bypassed = await guardFn(instance, null as never, null as never, null as never);
+      expect(bypassed).toBe(true);
     });
   });
 });

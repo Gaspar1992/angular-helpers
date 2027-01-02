@@ -614,6 +614,414 @@ describe('openAiResponsesWireDriver', () => {
     expect(seenBodies[3]['previous_response_id']).toBeUndefined();
   });
 
+  it('sends only delta user turns while preserving instructions when autoChainResponses is enabled', async () => {
+    const seenBodies: Record<string, unknown>[] = [];
+    let callIndex = 0;
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callIndex += 1;
+      if (callIndex === 1) {
+        return makeStreamResponse([
+          'event: response.output_text.delta\ndata: {"delta":"Answer 1"}\n\n',
+          'event: response.completed\ndata: {"response":{"id":"resp_delta_1","status":"completed"}}\n\n',
+        ]);
+      }
+      if (callIndex === 2) {
+        return makeJsonResponse({
+          id: 'resp_delta_2',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Answer 2' }] }],
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_delta_3',
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Answer 3' }] }],
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-delta',
+      instructions: 'Global rule.',
+      autoChainResponses: true,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'Session rule.' });
+
+    let t1 = '';
+    for await (const chunk of session.promptStreaming('First question')) {
+      t1 += chunk;
+    }
+    expect(t1).toBe('Answer 1');
+    expect(seenBodies[0]['previous_response_id']).toBeUndefined();
+    expect(seenBodies[0]['instructions']).toBe('Global rule.\n\nSession rule.');
+    expect(seenBodies[0]['input']).toEqual([{ role: 'user', content: 'First question' }]);
+
+    const t2 = await session.prompt('Second question');
+    expect(t2).toBe('Answer 2');
+    expect(seenBodies[1]['previous_response_id']).toBe('resp_delta_1');
+    expect(seenBodies[1]['instructions']).toBe('Global rule.\n\nSession rule.');
+    expect(seenBodies[1]['input']).toEqual([{ role: 'user', content: 'Second question' }]);
+
+    await session.append({ role: 'user', content: 'Extra note' });
+    const t3 = await session.prompt('Third question');
+    expect(t3).toBe('Answer 3');
+    expect(seenBodies[2]['previous_response_id']).toBe('resp_delta_2');
+    expect(seenBodies[2]['instructions']).toBe('Global rule.\n\nSession rule.');
+    expect(seenBodies[2]['input']).toEqual([
+      { role: 'user', content: 'Extra note' },
+      { role: 'user', content: 'Third question' },
+    ]);
+  });
+
+  it('sends only new function_call_output entries in chained multi-step tool loops and resets cursor when history shrinks', async () => {
+    const seenBodies: Record<string, unknown>[] = [];
+    let callIndex = 0;
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callIndex += 1;
+
+      if (callIndex === 1) {
+        return makeJsonResponse({
+          id: 'resp_loop_1',
+          status: 'completed',
+          output: [
+            {
+              type: 'function_call',
+              call_id: 'call_step_1',
+              name: 'getWeather',
+              arguments: '{"city":"Madrid"}',
+            },
+          ],
+        });
+      }
+      if (callIndex === 2) {
+        return makeJsonResponse({
+          id: 'resp_loop_2',
+          status: 'completed',
+          output: [
+            {
+              type: 'function_call',
+              call_id: 'call_step_2',
+              name: 'getForecast',
+              arguments: '{"city":"Madrid","days":3}',
+            },
+          ],
+        });
+      }
+      if (callIndex === 3) {
+        return makeJsonResponse({
+          id: 'resp_loop_3',
+          status: 'completed',
+          output: [
+            {
+              type: 'message',
+              role: 'assistant',
+              content: [{ type: 'output_text', text: 'Sunny for 3 days.' }],
+            },
+          ],
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_shrunk_1',
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Fresh thread.' }],
+          },
+        ],
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-tools-chain',
+      autoChainResponses: true,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'You are a weather agent.' });
+    const weatherTool = defineAiTool({
+      name: 'getWeather',
+      description: 'Fetch weather by city',
+      execute: async () => ({ tempC: 22 }),
+    });
+    const forecastTool = defineAiTool({
+      name: 'getForecast',
+      description: 'Fetch forecast by city',
+      execute: async () => ({ days: 3 }),
+    });
+
+    const msgUser = {
+      id: 'u1',
+      role: 'user' as const,
+      content: 'Weather and forecast in Madrid?',
+      createdAt: new Date(0),
+    };
+    const turn1 = await session.promptToolTurn!({
+      messages: [msgUser],
+      tools: [weatherTool, forecastTool],
+    });
+    expect(seenBodies[0]['previous_response_id']).toBeUndefined();
+    expect(seenBodies[0]['instructions']).toBe('You are a weather agent.');
+    expect(seenBodies[0]['input']).toEqual([
+      { role: 'user', content: 'Weather and forecast in Madrid?' },
+    ]);
+
+    const msgAssistant1 = {
+      id: 'a1',
+      role: 'assistant' as const,
+      content: '',
+      toolCalls: turn1.toolCalls,
+      createdAt: new Date(1),
+    };
+    const msgTool1 = {
+      id: 't1',
+      role: 'tool' as const,
+      content: '{"tempC":22}',
+      toolResult: { toolCallId: 'call_step_1', name: 'getWeather', output: { tempC: 22 } },
+      createdAt: new Date(2),
+    };
+    const turn2 = await session.promptToolTurn!({
+      messages: [msgUser, msgAssistant1, msgTool1],
+      tools: [weatherTool, forecastTool],
+    });
+    expect(seenBodies[1]['previous_response_id']).toBe('resp_loop_1');
+    expect(seenBodies[1]['instructions']).toBe('You are a weather agent.');
+    expect(seenBodies[1]['input']).toEqual([
+      {
+        type: 'function_call_output',
+        call_id: 'call_step_1',
+        output: '{"tempC":22}',
+      },
+    ]);
+
+    const msgAssistant2 = {
+      id: 'a2',
+      role: 'assistant' as const,
+      content: '',
+      toolCalls: turn2.toolCalls,
+      createdAt: new Date(3),
+    };
+    const msgTool2 = {
+      id: 't2',
+      role: 'tool' as const,
+      content: '{"days":3,"summary":"sunny"}',
+      toolResult: {
+        toolCallId: 'call_step_2',
+        name: 'getForecast',
+        output: { days: 3, summary: 'sunny' },
+      },
+      createdAt: new Date(4),
+    };
+    const turn3 = await session.promptToolTurn!({
+      messages: [msgUser, msgAssistant1, msgTool1, msgAssistant2, msgTool2],
+      tools: [weatherTool, forecastTool],
+    });
+    expect(turn3.text).toBe('Sunny for 3 days.');
+    expect(seenBodies[2]['previous_response_id']).toBe('resp_loop_2');
+    expect(seenBodies[2]['instructions']).toBe('You are a weather agent.');
+    expect(seenBodies[2]['input']).toEqual([
+      {
+        type: 'function_call_output',
+        call_id: 'call_step_2',
+        output: '{"days":3,"summary":"sunny"}',
+      },
+    ]);
+
+    // History shrinks relative to cursor (from 6 synced messages down to 1) -> resets cursor and drops stale chain ID
+    const turn4 = await session.promptToolTurn!({
+      messages: [{ id: 'u_new', role: 'user', content: 'Start over', createdAt: new Date(5) }],
+      tools: [weatherTool],
+    });
+    expect(turn4.text).toBe('Fresh thread.');
+    expect(seenBodies[3]['previous_response_id']).toBeUndefined();
+    expect(seenBodies[3]['input']).toEqual([{ role: 'user', content: 'Start over' }]);
+  });
+
+  it('isolates lastResponseId and synced cursor across session.clone() branches and survives parent destroy()', async () => {
+    const seenBodies: Record<string, unknown>[] = [];
+    let callIndex = 0;
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callIndex += 1;
+      const responseIds = [
+        'resp_parent_1',
+        'resp_branch_a_1',
+        'resp_branch_b_1',
+        'resp_branch_a_2',
+        'resp_branch_b_2',
+      ];
+      return makeJsonResponse({
+        id: responseIds[callIndex - 1],
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: `Reply ${callIndex}` }],
+          },
+        ],
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-clone',
+      autoChainResponses: true,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const parent = await provider.createSession({ systemPrompt: 'Keep answers short.' });
+    await parent.prompt('Shared turn 1');
+
+    const branchA = await parent.clone();
+    const branchB = await parent.clone();
+
+    // Destroying parent must not affect either cloned branch
+    parent.destroy();
+
+    await branchA.prompt('Branch A step 1');
+    await branchB.prompt('Branch B step 1');
+    await branchA.prompt('Branch A step 2');
+    await branchB.prompt('Branch B step 2');
+
+    expect(seenBodies[0]).toMatchObject({
+      instructions: 'Keep answers short.',
+      input: [{ role: 'user', content: 'Shared turn 1' }],
+    });
+    expect(seenBodies[0]['previous_response_id']).toBeUndefined();
+
+    // Both branches start from parent's resp_parent_1 snapshot with only their own new prompt
+    expect(seenBodies[1]).toMatchObject({
+      previous_response_id: 'resp_parent_1',
+      instructions: 'Keep answers short.',
+      input: [{ role: 'user', content: 'Branch A step 1' }],
+    });
+    expect(seenBodies[2]).toMatchObject({
+      previous_response_id: 'resp_parent_1',
+      instructions: 'Keep answers short.',
+      input: [{ role: 'user', content: 'Branch B step 1' }],
+    });
+
+    // Subsequent turns advance each branch independently
+    expect(seenBodies[3]).toMatchObject({
+      previous_response_id: 'resp_branch_a_1',
+      instructions: 'Keep answers short.',
+      input: [{ role: 'user', content: 'Branch A step 2' }],
+    });
+    expect(seenBodies[4]).toMatchObject({
+      previous_response_id: 'resp_branch_b_1',
+      instructions: 'Keep answers short.',
+      input: [{ role: 'user', content: 'Branch B step 2' }],
+    });
+  });
+
+  it('does not advance lastResponseId or synced cursor on failed turns and resets cursor when explicit previousResponseId changes', async () => {
+    const seenBodies: Record<string, unknown>[] = [];
+    let callIndex = 0;
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callIndex += 1;
+
+      if (callIndex === 1) {
+        return makeJsonResponse({
+          id: 'resp_ok_1',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'First ok' }] }],
+        });
+      }
+      if (callIndex === 2) {
+        return makeStreamResponse([
+          'event: response.output_text.delta\ndata: {"delta":"Partial"}\n\n',
+          'event: response.failed\ndata: {"type":"response.failed","response":{"id":"resp_failed_2","status":"failed","error":{"code":"server_error","message":"Boom"}}}\n\n',
+        ]);
+      }
+      if (callIndex === 3) {
+        return new Response('Upstream unavailable', {
+          status: 500,
+          statusText: 'Internal Server Error',
+        });
+      }
+      if (callIndex === 4) {
+        return makeJsonResponse({
+          id: 'resp_ok_2',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Recovered' }] }],
+        });
+      }
+      if (callIndex === 5) {
+        return makeJsonResponse({
+          id: 'resp_override_3',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Override ok' }] }],
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_resumed_4',
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Resumed ok' }] }],
+      });
+    });
+
+    let explicitOverride: string | undefined;
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-fail',
+      autoChainResponses: true,
+      maxRetries: 0,
+      previousResponseId: () => explicitOverride,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession();
+
+    // Turn 1 succeeds
+    expect(await session.prompt('Turn 1')).toBe('First ok');
+
+    // Turn 2 fails mid-stream -> must NOT advance lastResponseId or cursor
+    await expect(
+      (async () => {
+        for await (const _chunk of session.promptStreaming('Will fail stream')) {
+          // consume
+        }
+      })(),
+    ).rejects.toBeInstanceOf(AiProviderStreamError);
+
+    // Turn 3 fails with HTTP 500 -> must NOT advance lastResponseId or cursor
+    await expect(session.prompt('Will fail http')).rejects.toThrow(/HTTP 500/);
+
+    // Turn 4 succeeds -> still chains off resp_ok_1 and sends only Turn 4 delta
+    expect(await session.prompt('Retry turn')).toBe('Recovered');
+    expect(seenBodies[3]['previous_response_id']).toBe('resp_ok_1');
+    expect(seenBodies[3]['input']).toEqual([{ role: 'user', content: 'Retry turn' }]);
+
+    // Turn 5 sets an explicit previousResponseId override -> resets cursor and sends full history
+    explicitOverride = 'resp_external_branch';
+    expect(await session.prompt('With override')).toBe('Override ok');
+    expect(seenBodies[4]['previous_response_id']).toBe('resp_external_branch');
+    expect(seenBodies[4]['input']).toEqual([
+      { role: 'user', content: 'Turn 1' },
+      { role: 'assistant', content: 'First ok' },
+      { role: 'user', content: 'Retry turn' },
+      { role: 'assistant', content: 'Recovered' },
+      { role: 'user', content: 'With override' },
+    ]);
+
+    // Turn 6 clears explicit override -> resumes delta chaining off resp_override_3
+    explicitOverride = undefined;
+    expect(await session.prompt('After override')).toBe('Resumed ok');
+    expect(seenBodies[5]['previous_response_id']).toBe('resp_override_3');
+    expect(seenBodies[5]['input']).toEqual([{ role: 'user', content: 'After override' }]);
+  });
+
   it('parses OpenAI Responses reasoning deltas, annotation events, and non-streaming reasoning/annotations', async () => {
     const config = { model: 'o3-mini' };
 
