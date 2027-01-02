@@ -142,7 +142,7 @@ export function createStudioTools(
       properties: {
         kind: {
           type: 'string',
-          enum: ['doc', 'list', 'map', 'form', 'docs'],
+          enum: ['doc', 'list', 'map', 'form', 'docs', 'demo'],
           description: 'Item kind to open.',
         },
         query: { type: 'string', description: 'Title substring, route, or ID of the item.' },
@@ -167,6 +167,16 @@ export function createStudioTools(
         const title = resolved?.title ?? 'AI Utilities';
         workspace.openItem('docs', route, { split: split !== false });
         return { opened: true, kind: 'docs', id: route, title };
+      }
+      if (kind === 'demo') {
+        const target = workspace.resolveDemoTarget(
+          typeof query === 'string' && query.trim() ? query : 'clipboard',
+        );
+        if (!target) {
+          return { opened: false, error: `No live demo matched "${query}".` };
+        }
+        workspace.openItem('demo', target.key, { split: split !== false });
+        return { opened: true, kind: 'demo', id: target.key, title: target.title };
       }
 
       const lower = (typeof query === 'string' ? query : '').toLowerCase();
@@ -351,9 +361,49 @@ export function createStudioTools(
     },
   });
 
+  const openAngularHelpersDemo = defineAiTool({
+    name: 'open_angular_helpers_demo',
+    description: 'Open an interactive Angular Helpers library demo directly inside a Studio pane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'API name, package section, or demo key (e.g. clipboard, browser-web-apis/clipboard, injectChat).',
+        },
+        q: { type: 'string', description: 'Optional alias for query.' },
+        topic: { type: 'string', description: 'Optional alias for query.' },
+        split: { type: 'boolean', description: 'Open in a new split pane when true.' },
+      },
+    } as const,
+    execute: ({ query, q, topic, split }) => {
+      const resolvedQuery =
+        [query, q, topic].find((v) => typeof v === 'string' && v.trim().length > 0)?.trim() ||
+        'clipboard';
+      const target = workspace.resolveDemoTarget(resolvedQuery);
+      if (!target) {
+        return {
+          opened: false,
+          error: `No live demo matched "${resolvedQuery}".`,
+          examples: ['browser-web-apis/clipboard', 'ai/inject-chat', 'openlayers/ol-map'],
+        };
+      }
+      workspace.openItem('demo', target.key, { split: split !== false });
+      return {
+        opened: true,
+        kind: 'demo',
+        key: target.key,
+        title: target.title,
+        demoRoute: target.demoRoute,
+      };
+    },
+  });
+
   return [
     searchAngularHelpersDocs,
     openAngularHelpersDoc,
+    openAngularHelpersDemo,
     searchWorkspaceDocs,
     createDocument,
     addTaskItem,

@@ -12,14 +12,16 @@ import {
 } from '@angular/core';
 import { injectLiveAnnouncer } from '@angular-helpers/browser-web-apis/a11y';
 import { DOCS_NAV_LIBRARIES } from '../docs/config/docs-nav.data';
+import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../docs/services/docs-demo-registry';
 import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
+import { TruncatedTitleDirective } from '../shared/directives/truncated-title.directive';
 import { StudioAiPaneComponent } from './panes/studio-ai-pane.component';
+import { StudioDemoPaneComponent } from './panes/studio-demo-pane.component';
 import { StudioDocPaneComponent } from './panes/studio-doc-pane.component';
 import { StudioDocsViewerPaneComponent } from './panes/studio-docs-viewer-pane.component';
 import { StudioFormPaneComponent } from './panes/studio-form-pane.component';
 import { StudioListPaneComponent } from './panes/studio-list-pane.component';
 import { StudioMapPaneComponent } from './panes/studio-map-pane.component';
-import { StudioTruncatedTitleDirective } from './studio-truncated-title.directive';
 import {
   STUDIO_AI_ITEM_ID,
   STUDIO_FORM_ITEM_ID,
@@ -54,7 +56,8 @@ interface DropPreviewState {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ScrollableRegionDirective,
-    StudioTruncatedTitleDirective,
+    TruncatedTitleDirective,
+    StudioDemoPaneComponent,
     StudioDocPaneComponent,
     StudioDocsViewerPaneComponent,
     StudioListPaneComponent,
@@ -197,7 +200,7 @@ interface DropPreviewState {
                           <button
                             type="button"
                             class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                            [appStudioTruncatedTitle]="doc.title"
+                            [appTruncatedTitle]="doc.title"
                             (click)="workspace.openItem('doc', doc.id)"
                           >
                             {{ doc.title }}
@@ -238,7 +241,7 @@ interface DropPreviewState {
                           <button
                             type="button"
                             class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                            [appStudioTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
+                            [appTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
                             (click)="workspace.openItem('list', list.id)"
                           >
                             {{ list.title }} ({{ list.items.length }})
@@ -268,7 +271,7 @@ interface DropPreviewState {
                         <button
                           type="button"
                           class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                          [appStudioTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
+                          [appTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
                           (click)="workspace.openItem('map', mapItemId)"
                         >
                           Field Map ({{ workspace.pins().length }})
@@ -287,7 +290,7 @@ interface DropPreviewState {
                         <button
                           type="button"
                           class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                          [appStudioTruncatedTitle]="
+                          [appTruncatedTitle]="
                             'AI Field Report (' + workspace.reports().length + ')'
                           "
                           (click)="workspace.openItem('form', formItemId)"
@@ -380,11 +383,22 @@ interface DropPreviewState {
                                   <button
                                     type="button"
                                     class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-primary"
-                                    [appStudioTruncatedTitle]="item.label"
+                                    [appTruncatedTitle]="item.label"
                                     (click)="workspace.openItem('docs', item.route)"
                                   >
                                     {{ item.label }}
                                   </button>
+                                  @if (demoKeyForItem(lib.id, item.route); as demoKey) {
+                                    <button
+                                      type="button"
+                                      class="btn btn-xs btn-ghost px-1 shrink-0"
+                                      [attr.aria-label]="'Run ' + item.label + ' live demo'"
+                                      title="Run live demo"
+                                      (click)="openDemo(demoKey, item.label)"
+                                    >
+                                      ▶
+                                    </button>
+                                  }
                                   <button
                                     type="button"
                                     class="btn btn-xs btn-ghost px-1 shrink-0"
@@ -500,7 +514,7 @@ interface DropPreviewState {
                         class="flex items-center gap-1.5 px-2.5 py-1 max-w-44 truncate focus-visible:outline-2 focus-visible:outline-primary"
                         [attr.aria-selected]="pane.activeTabId === tab.id"
                         [attr.data-tab-id]="tab.id"
-                        [appStudioTruncatedTitle]="tab.title"
+                        [appTruncatedTitle]="tab.title"
                         (click)="selectTab($event, pane, tab.id)"
                         (keydown)="onTabKeydown($event, pane.id, tab.id)"
                       >
@@ -547,6 +561,9 @@ interface DropPreviewState {
                     }
                     @case ('docs') {
                       <app-studio-docs-viewer-pane [docRoute]="activeTab.itemId" />
+                    }
+                    @case ('demo') {
+                      <app-studio-demo-pane [demoKey]="activeTab.itemId" />
                     }
                   }
                 } @else {
@@ -629,6 +646,7 @@ interface DropPreviewState {
 })
 export class StudioComponent {
   readonly workspace = inject(StudioWorkspaceService);
+  private readonly demoResolver = inject(DOCS_DEMO_RESOLVER);
   private readonly liveAnnouncer = injectLiveAnnouncer();
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -753,9 +771,25 @@ export class StudioComponent {
         return 'FORM';
       case 'docs':
         return 'DOCS';
+      case 'demo':
+        return 'DEMO';
       default:
         return 'AI';
     }
+  }
+
+  demoKeyForItem(section: string, route: string): string | null {
+    const clean = route.replace(/^\/+/, '').replace(/\/+$/, '');
+    const parts = clean.split('/');
+    const slug = parts[2];
+    if (!slug) return null;
+    const entry = this.demoResolver(section as DocsDemoSection, slug);
+    return entry ? `${section}/${slug}` : null;
+  }
+
+  openDemo(demoKey: string, label: string): void {
+    this.workspace.openItem('demo', demoKey, { split: true });
+    this.liveAnnouncer.announce(`Opened ${label} live demo.`);
   }
 
   activateView(view: StudioSidebarView): void {

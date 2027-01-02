@@ -10,6 +10,10 @@ import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
 import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
 import { PACKAGES } from '../core/config/packages.data';
 import { DOCS_NAV_LIBRARIES } from '../docs/config/docs-nav.data';
+import {
+  getRegisteredDocsDemoEntries,
+  type DocsDemoSection,
+} from '../docs/services/docs-demo-registry';
 import { buildAngularHelpersKnowledgeEntries } from './studio-docs-knowledge';
 import type {
   StudioChatThread,
@@ -96,7 +100,8 @@ export function parseTabId(tabId: string): { kind: StudioItemKind; itemId: strin
       kind === 'ai' ||
       kind === 'map' ||
       kind === 'form' ||
-      kind === 'docs') &&
+      kind === 'docs' ||
+      kind === 'demo') &&
     itemId.length > 0
   ) {
     return { kind, itemId };
@@ -355,6 +360,15 @@ export class StudioWorkspaceService {
             itemId: parsed.itemId,
             title: resolved?.title ?? parsed.itemId.split('/').pop() ?? 'Docs',
           });
+        } else if (parsed.kind === 'demo') {
+          const parts = parsed.itemId.split('/');
+          const serviceId = parts[1] || parsed.itemId;
+          map.set(tabId, {
+            id: tabId,
+            kind: 'demo',
+            itemId: parsed.itemId,
+            title: `Demo: ${serviceId}`,
+          });
         } else if (parsed.kind === 'doc') {
           const doc = docsById.get(parsed.itemId);
           if (doc) {
@@ -572,6 +586,50 @@ export class StudioWorkspaceService {
 
   getListById(id: string): StudioTaskList | undefined {
     return this.lists().find((l) => l.id === id);
+  }
+
+  resolveDemoTarget(query: string): {
+    readonly key: string;
+    readonly section: DocsDemoSection;
+    readonly serviceId: string;
+    readonly title: string;
+    readonly docsRoute: string;
+    readonly demoRoute: string;
+  } | null {
+    const raw = query.trim();
+    if (!raw) return null;
+
+    const normalized = raw
+      .replace(/^\/?(demo|docs)\//i, '')
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[\s_]+/g, '-')
+      .toLowerCase();
+
+    const entries = getRegisteredDocsDemoEntries();
+    const toTarget = (entry: (typeof entries)[number]) => ({
+      key: `${entry.section}/${entry.id}`,
+      section: entry.section,
+      serviceId: entry.id,
+      title: `Demo: ${entry.id}`,
+      docsRoute: `/docs/${entry.section}/${entry.id}`,
+      demoRoute: entry.demoRoute,
+    });
+
+    const exactKey = entries.find((e) => `${e.section}/${e.id}`.toLowerCase() === normalized);
+    if (exactKey) return toTarget(exactKey);
+
+    const exactId = entries.find(
+      (e) => e.id.toLowerCase() === normalized || e.anchorId.toLowerCase() === normalized,
+    );
+    if (exactId) return toTarget(exactId);
+
+    const partial = entries.find(
+      (e) =>
+        e.id.toLowerCase().includes(normalized) ||
+        e.anchorId.toLowerCase().includes(normalized) ||
+        e.section.toLowerCase().includes(normalized),
+    );
+    return partial ? toTarget(partial) : null;
   }
 
   resolveDocRoute(query: string): { readonly route: string; readonly title: string } | null {

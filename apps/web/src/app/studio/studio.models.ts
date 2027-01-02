@@ -1,4 +1,4 @@
-export type StudioItemKind = 'doc' | 'list' | 'ai' | 'map' | 'form' | 'docs';
+export type StudioItemKind = 'doc' | 'list' | 'ai' | 'map' | 'form' | 'docs' | 'demo';
 
 export interface StudioDocument {
   readonly id: string;
