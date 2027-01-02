@@ -226,14 +226,14 @@
 
       :is(.btn-danger, .btn-error) {
         background-color: color-mix(in oklab, var(--ah-error) 12%, transparent);
-        color: var(--ah-error);
+        color: var(--ah-error-text);
         border: 1px solid color-mix(in oklab, var(--ah-error) 25%, transparent);
       }
 
       :is(.btn-danger, .btn-error):hover:not(:disabled) {
         background-color: color-mix(in oklab, var(--ah-error) 22%, transparent);
         border-color: var(--ah-error);
-        color: var(--ah-error);
+        color: var(--ah-error-text);
       }
 
       .btn:is(:disabled, .btn-disabled, [disabled], [aria-disabled='true']) {
@@ -320,7 +320,7 @@
 
       .feedback-error {
         background-color: color-mix(in oklab, var(--ah-error) 10%, transparent);
-        color: color-mix(in oklab, var(--ah-error) 75%, white);
+        color: var(--ah-error-text);
         border-color: color-mix(in oklab, var(--ah-error) 25%, transparent);
       }
 

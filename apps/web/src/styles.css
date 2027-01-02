@@ -23,6 +23,7 @@
   --color-primary: var(--ah-primary);
   --color-primary-active: var(--ah-primary-active);
   --color-primary-dim: var(--ah-primary-dim);
+  --color-link-hover: var(--ah-link-hover);
 
   --color-secondary: var(--ah-secondary);
   --color-accent: var(--ah-accent);
@@ -32,6 +33,7 @@
   --color-success: var(--ah-success);
   --color-warning: var(--ah-warning);
   --color-error: var(--ah-error);
+  --color-error-text: var(--ah-error-text);
 
   --color-bg-main: var(--ah-bg-main);
   --color-bg-surface: var(--ah-bg-surface);

@@ -83,6 +83,7 @@
   --ah-primary: oklch(69% 0.18 254);
   --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);
   --ah-primary-dim: color-mix(in oklab, var(--ah-primary) 12%, transparent);
+  --ah-link-hover: oklch(78% 0.14 254);
   --ah-secondary: oklch(65% 0.2 285);
   --ah-accent: oklch(75% 0.18 200);
 
@@ -90,6 +91,7 @@
   --ah-success: oklch(72% 0.15 150);
   --ah-warning: oklch(80% 0.15 85);
   --ah-error: oklch(65% 0.18 25);
+  --ah-error-text: oklch(74% 0.16 25);
 
   --ah-fs-xs: clamp(0.7rem, 0.05vw + 0.7rem, 0.75rem);
   --ah-fs-sm: clamp(0.8rem, 0.1vw + 0.75rem, 0.875rem);
@@ -181,6 +183,7 @@
   --ah-primary: oklch(48% 0.22 264);
   --ah-primary-active: color-mix(in oklab, var(--ah-primary) 88%, black);
   --ah-primary-dim: color-mix(in oklab, var(--ah-primary) 10%, transparent);
+  --ah-link-hover: var(--ah-primary-active);
   --ah-secondary: oklch(46% 0.2 285);
   --ah-accent: oklch(45% 0.13 205);
 
@@ -188,6 +191,7 @@
   --ah-success: oklch(43% 0.14 150);
   --ah-warning: oklch(48% 0.15 65);
   --ah-error: oklch(48% 0.2 25);
+  --ah-error-text: oklch(44% 0.2 25);
 
   /* ── Tier 2: Semantic Surfaces, Borders & Depth ── */
   --ah-surface-glass: color-mix(in oklab, #ffffff 82%, transparent);

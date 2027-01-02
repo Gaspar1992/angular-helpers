@@ -57,9 +57,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       <div class="mt-auto">
         @if (result()) {
           <div class="font-mono text-[11px] break-all" [class]="resultClass()">
-            <div class="font-black mb-2 uppercase tracking-widest text-[9px] opacity-70">
-              Status
-            </div>
+            <div class="font-black mb-2 uppercase tracking-widest text-[9px]">Status</div>
             {{ result() }}
           </div>
         }
