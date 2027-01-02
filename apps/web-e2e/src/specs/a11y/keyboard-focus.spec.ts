@@ -1174,6 +1174,24 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
   test('AI playground buttons preserve keyboard focus via aria-disabled and hand focus off when unmounting', async ({
     page,
   }) => {
+    // Ensure deterministic fallback provider execution regardless of Chromium built-in AI flags
+    await page.addInitScript(() => {
+      for (const api of [
+        'LanguageModel',
+        'Summarizer',
+        'Translator',
+        'LanguageDetector',
+        'Writer',
+        'Rewriter',
+      ]) {
+        Object.defineProperty(window, api, {
+          value: undefined,
+          configurable: true,
+          writable: true,
+        });
+      }
+    });
+
     await page.goto('/demo/ai');
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     await waitForFiniteAnimations(page);
