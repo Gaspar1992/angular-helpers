@@ -22,6 +22,7 @@ import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.dat
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { STORAGE_INTERFACES } from '../apps/web/src/app/docs/data/storage.data';
 import { SECURITY_INTERFACES } from '../apps/web/src/app/docs/data/security.data';
+import { WORKER_HTTP_INTERFACES } from '../apps/web/src/app/docs/data/worker-http.data';
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
 import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
@@ -129,7 +130,11 @@ function isExcludedInternalOrFixture(
   symbolName: string,
   allowlistedExports: Readonly<Record<string, ReadonlySet<string>>> = {},
 ): boolean {
-  if (entryPoint.endsWith('/testing') && entryPoint !== 'ai/testing') {
+  if (
+    entryPoint.endsWith('/testing') &&
+    entryPoint !== 'ai/testing' &&
+    entryPoint !== 'worker-http/testing'
+  ) {
     return true;
   }
   if (symbolName.startsWith('ɵ')) {
@@ -160,6 +165,7 @@ function isExcludedInternalOrFixture(
     symbolName !== 'withRoutingPolicy' &&
     symbolName !== 'provideAiTesting' &&
     symbolName !== 'provideWorkerHttpClient' &&
+    symbolName !== 'provideWorkerHttpTesting' &&
     symbolName !== 'provideMockService' &&
     symbolName !== 'provideMockRouter' &&
     symbolName !== 'provideMockActivatedRoute' &&
@@ -1675,10 +1681,44 @@ function getPublicTypeMemberNames(sym: ts.Symbol): string[] {
   return [...names];
 }
 
+const HTTP_RESOURCE_REQUEST_INHERITED_MEMBERS: ReadonlySet<string> = new Set([
+  'url',
+  'method',
+  'body',
+  'params',
+  'headers',
+  'context',
+  'reportProgress',
+  'withCredentials',
+  'keepalive',
+  'cache',
+  'credentials',
+  'priority',
+  'mode',
+  'redirect',
+  'referrer',
+  'referrerPolicy',
+  'integrity',
+  'transferCache',
+]);
+
 const TRACKED_TYPE_MEMBERS: readonly TrackedTypeMemberSpec[] = [
   { pkg: 'storage', typeName: 'StorageTransport', docId: 'storage-transport' },
   { pkg: 'yjs', typeName: 'YjsUndoRef', docId: 'inject-yjs-undo-manager' },
   { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'session-idle' },
+  { pkg: 'worker-http', typeName: 'WorkerHttpResourceFn', docId: 'worker-http-resource' },
+  {
+    pkg: 'worker-http',
+    typeName: 'WorkerHttpResourceRequest',
+    docId: 'worker-http-resource',
+    excludedMembers: HTTP_RESOURCE_REQUEST_INHERITED_MEMBERS,
+  },
+  {
+    pkg: 'worker-http',
+    typeName: 'WorkerHttpTestingController',
+    docId: 'worker-http-testing-controller',
+  },
+  { pkg: 'worker-http', typeName: 'TestWorkerRequest', docId: 'test-worker-request' },
 ];
 
 const memberCoverage = checkTypeMemberCoverage({
@@ -1709,6 +1749,12 @@ const memberCoverage = checkTypeMemberCoverage({
     } else if (spec.pkg === 'security') {
       matchedInterfaces.push(
         ...SECURITY_INTERFACES.filter(
+          (iface) => iface.name.replace(/<.*>$/, '').trim() === spec.typeName,
+        ),
+      );
+    } else if (spec.pkg === 'worker-http') {
+      matchedInterfaces.push(
+        ...WORKER_HTTP_INTERFACES.filter(
           (iface) => iface.name.replace(/<.*>$/, '').trim() === spec.typeName,
         ),
       );

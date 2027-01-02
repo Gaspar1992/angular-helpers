@@ -17,10 +17,18 @@ import type { Observable, Subscription } from 'rxjs';
 
 import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 
-export interface ObserveElementSignalOptions<T> extends PausableOptions {
+const UNSET_DEPENDENCY = Symbol('UNSET_DEPENDENCY');
+
+export type ObserveElementSignalDependencyResult<TDep> =
+  | { readonly ready: true; readonly value: TDep }
+  | { readonly ready: false };
+
+export interface ObserveElementSignalOptions<T, TDep = undefined> extends PausableOptions {
   readonly initialValue: () => T;
   readonly isSupported: () => boolean;
-  readonly createStream: (element: Element) => Observable<T>;
+  readonly createStream: (element: Element, dependency: TDep) => Observable<T>;
+  readonly isReactiveDependency?: boolean;
+  readonly readDependency?: () => ObserveElementSignalDependencyResult<TDep>;
 }
 
 export interface ObserveElementSignalRef<T> extends Pausable {
@@ -28,9 +36,13 @@ export interface ObserveElementSignalRef<T> extends Pausable {
   readonly isSupported: Signal<boolean>;
 }
 
-export function observeElementSignal<T>(
+function resolveElement(raw: Element | ElementRef<Element> | null | undefined): Element | null {
+  return raw ? (raw instanceof ElementRef ? raw.nativeElement : raw) : null;
+}
+
+export function observeElementSignal<T, TDep = undefined>(
   elementOrRef: ElementInput,
-  options: ObserveElementSignalOptions<T>,
+  options: ObserveElementSignalOptions<T, TDep>,
 ): ObserveElementSignalRef<T> {
   const destroyRef = inject(DestroyRef);
   const injector = inject(Injector);
@@ -41,8 +53,15 @@ export function observeElementSignal<T>(
   const isSupported = signal<boolean>(supported);
   const value = signal<T>(options.initialValue());
 
+  const { readDependency } = options;
+  const hasDependency = readDependency !== undefined;
+
   let sub: Subscription | undefined;
   let currentEl: Element | null = null;
+  let currentDep: TDep | typeof UNSET_DEPENDENCY = UNSET_DEPENDENCY;
+
+  const readDep = (): ObserveElementSignalDependencyResult<TDep> =>
+    readDependency ? readDependency() : { ready: true, value: undefined as TDep };
 
   const unsubscribe = (): void => {
     if (sub) {
@@ -55,27 +74,32 @@ export function observeElementSignal<T>(
       }
     }
     currentEl = null;
+    currentDep = UNSET_DEPENDENCY;
   };
 
-  const subscribeTo = (raw: Element | ElementRef<Element> | null | undefined): void => {
-    const el = raw ? (raw instanceof ElementRef ? raw.nativeElement : raw) : null;
+  const subscribeTo = (el: Element | null, dep: TDep): void => {
     if (!el) {
       unsubscribe();
       return;
     }
-    if (el === currentEl && sub) {
+    if (el === currentEl && Object.is(dep, currentDep) && sub) {
       return;
     }
     unsubscribe();
     currentEl = el;
+    currentDep = dep;
+    const create = (): Observable<T> =>
+      hasDependency
+        ? options.createStream(el, dep)
+        : (options.createStream as (element: Element) => Observable<T>)(el);
     if (ngZone) {
       ngZone.runOutsideAngular(() => {
-        sub = options.createStream(el).subscribe((next) => {
+        sub = create().subscribe((next) => {
           ngZone.run(() => value.set(next));
         });
       });
     } else {
-      sub = options.createStream(el).subscribe((next) => value.set(next));
+      sub = create().subscribe((next) => value.set(next));
     }
   };
 
@@ -84,17 +108,23 @@ export function observeElementSignal<T>(
     immediate: options.immediate ?? true,
     destroyRef,
     onStart: () => {
-      if (isSignal(elementOrRef)) {
-        const initialRaw = untracked(() => elementOrRef());
-        if (initialRaw) {
-          subscribeTo(initialRaw);
+      const isReactiveTarget = isSignal(elementOrRef);
+      if (isReactiveTarget || options.isReactiveDependency) {
+        const initialEl = resolveElement(
+          untracked(() => (isReactiveTarget ? elementOrRef() : elementOrRef)),
+        );
+        const initialDep = untracked(() => readDep());
+        if (initialEl && initialDep.ready) {
+          subscribeTo(initialEl, initialDep.value);
         }
 
         const effectRef = effect(
           () => {
-            const raw = elementOrRef();
-            if (raw) {
-              subscribeTo(raw);
+            const raw = isReactiveTarget ? elementOrRef() : elementOrRef;
+            const dep = readDep();
+            const el = resolveElement(raw);
+            if (el && dep.ready) {
+              subscribeTo(el, dep.value);
             } else {
               unsubscribe();
               value.set(options.initialValue());
@@ -109,7 +139,11 @@ export function observeElementSignal<T>(
         };
       }
 
-      subscribeTo(elementOrRef);
+      const staticEl = resolveElement(elementOrRef);
+      const staticDep = readDep();
+      if (staticEl && staticDep.ready) {
+        subscribeTo(staticEl, staticDep.value);
+      }
       return unsubscribe;
     },
   });

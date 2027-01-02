@@ -21,7 +21,9 @@ export {
 // Signal inject* functions
 export {
   injectIntersectionObserver,
+  type InjectIntersectionObserverOptions,
   type IntersectionRef,
+  type IntersectionRootInput,
 } from './fns/inject-intersection-observer';
 export { injectResizeObserver, type ResizeRef } from './fns/inject-resize-observer';
 export { injectMutationObserver, type MutationRef } from './fns/inject-mutation-observer';

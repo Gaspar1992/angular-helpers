@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { WorkerStorageTransport } from './worker.transport';
-import type { WorkerStorageRequest } from '@angular-helpers/storage/worker';
+import {
+  createStorageWorkerHandler,
+  type StorageWorkerScope,
+  type WorkerStorageRequest,
+} from '@angular-helpers/storage/worker';
 import { STORAGE_WORKER_FACTORY } from './storage.tokens';
 
 describe('WorkerStorageTransport', () => {
@@ -901,5 +905,175 @@ describe('WorkerStorageTransport', () => {
     unsubA2();
     unsubB();
     unsubOther();
+  });
+
+  it('should round-trip binary ArrayBuffer and Uint8Array values through WorkerStorageTransport and createStorageWorkerHandler with detectTransferables', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+
+    const storeMap = new Map<string, unknown>();
+    const dbHandle: any = {
+      version: 1,
+      objectStoreNames: { contains: vi.fn(() => true) },
+      transaction: vi.fn((_storeName: string, mode: IDBTransactionMode = 'readonly') => {
+        const staged = mode === 'readwrite' ? new Map(storeMap) : storeMap;
+        let pending = 0;
+
+        const tx: any = {
+          error: null,
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: vi.fn(),
+        };
+
+        const checkComplete = () => {
+          if (pending === 0) {
+            if (mode === 'readwrite') {
+              storeMap.clear();
+              for (const [k, v] of staged.entries()) {
+                storeMap.set(k, v);
+              }
+            }
+            tx.oncomplete?.();
+          }
+        };
+
+        const store: any = {
+          get: vi.fn((key: string) => {
+            pending++;
+            const req: any = { result: undefined, error: null, onsuccess: null, onerror: null };
+            setTimeout(() => {
+              req.result = staged.get(key);
+              req.onsuccess?.();
+              pending--;
+              checkComplete();
+            }, 0);
+            return req;
+          }),
+          put: vi.fn((val: unknown, key: string) => {
+            pending++;
+            const req: any = { error: null, onsuccess: null, onerror: null };
+            setTimeout(() => {
+              staged.set(key, val);
+              req.onsuccess?.();
+              pending--;
+              checkComplete();
+            }, 0);
+            return req;
+          }),
+          getAllKeys: vi.fn(() => {
+            pending++;
+            const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+            setTimeout(() => {
+              req.result = Array.from(staged.keys());
+              req.onsuccess?.();
+              pending--;
+              checkComplete();
+            }, 0);
+            return req;
+          }),
+          getAll: vi.fn(() => {
+            pending++;
+            const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+            setTimeout(() => {
+              req.result = Array.from(staged.values());
+              req.onsuccess?.();
+              pending--;
+              checkComplete();
+            }, 0);
+            return req;
+          }),
+        };
+
+        tx.objectStore.mockReturnValue(store);
+        return tx;
+      }),
+      close: vi.fn(),
+      onversionchange: null,
+      onclose: null,
+      onerror: null,
+    };
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn(() => {
+        const req: any = {
+          result: dbHandle,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+        };
+        setTimeout(() => req.onsuccess?.(), 0);
+        return req;
+      }),
+    });
+
+    const recordedTransfers: Array<{ type: string; transfer: Transferable[] | undefined }> = [];
+    const bridgedWorker: any = {
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null,
+      terminate: vi.fn(),
+      postMessage: vi.fn(),
+    };
+
+    const workerScope: StorageWorkerScope = {
+      onmessage: null,
+      postMessage: (message: any, transfer?: Transferable[]) => {
+        recordedTransfers.push({ type: message.type, transfer });
+        bridgedWorker.onmessage?.({ data: message } as MessageEvent);
+      },
+    };
+
+    const handler = createStorageWorkerHandler({ scope: workerScope });
+    bridgedWorker.postMessage.mockImplementation((message: WorkerStorageRequest) => {
+      void handler.handleMessage({ data: message } as MessageEvent<WorkerStorageRequest>);
+    });
+
+    const integratedTransport = WorkerStorageTransport.create(
+      () => bridgedWorker as unknown as Worker,
+    );
+
+    const rawBuf = new Uint8Array([11, 22, 33, 44]).buffer;
+    const typedArr = new Uint8Array([55, 66, 77]);
+
+    await integratedTransport.write('bin-buf', rawBuf);
+    await integratedTransport.write('bin-typed', typedArr);
+
+    // Omitted serializer should flow through and persist binary values natively in IndexedDB
+    expect(storeMap.get('bin-buf')).toBeInstanceOf(ArrayBuffer);
+    expect(storeMap.get('bin-typed')).toBeInstanceOf(Uint8Array);
+
+    recordedTransfers.length = 0;
+
+    const readBuf = await integratedTransport.read<ArrayBuffer>('bin-buf');
+    expect(readBuf).toBeInstanceOf(ArrayBuffer);
+    expect(Array.from(new Uint8Array(readBuf!))).toEqual([11, 22, 33, 44]);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(rawBuf);
+
+    const readTyped = await integratedTransport.read<Uint8Array>('bin-typed');
+    expect(readTyped).toBeInstanceOf(Uint8Array);
+    expect(Array.from(readTyped!)).toEqual([55, 66, 77]);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(typedArr.buffer);
+
+    const many = await integratedTransport.readMany<ArrayBuffer | Uint8Array>([
+      'bin-buf',
+      'bin-typed',
+    ]);
+    expect(many[0]).toBeInstanceOf(ArrayBuffer);
+    expect(many[1]).toBeInstanceOf(Uint8Array);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(rawBuf);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(typedArr.buffer);
+
+    const vals = await integratedTransport.values<ArrayBuffer | Uint8Array>();
+    expect(vals).toHaveLength(2);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(rawBuf);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(typedArr.buffer);
+
+    const ents = await integratedTransport.entries<ArrayBuffer | Uint8Array>();
+    expect(ents).toHaveLength(2);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(rawBuf);
+    expect(recordedTransfers.at(-1)?.transfer).toContain(typedArr.buffer);
+
+    handler.dispose();
+    integratedTransport.terminate();
   });
 });
