@@ -1350,4 +1350,103 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     expect(maxDeleteInFlight).toBe(3);
     expect(store.size).toBe(0);
   });
+
+  it('delegates update() to active transport, notifies local broadcast listeners, and posts a BroadcastChannel write message', async () => {
+    let persisted: number | undefined;
+    const idbUpdateSpy = vi
+      .spyOn(IndexedDBTransport.prototype, 'update')
+      .mockImplementation(async (_key, updater) => {
+        persisted = updater(persisted as never) as unknown as number;
+        return persisted as never;
+      });
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB())],
+    });
+
+    const router = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const opts = {
+      storageType: 'indexeddb' as const,
+      dbName: 'router-db',
+      storeName: 'counters',
+    };
+    const siblingCb = vi.fn();
+    const writerCb = vi.fn();
+    const unsubSibling = router.onChange<number>('hits', siblingCb, { ...opts, origin: 'tab-b' });
+    const unsubWriter = router.onChange<number>('hits', writerCb, { ...opts, origin: 'tab-a' });
+
+    const next = await router.update<number>('hits', (n = 0) => n + 1, {
+      ...opts,
+      origin: 'tab-a',
+    });
+
+    expect(next).toBe(1);
+    expect(idbUpdateSpy).toHaveBeenCalledTimes(1);
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledTimes(1);
+    expect(siblingCb).toHaveBeenCalledWith(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'hits',
+      storageType: 'indexeddb',
+      dbName: 'router-db',
+      storeName: 'counters',
+    });
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty('origin');
+
+    // Throwing updater does not notify listeners or post BroadcastChannel messages
+    await expect(
+      router.update<number>(
+        'hits',
+        () => {
+          throw new Error('router updater failed');
+        },
+        { ...opts, origin: 'tab-a' },
+      ),
+    ).rejects.toThrow('router updater failed');
+    expect(siblingCb).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+
+    unsubSibling();
+    unsubWriter();
+  });
+
+  it('falls back to per-key serialized read/write for update() on custom transports without update()', async () => {
+    const store = new Map<string, unknown>();
+    const minimalTransport: StorageTransport = {
+      read: vi.fn(async <T>(key: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return store.get(key) as T | undefined;
+      }),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        store.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        store.delete(key);
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: STORAGE_TRANSPORT_ENTRIES,
+          multi: true,
+          useValue: { types: ['local'], transport: minimalTransport },
+        },
+        { provide: STORAGE_TRANSPORT, useClass: StorageTransportRouter },
+      ],
+    });
+
+    const router = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        router.update<number>('custom-hits', (n = 0) => n + 1, { storageType: 'local' }),
+      ),
+    );
+
+    expect(results).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(store.get('custom-hits')).toBe(6);
+  });
 });

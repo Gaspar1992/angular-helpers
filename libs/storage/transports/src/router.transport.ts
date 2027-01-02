@@ -8,6 +8,7 @@ import {
 import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { isExpiredStorageEnvelope, isQuotaExceededError } from './quota-eviction.utils';
+import { runWithKeyLock } from './run-with-key-lock';
 import {
   findSerializer,
   isPlaceholderPassphrase,
@@ -713,15 +714,14 @@ export class StorageTransportRouter implements StorageTransport {
     }
   }
 
-  private async executeWithQuotaRecovery(
+  private async executeWithQuotaRecovery<R = void>(
     transport: StorageTransport,
     targetPhysicalKeys: ReadonlySet<string>,
     options: StorageSignalOptions | undefined,
-    executeWrite: () => Promise<void>,
-  ): Promise<void> {
+    executeWrite: () => Promise<R>,
+  ): Promise<R> {
     try {
-      await executeWrite();
-      return;
+      return await executeWrite();
     } catch (error) {
       if (!this.quotaPolicy || !isQuotaExceededError(error)) {
         throw error;
@@ -795,8 +795,7 @@ export class StorageTransportRouter implements StorageTransport {
       // Retry write once if expired entries were freed before considering live-key eviction
       if (evictedCount > 0) {
         try {
-          await executeWrite();
-          return;
+          return await executeWrite();
         } catch (retryError) {
           if (!isQuotaExceededError(retryError)) {
             throw retryError;
@@ -847,8 +846,7 @@ export class StorageTransportRouter implements StorageTransport {
           emitEviction(candidate.logicalKey, strategy);
 
           try {
-            await executeWrite();
-            return;
+            return await executeWrite();
           } catch (retryError) {
             if (!isQuotaExceededError(retryError)) {
               throw retryError;
@@ -883,6 +881,63 @@ export class StorageTransportRouter implements StorageTransport {
       this.notifyLocalBroadcastListeners(key, options, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
     }
+  }
+
+  private buildFallbackLockKey(key: string, options?: StorageSignalOptions): string {
+    const storageType = options?.storageType ?? 'local';
+    if (storageType === 'indexeddb') {
+      return `ah-storage:idb:${options?.dbName ?? DEFAULT_DB_NAME}:${options?.storeName ?? DEFAULT_STORE_NAME}:${key}`;
+    }
+    if (storageType === 'cacheapi') {
+      return `ah-storage:cache:${options?.cacheName ?? DEFAULT_CACHE_NAME}:${key}`;
+    }
+    return `ah-storage:router:${storageType}:${key}`;
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+
+    if (this.shouldUseWorker(options?.storageType)) {
+      const worker = this.workerTransport!;
+      const next = await this.executeWithQuotaRecovery(worker, new Set([key]), options, () => {
+        if (worker.update) {
+          return worker.update<T>(key, updater, options);
+        }
+        return runWithKeyLock(this.buildFallbackLockKey(key, options), async () => {
+          const current = await worker.read<T>(key, options);
+          const updated = updater(current);
+          await worker.write<T>(key, updated, options);
+          return updated;
+        });
+      });
+      this.recordKeyWrite(key, options);
+      return next;
+    }
+
+    const transport = this.resolveTransport(options?.storageType);
+    const next = await this.executeWithQuotaRecovery(transport, new Set([key]), options, () => {
+      if (transport.update) {
+        return transport.update<T>(key, updater, options);
+      }
+      return runWithKeyLock(this.buildFallbackLockKey(key, options), async () => {
+        const current = await transport.read<T>(key, options);
+        const updated = updater(current);
+        await transport.write<T>(key, updated, options);
+        return updated;
+      });
+    });
+
+    this.recordKeyWrite(key, options);
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      this.notifyLocalBroadcastListeners(key, options, next, true);
+      this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
+    }
+
+    return next;
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {

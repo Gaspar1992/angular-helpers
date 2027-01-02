@@ -321,4 +321,64 @@ describe('StorageNamespace (createStorageNamespace & injectStorageNamespace)', (
       expect(await checkout.read('cart')).toBe('full');
     });
   });
+
+  describe('atomic update()', () => {
+    it('prefixes the key, returns the updated value, and delegates to native transport.update()', async () => {
+      const transport = new InMemoryStorageTransport();
+      const updateSpy = vi.spyOn(transport, 'update');
+      const ns = createStorageNamespace(transport, 'analytics');
+      const sub = ns.scope('page');
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => ns.update<number>('hits', (n = 0) => n + 1)),
+      );
+
+      expect(results).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(updateSpy).toHaveBeenCalledTimes(10);
+      expect(updateSpy).toHaveBeenCalledWith(
+        'analytics:hits',
+        expect.any(Function),
+        expect.objectContaining({ prefix: 'analytics' }),
+      );
+      expect(await transport.read<number>('analytics:hits')).toBe(10);
+
+      const subNext = await sub.update<string[]>('views', (list = []) => [...list, 'home']);
+      expect(subNext).toEqual(['home']);
+      expect(await transport.read<string[]>('analytics:page:views')).toEqual(['home']);
+    });
+
+    it('falls back to per-key serialized read/write when transport.update() is absent', async () => {
+      const store = new Map<string, unknown>();
+      const minimalTransport: StorageTransport = {
+        read: vi.fn(async <T>(key: string) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          return store.get(key) as T | undefined;
+        }),
+        write: vi.fn(async <T>(key: string, data: T) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          store.set(key, data);
+        }),
+        delete: vi.fn(async (key: string) => {
+          store.delete(key);
+        }),
+      };
+
+      const ns = createStorageNamespace(minimalTransport, 'custom');
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => ns.update<number>('hits', (n = 0) => n + 1)),
+      );
+
+      expect(results).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(store.get('custom:hits')).toBe(8);
+
+      // Throwing updater skips write, releases lock, and rejects
+      await expect(
+        ns.update<number>('hits', () => {
+          throw new Error('namespace updater failed');
+        }),
+      ).rejects.toThrow('namespace updater failed');
+      expect(store.get('custom:hits')).toBe(8);
+      expect(await ns.update<number>('hits', (n = 0) => n + 2)).toBe(10);
+    });
+  });
 });

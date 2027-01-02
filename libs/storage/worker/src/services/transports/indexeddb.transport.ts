@@ -8,6 +8,7 @@ import type {
   StorageTransportRuntimeContext,
   TransportStrategyOptions,
 } from '../../interfaces/storage-options.types';
+import { runWithKeyLock } from '../../utils/key-lock.utils';
 
 interface DatabaseLockState {
   activeTransactions: number;
@@ -460,6 +461,58 @@ export class IndexedDBTransport implements StorageTransport {
     return raw as T;
   }
 
+  private isSynchronousUpdatePath(options?: StorageSignalOptions): boolean {
+    if (options?.encrypt || this.compression) {
+      return false;
+    }
+    const serializer = options?.serializer;
+    if (this.isInlineSerializer(serializer)) {
+      return true;
+    }
+    const serializerName = typeof serializer === 'string' ? serializer : undefined;
+    return !serializerName || serializerName === 'json';
+  }
+
+  private serializeSyncPayload<T>(data: T, options?: StorageSignalOptions): unknown {
+    if (!this.usesStringSerialization(options)) {
+      if (typeof data === 'string') {
+        return {
+          [INDEXEDDB_STRING_MARKER]: 1,
+          value: data,
+        } satisfies IndexedDBStringWrapper;
+      }
+      return data;
+    }
+    const serializer = options?.serializer;
+    if (this.isInlineSerializer<T>(serializer)) {
+      return serializer.write(data);
+    }
+    return JSON.stringify(data);
+  }
+
+  private deserializeSyncPayload<T>(raw: unknown, options?: StorageSignalOptions): T | undefined {
+    if (raw === undefined) {
+      return undefined;
+    }
+    if (this.usesStringSerialization(options)) {
+      if (typeof raw !== 'string') {
+        return undefined;
+      }
+      const serializer = options?.serializer;
+      if (this.isInlineSerializer<T>(serializer)) {
+        return serializer.read(raw);
+      }
+      return JSON.parse(raw) as T;
+    }
+    if (isIndexedDBStringWrapper(raw)) {
+      return raw.value as T;
+    }
+    if (typeof raw === 'string') {
+      return JSON.parse(raw) as T;
+    }
+    return raw as T;
+  }
+
   private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<unknown> {
     this.assertCapabilities(options);
 
@@ -592,6 +645,98 @@ export class IndexedDBTransport implements StorageTransport {
 
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
+      });
+    });
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+    if (typeof indexedDB === 'undefined') {
+      return updater(undefined);
+    }
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    if (!this.isSynchronousUpdatePath(options)) {
+      const lockKey = `ah-storage:idb:${dbName}:${storeName}:${key}`;
+      return await runWithKeyLock(lockKey, async () => {
+        const current = await this.read<T>(key, options);
+        const nextValue = updater(current);
+        await this.write<T>(key, nextValue, options);
+        return nextValue;
+      });
+    }
+
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<T>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        let nextValue!: T;
+        let requestError: unknown;
+        let settled = false;
+
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve(nextValue);
+          }
+        };
+
+        const fail = (error: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+        };
+
+        transaction.oncomplete = finish;
+        transaction.onerror = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction failed'));
+        transaction.onabort = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction aborted'));
+
+        const getRequest = store.get(key);
+        getRequest.onerror = () => {
+          requestError = getRequest.error;
+          fail(getRequest.error ?? new Error('IndexedDB read failed'));
+        };
+        getRequest.onsuccess = () => {
+          let current: T | undefined;
+          const raw: unknown = getRequest.result;
+          if (raw !== undefined) {
+            try {
+              current = this.deserializeSyncPayload<T>(raw, options);
+            } catch {
+              current = undefined;
+            }
+          }
+
+          let payload: unknown;
+          try {
+            nextValue = updater(current);
+            payload = this.serializeSyncPayload(nextValue, options);
+          } catch (error) {
+            requestError = error;
+            try {
+              transaction.abort?.();
+            } catch {
+              // Ignore abort errors if the transaction is already closing or mocked
+            }
+            fail(error);
+            return;
+          }
+
+          const putRequest = store.put(payload, key);
+          putRequest.onerror = () => {
+            requestError = putRequest.error;
+            fail(putRequest.error ?? new Error('IndexedDB write failed'));
+          };
+        };
       });
     });
   }

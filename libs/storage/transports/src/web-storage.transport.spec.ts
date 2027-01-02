@@ -820,4 +820,133 @@ describe('WebStorageTransport', () => {
       unsubOther();
     });
   });
+
+  it('should support atomic update() in DefaultStorageTransport across local, session, and memory modes', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new DefaultStorageTransport();
+      const localCb = vi.fn();
+      const unsub = transport.onChange<number>('default_counter', localCb, {
+        storageType: 'local',
+        origin: 'listener-1',
+      });
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          transport.update<number>('default_counter', (n = 0) => n + 1, {
+            storageType: 'local',
+            origin: 'writer-1',
+          }),
+        ),
+      );
+
+      expect(results).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(await transport.read<number>('default_counter', { storageType: 'local' })).toBe(10);
+      expect(localCb).toHaveBeenCalledTimes(10);
+      expect(localCb).toHaveBeenLastCalledWith(10);
+
+      // Memory mode
+      const memResults = await Promise.all([
+        transport.update<number>('mem_counter', (n = 0) => n + 1, { storageType: 'memory' }),
+        transport.update<number>('mem_counter', (n = 0) => n + 2, { storageType: 'memory' }),
+      ]);
+      expect(memResults).toEqual([1, 3]);
+      expect(await transport.read<number>('mem_counter', { storageType: 'memory' })).toBe(3);
+
+      // Updater throws -> skips write and rejects
+      await expect(
+        transport.update<number>(
+          'default_counter',
+          () => {
+            throw new Error('default update failed');
+          },
+          { storageType: 'local' },
+        ),
+      ).rejects.toThrow('default update failed');
+      expect(await transport.read<number>('default_counter', { storageType: 'local' })).toBe(10);
+
+      unsub();
+    });
+  });
+
+  it('should support atomic update() in WebStorageTransport for plain JSON, encrypted, and async serializer paths', async () => {
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return `enc:${plain}`;
+      }),
+      decrypt: vi.fn(async (raw: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return raw.slice(4);
+      }),
+    };
+    const asyncSerializer = {
+      name: 'async-ws',
+      serialize: vi.fn(async (data: unknown) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return `ser:${JSON.stringify(data)}`;
+      }),
+      deserialize: vi.fn(async <T>(raw: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return JSON.parse(raw.slice(4)) as T;
+      }),
+    };
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport('ws-secret', undefined, {
+        crypto: asyncCrypto,
+        serializers: [asyncSerializer],
+      });
+
+      const listener = vi.fn();
+      const unsub = transport.onChange<number>('ws_counter', listener, { storageType: 'local' });
+
+      // Plain JSON concurrent updates
+      const plainResults = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          transport.update<number>('ws_counter', (n = 0) => n + 1, { storageType: 'local' }),
+        ),
+      );
+      expect(plainResults).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(listener).toHaveBeenLastCalledWith(10);
+
+      // Encrypted concurrent updates serialized per key
+      const encResults = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          transport.update<number>('ws_enc_counter', (n = 0) => n + 1, {
+            storageType: 'local',
+            encrypt: true,
+          }),
+        ),
+      );
+      expect(encResults).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(await transport.read<number>('ws_enc_counter', { encrypt: true })).toBe(6);
+
+      // Async serializer concurrent updates serialized per key
+      const serResults = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          transport.update<number>('ws_ser_counter', (n = 0) => n + 1, {
+            storageType: 'local',
+            serializer: 'async-ws',
+          }),
+        ),
+      );
+      expect(serResults).toEqual([1, 2, 3, 4, 5, 6]);
+
+      // Throwing updater skips write, releases lock, and rejects
+      await expect(
+        transport.update<number>(
+          'ws_enc_counter',
+          () => {
+            throw new Error('ws boom');
+          },
+          { encrypt: true },
+        ),
+      ).rejects.toThrow('ws boom');
+      expect(
+        await transport.update<number>('ws_enc_counter', (n = 0) => n + 1, { encrypt: true }),
+      ).toBe(7);
+
+      unsub();
+    });
+  });
 });

@@ -617,6 +617,14 @@ void transport.write('demo_key', { ready: true }, { storageType: 'indexeddb' });
         returns: 'Promise<void>',
       },
       {
+        name: 'update',
+        signature:
+          'update?<T>(key: string, updater: (current: T | undefined) => T, options?: StorageSignalOptions): Promise<T>',
+        description:
+          'Atomically reads, transforms, and persists a value for the given key in a single readwrite transaction when supported or under a per-key lock otherwise.',
+        returns: 'Promise<T>',
+      },
+      {
         name: 'delete',
         signature: 'delete(key: string, options?: StorageSignalOptions): Promise<void>',
         description: 'Removes a value from the storage medium.',

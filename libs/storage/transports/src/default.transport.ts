@@ -244,6 +244,40 @@ export class DefaultStorageTransport implements StorageTransport {
     this.notifyLocalWrite(key, storage, serialized, options?.origin);
   }
 
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.update<T>(key, updater, options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage) {
+      return updater(undefined);
+    }
+
+    const raw = storage.getItem(key);
+    let current: T | undefined;
+    if (raw !== null) {
+      try {
+        current = JSON.parse(raw) as T;
+      } catch (err) {
+        this.logger.error(`[DefaultStorageTransport] Error reading key:`, key, err);
+        current = undefined;
+      }
+    }
+
+    const next = updater(current);
+    const serialized = JSON.stringify(next);
+    storage.setItem(key, serialized);
+    await Promise.resolve();
+    this.notifyLocalWrite(key, storage, serialized, options?.origin);
+    return next;
+  }
+
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
     const storageType = this.assertSupported(options);
     if (storageType === 'memory' || !this.platform.isBrowser) {

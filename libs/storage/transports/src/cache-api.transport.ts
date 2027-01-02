@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { runWithKeyLock } from './run-with-key-lock';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -261,6 +262,26 @@ export class CacheApiTransport implements StorageTransport {
       this.logger.error(`[CacheApiTransport] Error writing key:`, key, err);
       throw err;
     }
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+    if (this.platform.isServer) {
+      return updater(undefined);
+    }
+
+    const cacheName = options?.cacheName ?? 'ah_cache';
+    const lockKey = `ah-storage:cache:${cacheName}:${key}`;
+    return await runWithKeyLock(lockKey, async () => {
+      const current = await this.read<T>(key, options);
+      const next = updater(current);
+      await this.write<T>(key, next, options);
+      return next;
+    });
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
