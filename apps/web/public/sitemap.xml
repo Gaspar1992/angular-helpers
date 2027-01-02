@@ -1082,6 +1082,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/inject-proofreader</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/provide-ai-tools</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
