@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AnalyticsService } from '../../../core/services/analytics.service';
+import { LocaleService } from '../../../core/services/locale.service';
 import { injectClipboardCopy } from '../../utils/clipboard-copy';
 import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
@@ -46,6 +47,17 @@ function sanitizeShareUrl(raw: string): string {
   }
 
   return parsed.toString();
+}
+
+function toSpanishSubject(subject: string): string {
+  const trimmed = subject.trim();
+  if (!trimmed || trimmed === 'page') {
+    return 'página';
+  }
+  if (trimmed === 'documentation page') {
+    return 'página de documentación';
+  }
+  return trimmed;
 }
 
 @Component({
@@ -160,7 +172,7 @@ export class ShareActionsComponent {
   readonly layout = input<'row' | 'menu'>('row');
   readonly linkedInVariant = input<'default' | 'primary'>('default');
   readonly utmCampaign = input<string>('');
-  readonly locale = input<'en' | 'es'>('en');
+  readonly locale = input<'en' | 'es'>();
   readonly actionCompleted = output<'linkedin' | 'copy'>();
 
   protected readonly isIconOnly = computed(() => this.iconOnly() && this.layout() !== 'menu');
@@ -170,7 +182,16 @@ export class ShareActionsComponent {
   readonly copied = this.clipboardCopy.copied;
 
   private readonly router = inject(Router, { optional: true });
+  private readonly localeService = inject(LocaleService, { optional: true });
   private readonly analytics = inject(AnalyticsService);
+
+  readonly effectiveLocale = computed<'en' | 'es'>(() => {
+    const explicit = this.locale();
+    if (explicit) {
+      return explicit;
+    }
+    return this.localeService?.isSpanish() || this.localeService?.hasSpanishOrigin() ? 'es' : 'en';
+  });
 
   private readonly routerUrl = this.router?.events
     ? toSignal(
@@ -191,7 +212,7 @@ export class ShareActionsComponent {
     const targetUrl = this.canonicalUrl();
     if (!targetUrl) return '';
     const campaign = this.utmCampaign().trim();
-    const isSpanish = this.locale() === 'es';
+    const isSpanish = this.effectiveLocale() === 'es';
     if (campaign || isSpanish) {
       const shareTarget = new URL(targetUrl);
       if (campaign) {
@@ -208,20 +229,20 @@ export class ShareActionsComponent {
   });
 
   readonly linkedInLabel = computed(() => {
-    if (this.locale() === 'es') {
+    if (this.effectiveLocale() === 'es') {
       return this.compact() ? 'Compartir' : 'Compartir en LinkedIn';
     }
     return this.compact() ? 'Share' : 'Share on LinkedIn';
   });
 
   readonly linkedInAriaLabel = computed(() =>
-    this.locale() === 'es'
+    this.effectiveLocale() === 'es'
       ? `Compartir en LinkedIn: ${this.title()}`
       : `Share on LinkedIn: ${this.title()}`,
   );
 
   readonly copyButtonLabel = computed(() => {
-    if (this.locale() === 'es') {
+    if (this.effectiveLocale() === 'es') {
       if (this.copied()) {
         return this.compact() ? '¡Copiado!' : '¡Enlace copiado!';
       }
@@ -240,9 +261,8 @@ export class ShareActionsComponent {
   });
 
   readonly copyAriaLabel = computed(() => {
-    if (this.locale() === 'es') {
-      const rawSubj = this.subject().trim();
-      const subj = !rawSubj || rawSubj === 'page' ? 'página' : rawSubj;
+    if (this.effectiveLocale() === 'es') {
+      const subj = toSpanishSubject(this.subject());
       if (this.copied()) {
         return `¡Enlace copiado! URL de ${subj} copiada al portapapeles`;
       }
@@ -306,7 +326,7 @@ export class ShareActionsComponent {
   protected onLinkedInShareClick(): void {
     const props: Record<string, string> = {
       channel: 'linkedin',
-      locale: this.locale(),
+      locale: this.effectiveLocale(),
       title: this.title(),
       subject: this.subject().trim() || 'page',
       url: this.canonicalUrl(),
@@ -324,8 +344,9 @@ export class ShareActionsComponent {
     if (!targetUrl) return;
 
     const subj = this.subject().trim() || 'page';
-    const isSpanish = this.locale() === 'es';
-    const esSubj = subj === 'page' ? 'página' : subj;
+    const effectiveLocale = this.effectiveLocale();
+    const isSpanish = effectiveLocale === 'es';
+    const esSubj = toSpanishSubject(subj);
     const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
 
     void this.clipboardCopy.copy({
@@ -339,7 +360,7 @@ export class ShareActionsComponent {
       onSuccess: () => {
         this.analytics.trackEvent('share_copy_link', {
           channel: 'copy_link',
-          locale: this.locale(),
+          locale: effectiveLocale,
           title: this.title(),
           subject: subj,
           url: targetUrl,

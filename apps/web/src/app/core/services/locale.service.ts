@@ -545,7 +545,7 @@ export class LocaleService {
     this.syncSpanishOriginFromUrl(this.currentUrl());
 
     this.router?.events
-      .pipe(
+      ?.pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )

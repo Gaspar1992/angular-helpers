@@ -46,6 +46,7 @@ describe('ShareActionsComponent', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    window.sessionStorage.removeItem(SPANISH_ORIGIN_STORAGE_KEY);
     Object.defineProperty(navigator, 'clipboard', {
       value: originalClipboard,
       configurable: true,
@@ -685,5 +686,209 @@ describe('ShareActionsComponent', () => {
       'Copy failed. Could not copy link to this demo',
     );
     expect(announceMock).toHaveBeenCalledWith('Failed to copy demo link to clipboard.');
+  });
+
+  it('derives Spanish labels, ARIA, analytics, and utm_content=es from LocaleService.hasSpanishOrigin() on docs and demo routes when locale is omitted', async () => {
+    window.sessionStorage.setItem(SPANISH_ORIGIN_STORAGE_KEY, '1');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ShareActionsComponent],
+      providers: [
+        provideRouter([
+          { path: 'docs/:pkg/:page', component: DummyRouteComponent },
+          { path: 'demo/:pkg', component: DummyRouteComponent },
+        ]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const localeService = TestBed.inject(LocaleService);
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
+    await router.navigateByUrl('/docs/core/worker-pool');
+    expect(localeService.isSpanish()).toBe(false);
+    expect(localeService.hasSpanishOrigin()).toBe(true);
+
+    const docsFixture = TestBed.createComponent(ShareActionsComponent);
+    docsFixture.componentRef.setInput('title', 'WorkerPool');
+    docsFixture.componentRef.setInput('subject', 'documentation page');
+    docsFixture.componentRef.setInput('compact', true);
+    docsFixture.componentRef.setInput('utmCampaign', 'docs-share');
+    docsFixture.detectChanges();
+
+    const docsLink = docsFixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const docsCopyBtn = docsFixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    expect(docsFixture.componentInstance.effectiveLocale()).toBe('es');
+    expect(docsLink.textContent).toContain('Compartir');
+    expect(docsLink.getAttribute('aria-label')).toBe('Compartir en LinkedIn: WorkerPool');
+    expect(docsCopyBtn.textContent?.trim()).toBe('Copiar enlace');
+    expect(docsCopyBtn.getAttribute('aria-label')).toBe(
+      'Copiar enlace de esta página de documentación',
+    );
+
+    const docsSharedTarget = new URL(
+      decodeURIComponent(
+        new URL(docsLink.getAttribute('href') ?? '').searchParams.get('url') ?? '',
+      ),
+    );
+    expect(docsSharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
+    expect(docsSharedTarget.searchParams.get('utm_content')).toBe('es');
+
+    docsLink.addEventListener('click', (e) => e.preventDefault());
+    docsLink.click();
+    expect(trackEventSpy).toHaveBeenCalledWith('share_linkedin', {
+      channel: 'linkedin',
+      locale: 'es',
+      title: 'WorkerPool',
+      subject: 'documentation page',
+      url: 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool',
+      campaign: 'docs-share',
+    });
+
+    docsCopyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    docsFixture.detectChanges();
+
+    expect(docsCopyBtn.textContent?.trim()).toBe('¡Copiado!');
+    expect(docsCopyBtn.getAttribute('aria-label')).toBe(
+      '¡Enlace copiado! URL de página de documentación copiada al portapapeles',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'Enlace de página de documentación copiado al portapapeles.',
+    );
+    expect(trackEventSpy).toHaveBeenCalledWith('share_copy_link', {
+      channel: 'copy_link',
+      locale: 'es',
+      title: 'WorkerPool',
+      subject: 'documentation page',
+      url: 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool',
+    });
+
+    // Demo route with omitted locale
+    await router.navigateByUrl('/demo/core');
+    const demoFixture = TestBed.createComponent(ShareActionsComponent);
+    demoFixture.componentRef.setInput('title', 'Core Demo');
+    demoFixture.componentRef.setInput('url', '/demo/core');
+    demoFixture.componentRef.setInput('subject', 'demo');
+    demoFixture.componentRef.setInput('compact', true);
+    demoFixture.componentRef.setInput('utmCampaign', 'demo-share');
+    demoFixture.detectChanges();
+
+    const demoLink = demoFixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const demoCopyBtn = demoFixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    expect(demoFixture.componentInstance.effectiveLocale()).toBe('es');
+    expect(demoLink.textContent).toContain('Compartir');
+    expect(demoLink.getAttribute('aria-label')).toBe('Compartir en LinkedIn: Core Demo');
+    expect(demoCopyBtn.textContent?.trim()).toBe('Copiar enlace');
+    expect(demoCopyBtn.getAttribute('aria-label')).toBe('Copiar enlace de esta demo');
+
+    const demoSharedTarget = new URL(
+      decodeURIComponent(
+        new URL(demoLink.getAttribute('href') ?? '').searchParams.get('url') ?? '',
+      ),
+    );
+    expect(demoSharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
+    expect(demoSharedTarget.searchParams.get('utm_content')).toBe('es');
+
+    demoLink.addEventListener('click', (e) => e.preventDefault());
+    demoLink.click();
+    expect(trackEventSpy).toHaveBeenCalledWith('share_linkedin', {
+      channel: 'linkedin',
+      locale: 'es',
+      title: 'Core Demo',
+      subject: 'demo',
+      url: 'https://gaspar1992.github.io/angular-helpers/demo/core',
+      campaign: 'demo-share',
+    });
+  });
+
+  it('respects explicit locale="en" override even when LocaleService.hasSpanishOrigin() is true', async () => {
+    window.sessionStorage.setItem(SPANISH_ORIGIN_STORAGE_KEY, '1');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ShareActionsComponent],
+      providers: [
+        provideRouter([{ path: 'blog/:slug', component: DummyRouteComponent }]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const localeService = TestBed.inject(LocaleService);
+    const analytics = TestBed.inject(AnalyticsService);
+    const trackEventSpy = vi.spyOn(analytics, 'trackEvent');
+
+    await router.navigateByUrl('/blog/angular-signals');
+    expect(localeService.hasSpanishOrigin()).toBe(true);
+
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Angular Signals Guide');
+    fixture.componentRef.setInput('url', '/blog/angular-signals');
+    fixture.componentRef.setInput('subject', 'article');
+    fixture.componentRef.setInput('locale', 'en');
+    fixture.componentRef.setInput('utmCampaign', 'blog-share');
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    expect(fixture.componentInstance.effectiveLocale()).toBe('en');
+    expect(link.textContent).toContain('Share on LinkedIn');
+    expect(link.getAttribute('aria-label')).toBe('Share on LinkedIn: Angular Signals Guide');
+    expect(copyBtn.textContent?.trim()).toBe('Copy link');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy link to this article');
+
+    const sharedTarget = new URL(
+      decodeURIComponent(new URL(link.getAttribute('href') ?? '').searchParams.get('url') ?? ''),
+    );
+    expect(sharedTarget.searchParams.get('utm_campaign')).toBe('blog-share');
+    expect(sharedTarget.searchParams.has('utm_content')).toBe(false);
+
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+    expect(trackEventSpy).toHaveBeenCalledWith('share_linkedin', {
+      channel: 'linkedin',
+      locale: 'en',
+      title: 'Angular Signals Guide',
+      subject: 'article',
+      url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-signals',
+      campaign: 'blog-share',
+    });
+
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(trackEventSpy).toHaveBeenCalledWith('share_copy_link', {
+      channel: 'copy_link',
+      locale: 'en',
+      title: 'Angular Signals Guide',
+      subject: 'article',
+      url: 'https://gaspar1992.github.io/angular-helpers/blog/angular-signals',
+    });
   });
 });
