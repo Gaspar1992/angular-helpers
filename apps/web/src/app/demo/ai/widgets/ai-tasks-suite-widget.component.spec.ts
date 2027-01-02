@@ -337,4 +337,40 @@ describe('AiTasksSuiteWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('auto-seeds initial summary preview silently while keeping Run enabled and Reset able to clear it', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiTasksSuiteWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const liveAnnouncer = TestBed.inject(LiveAnnouncerService);
+    const announceSpy = vi.spyOn(liveAnnouncer, 'announce');
+
+    const fixture = TestBed.createComponent(AiTasksSuiteWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const runBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-run-btn"]')!;
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-stop-btn"]')!;
+    const resetBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-clear-btn"]')!;
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const output = host.querySelector<HTMLPreElement>('[data-testid="ai-tasks-text-output"]');
+      expect(output?.textContent?.trim().length).toBeGreaterThan(0);
+    });
+
+    expect(runBtn.getAttribute('aria-disabled')).toBeNull();
+    expect(stopBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(resetBtn.getAttribute('aria-disabled')).toBeNull();
+    expect(announceSpy).not.toHaveBeenCalled();
+
+    resetBtn.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="ai-tasks-text-output"]')).toBeNull();
+    expect(resetBtn.getAttribute('aria-disabled')).toBe('true');
+
+    fixture.destroy();
+  });
 });

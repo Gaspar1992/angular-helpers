@@ -1,5 +1,12 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   injectLanguageDetector,
   injectRewriter,
@@ -77,6 +84,11 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
     text: 'Angular signals power zero-config on-device AI workflows.',
   },
 ];
+
+const INITIAL_SUMMARY_PREVIEW = [
+  '• @angular-helpers/ai wraps Chrome Built-in AI APIs in reactive Angular signals.',
+  '• When native browser models are unavailable, it falls back deterministically so developers can test every workflow offline.',
+].join('\n');
 
 @Component({
   selector: 'app-ai-tasks-suite-widget',
@@ -274,6 +286,7 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
 })
 export class AiTasksSuiteWidgetComponent {
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly demo = AI_SNIPPETS.tasksSuite;
   protected readonly modes = TASK_MODES;
   protected readonly detectSamples = DETECT_SAMPLES;
@@ -281,6 +294,8 @@ export class AiTasksSuiteWidgetComponent {
   protected readonly activeMode = signal<AiTaskMode>('summarize');
   protected readonly targetLanguage = signal<TargetLanguage>('es');
   protected readonly inputText = signal(TASK_MODES[0].defaultInput);
+  private readonly initialSummaryPreview = signal('');
+  private initialSeedDismissed = false;
 
   readonly summarizer = injectSummarizer({ type: 'key-points', length: 'short' });
   readonly translatorEs = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' });
@@ -340,7 +355,7 @@ export class AiTasksSuiteWidgetComponent {
   protected readonly activeTextOutput = computed(() => {
     switch (this.activeMode()) {
       case 'summarize':
-        return this.summarizer.text();
+        return this.summarizer.text() || this.initialSummaryPreview();
       case 'translate':
         return this.activeTranslator().text();
       case 'write':
@@ -442,6 +457,26 @@ export class AiTasksSuiteWidgetComponent {
 
   private runGeneration = 0;
 
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.initialSeedDismissed = true;
+    });
+    void this.seedInitialSummaryPreview();
+  }
+
+  private async seedInitialSummaryPreview(): Promise<void> {
+    await Promise.resolve();
+    if (
+      this.initialSeedDismissed ||
+      this.activeMode() !== 'summarize' ||
+      this.summarizer.isGenerating() ||
+      this.summarizer.text().length > 0
+    ) {
+      return;
+    }
+    this.initialSummaryPreview.set(INITIAL_SUMMARY_PREVIEW);
+  }
+
   protected async runTask(event?: Event): Promise<void> {
     if (this.isRunDisabled()) {
       event?.preventDefault();
@@ -452,6 +487,10 @@ export class AiTasksSuiteWidgetComponent {
     const generation = ++this.runGeneration;
     const invokedMode = this.activeMode();
     const invokedLabel = this.activeModeConfig().label;
+    if (invokedMode === 'summarize') {
+      this.initialSeedDismissed = true;
+      this.initialSummaryPreview.set('');
+    }
     this.liveAnnouncer.announce(`Running ${invokedLabel} task.`);
     try {
       switch (invokedMode) {
@@ -513,6 +552,8 @@ export class AiTasksSuiteWidgetComponent {
     this.runGeneration += 1;
     switch (this.activeMode()) {
       case 'summarize':
+        this.initialSeedDismissed = true;
+        this.initialSummaryPreview.set('');
         this.summarizer.reset();
         break;
       case 'translate':

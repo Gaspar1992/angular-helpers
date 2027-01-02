@@ -229,4 +229,41 @@ describe('AiTelemetryWidgetComponent', () => {
       vi.stubGlobal('ResizeObserver', originalResizeObserver);
     }
   });
+
+  it('auto-seeds initial structured-output spans and output silently without incrementing redactions', async () => {
+    const announce = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [AiTelemetryWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 }),
+        { provide: LiveAnnouncerService, useValue: { announce } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiTelemetryWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const count = Number(
+        host.querySelector('[data-testid="ai-telemetry-count"]')?.textContent?.trim() ?? '0',
+      );
+      expect(count).toBeGreaterThanOrEqual(2);
+      expect(host.querySelector('[data-testid="ai-telemetry-event-start"]')).toBeTruthy();
+      expect(host.querySelector('[data-testid="ai-telemetry-event-finish"]')).toBeTruthy();
+      const output = host.querySelector('[data-testid="ai-telemetry-output"]')?.textContent ?? '';
+      expect(output).toContain('"highlights"');
+    });
+
+    expect(host.querySelector('[data-testid="ai-telemetry-redactions"]')?.textContent?.trim()).toBe(
+      '0',
+    );
+    expect(announce).not.toHaveBeenCalled();
+
+    fixture.destroy();
+  });
 });

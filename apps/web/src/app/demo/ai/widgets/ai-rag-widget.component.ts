@@ -231,7 +231,9 @@ const QUERY_PRESETS: readonly string[] = [
           class="demo-card h-full p-5 sm:p-6 flex flex-col gap-4 text-xs"
           data-testid="ai-rag-ssr-diagnostics"
         >
-          <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-content/10">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-content/10"
+          >
             <h2 class="text-sm font-bold text-base-content">SSR &amp; TransferState Diagnostics</h2>
             <span
               class="badge badge-xs font-mono shrink-0"
@@ -334,7 +336,7 @@ export class AiRagWidgetComponent {
   });
 
   constructor() {
-    void this.seedKnowledgeBase(false);
+    void this.seedKnowledgeBase(false, true).catch(() => undefined);
   }
 
   protected onQueryInput(event: Event): void {
@@ -358,6 +360,8 @@ export class AiRagWidgetComponent {
     this.queryDraft.set(query);
     if (this.indexedCount() === 0) {
       await this.seedKnowledgeBase(false);
+    } else {
+      this.retriever.clear();
     }
     const matches = await this.retriever.retrieve(query, { topK: 3 });
     this.liveAnnouncer.announce(
@@ -389,7 +393,7 @@ export class AiRagWidgetComponent {
     await this.seedKnowledgeBase(true);
   }
 
-  private async seedKnowledgeBase(announce: boolean): Promise<void> {
+  private async seedKnowledgeBase(announce: boolean, runInitialQuery = false): Promise<void> {
     await this.store.clear();
     this.retriever.clear();
     for (const doc of SEED_DOCUMENTS) {
@@ -402,6 +406,9 @@ export class AiRagWidgetComponent {
       });
     }
     const total = await this.store.count();
+    if (runInitialQuery) {
+      await this.retriever.retrieve(QUERY_PRESETS[0], { topK: 3 });
+    }
     this.indexedCount.set(total);
     if (announce) {
       this.liveAnnouncer.announce(`Re-indexed ${total} seed vectors.`);
