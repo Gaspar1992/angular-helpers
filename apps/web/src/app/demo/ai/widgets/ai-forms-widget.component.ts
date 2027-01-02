@@ -93,7 +93,7 @@ const AUTOFILL_PRESETS = [
                   @for (preset of presets; track preset.label) {
                     <button
                       type="button"
-                      class="btn btn-xs btn-ghost border border-base-content/15"
+                      class="btn btn-xs btn-ghost border border-border-control"
                       (click)="notes.set(preset.notes)"
                     >
                       {{ preset.label }}
@@ -184,7 +184,7 @@ const AUTOFILL_PRESETS = [
                 <div class="flex flex-wrap gap-1.5">
                   <button
                     type="button"
-                    class="btn btn-xs btn-ghost border border-base-content/15"
+                    class="btn btn-xs btn-ghost border border-border-control"
                     (click)="testValidBio()"
                     data-testid="ai-forms-valid-bio-btn"
                   >
@@ -192,7 +192,7 @@ const AUTOFILL_PRESETS = [
                   </button>
                   <button
                     type="button"
-                    class="btn btn-xs btn-ghost border border-error/30 text-error"
+                    class="btn btn-xs btn-ghost border border-border-control-error text-error"
                     (click)="testInvalidBio()"
                     data-testid="ai-forms-invalid-bio-btn"
                   >

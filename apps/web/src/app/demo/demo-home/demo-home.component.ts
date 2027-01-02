@@ -131,11 +131,11 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
               </code>
               <button
                 type="button"
-                class="shrink-0 px-2.5 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-base-content/15 text-[11px] font-bold transition-colors cursor-pointer"
+                class="shrink-0 px-2.5 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-[11px] font-bold transition-colors cursor-pointer"
                 [class.text-success]="copiedPath() === section.path"
-                [class.border-success/40]="copiedPath() === section.path"
+                [class.border-border-control-success]="copiedPath() === section.path"
                 [class.text-error]="copyFailedPath() === section.path"
-                [class.border-error/40]="copyFailedPath() === section.path"
+                [class.border-border-control-error]="copyFailedPath() === section.path"
                 [class.text-base-content]="
                   copiedPath() !== section.path && copyFailedPath() !== section.path
                 "

@@ -371,7 +371,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   data-testid="sidebar-clear-filters"
                   appFocusHandoff='[data-testid="sidebar-quick-filter"]'
                   (click)="clearSidebarFilters()"
-                  class="min-h-7 px-3 py-1 rounded-lg text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  class="min-h-7 px-3 py-1 rounded-lg text-xs font-bold bg-primary/15 text-primary border border-border-control-primary hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 >
                   Clear filters
                 </button>
@@ -634,10 +634,10 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   type="button"
                   class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 xl:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-control hover:border-primary transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   [class.text-success]="copiedMd()"
-                  [class.border-success/40]="copiedMd()"
+                  [class.border-border-control-success]="copiedMd()"
                   [class.bg-success/10]="copiedMd()"
                   [class.text-error]="copyMdFailed()"
-                  [class.border-error/40]="copyMdFailed()"
+                  [class.border-border-control-error]="copyMdFailed()"
                   [class.bg-error/10]="copyMdFailed()"
                   (click)="copyPageMarkdown()"
                   title="Copy page as Markdown"

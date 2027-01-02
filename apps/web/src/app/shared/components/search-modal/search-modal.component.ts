@@ -226,7 +226,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border scroll-mx-2 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                           [class.bg-primary/20]="selectedCategory() === chip.id"
                           [class.text-primary]="selectedCategory() === chip.id"
-                          [class.border-primary/50]="selectedCategory() === chip.id"
+                          [class.border-border-control-primary]="selectedCategory() === chip.id"
                           [class.bg-base-200/80]="selectedCategory() !== chip.id"
                           [class.text-base-content/75]="selectedCategory() !== chip.id"
                           [class.border-border-control]="selectedCategory() !== chip.id"
@@ -328,7 +328,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer border scroll-mx-2 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                           [class.bg-info/15]="selectedPackage() === pkgChip.id"
                           [class.text-info]="selectedPackage() === pkgChip.id"
-                          [class.border-info/50]="selectedPackage() === pkgChip.id"
+                          [class.border-info]="selectedPackage() === pkgChip.id"
                           [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
                           [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
                           [class.border-border-control]="selectedPackage() !== pkgChip.id"
@@ -585,7 +585,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     </p>
                     <button
                       type="button"
-                      class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer"
+                      class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-border-control-primary hover:bg-primary/25 transition-colors cursor-pointer"
                       [appFocusHandoff]="inputEl()"
                       (click)="resetModalFilters()"
                     >

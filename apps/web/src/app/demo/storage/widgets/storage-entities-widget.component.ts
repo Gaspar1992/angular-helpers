@@ -172,7 +172,7 @@ export class StorageEntitiesState {
                 <input
                   id="task-id"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm font-mono flex-1 bg-base-200/50"
+                  class="input input-bordered focus:border-border-control-primary text-sm font-mono flex-1 bg-base-200/50"
                   [formField]="current().taskForm.id"
                   placeholder="task_123"
                 />
@@ -195,7 +195,7 @@ export class StorageEntitiesState {
               <input
                 id="task-title"
                 type="text"
-                class="input input-bordered focus:border-primary/50 text-sm"
+                class="input input-bordered focus:border-border-control-primary text-sm"
                 [formField]="current().taskForm.title"
                 placeholder="Finish coding Storage Package"
               />
@@ -211,7 +211,7 @@ export class StorageEntitiesState {
                 <input
                   id="task-category"
                   type="text"
-                  class="input input-bordered focus:border-primary/50 text-sm"
+                  class="input input-bordered focus:border-border-control-primary text-sm"
                   [formField]="current().taskForm.category"
                   placeholder="e.g. Work, Perf"
                 />
@@ -225,7 +225,7 @@ export class StorageEntitiesState {
                 >
                 <select
                   id="task-priority"
-                  class="select select-bordered text-sm focus:border-primary/50"
+                  class="select select-bordered text-sm focus:border-border-control-primary"
                   [formField]="current().taskForm.priority"
                 >
                   <option value="low">Low</option>

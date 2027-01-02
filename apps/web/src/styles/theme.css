@@ -118,6 +118,9 @@
   --ah-border: color-mix(in oklab, white 15%, transparent);
   --ah-border-subtle: color-mix(in oklab, white 9%, transparent);
   --ah-border-control: #73737c;
+  --ah-border-control-primary: #3b82f6;
+  --ah-border-control-error: #e05a57;
+  --ah-border-control-success: #3fa860;
   --ah-border-control-subtle: color-mix(in oklab, white 12%, transparent);
   --ah-border-control-hover: color-mix(in oklab, white 22%, transparent);
   --ah-btn-disabled-bg: color-mix(in oklab, var(--ah-bg-surface) 90%, white 7%);
@@ -197,6 +200,9 @@
   --ah-border: color-mix(in oklab, #141b2b 16%, transparent);
   --ah-border-subtle: color-mix(in oklab, #141b2b 10%, transparent);
   --ah-border-control: #777587;
+  --ah-border-control-primary: #345cd9;
+  --ah-border-control-error: #c42b3b;
+  --ah-border-control-success: #1e7a3b;
   --ah-border-control-subtle: color-mix(in oklab, #141b2b 18%, transparent);
   --ah-border-control-hover: color-mix(in oklab, #141b2b 30%, transparent);
   --ah-btn-disabled-bg: color-mix(in oklab, var(--ah-text-main) 7%, var(--ah-bg-main));

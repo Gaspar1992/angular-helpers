@@ -227,7 +227,7 @@
       :is(.btn-danger, .btn-error) {
         background-color: color-mix(in oklab, var(--ah-error) 12%, transparent);
         color: var(--ah-error);
-        border: 1px solid color-mix(in oklab, var(--ah-error) 25%, transparent);
+        border: 1px solid var(--ah-border-control-error);
       }
 
       :is(.btn-danger, .btn-error):hover:not(:disabled) {
@@ -343,7 +343,7 @@
       .segmented {
         display: inline-flex;
         background-color: var(--ah-surface-inset);
-        border: 1px solid var(--ah-border-control-subtle);
+        border: 1px solid var(--ah-border-control);
         border-radius: 0.875rem;
         padding: 0.25rem;
         gap: 0.25rem;
