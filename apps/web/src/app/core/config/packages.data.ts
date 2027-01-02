@@ -168,15 +168,15 @@ export const PACKAGES: readonly PackageInfo[] = [
     title: 'AI Utilities',
     npmPackage: '@angular-helpers/ai',
     tagline:
-      'Browser-native Prompt API, streaming providers, W3C tasks, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
+      'Browser-native Prompt API, streaming providers, W3C tasks, RAG, MCP, WebGPU, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
     description:
-      'Unified browser-native AI utilities for Angular 20–22 across seven entry points: root Prompt API, routing, and agents (.), built-in streaming providers (/providers), W3C task primitives (/tasks), TestBed harness (/testing), Google ADK SSR handlers (/adk), AI form helpers (/forms), and Angular 22 WebMCP tool bridging (/webmcp).',
+      'Unified browser-native AI utilities for Angular 20–22 across eleven entry points: root Prompt API, routing, and agents (.), built-in streaming providers (/providers), W3C task primitives (/tasks), TestBed harness (/testing), Angular 22 WebMCP tool bridging (/webmcp), remote MCP client (/mcp), Google ADK SSR handlers (/adk), AI form helpers (/forms), RAG & embeddings (/rag), local WebGPU inference (/webgpu), and shared schema/abort utilities (/utils).',
     highlights: [
       'Root (.): injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), aiResource(), and AiToolRegistry',
-      '@angular-helpers/ai/providers: zero-dependency OpenAI, Gemini, Anthropic, Ollama, HTTP proxy, and ADK proxy drivers',
+      '@angular-helpers/ai/providers & /webgpu: zero-dependency OpenAI, Gemini, Anthropic, Ollama, HTTP proxy, and ADK proxy drivers plus local WebGPU inference',
       '@angular-helpers/ai/tasks & /testing: W3C Built-in AI task primitives with prompt fallback and provideAiTesting() / AiTestingController',
-      '@angular-helpers/ai/adk & /forms: Node/SSR Google ADK handlers plus injectAiFormAutofill(), injectAiFieldCompletion(), and createAiAsyncValidator()',
-      '@angular-helpers/ai/webmcp (Angular 22+): exposeSignalAsTool(), registerAiTool(), and withWebMcpBridge()',
+      '@angular-helpers/ai/adk, /forms & /rag: Node/SSR Google ADK handlers, AI form helpers, and tree-shakeable RAG & embeddings',
+      '@angular-helpers/ai/webmcp, /mcp & /utils: Angular 22+ WebMCP bridging, remote MCP client, and shared schema/abort utilities',
     ],
     highlightsLabel: 'AI capabilities',
     installCmd: formatInstallCommand('@angular-helpers/ai', 'ng add'),

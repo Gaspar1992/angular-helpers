@@ -1521,7 +1521,7 @@ describe('BlogPostComponent', () => {
       'AI Utilities',
     );
     expect(tryInstallSection?.querySelector('#try-install-heading + p')?.textContent?.trim()).toBe(
-      'Browser-native Prompt API, streaming providers, W3C tasks, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
+      'Browser-native Prompt API, streaming providers, W3C tasks, RAG, MCP, WebGPU, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
     );
     expect(
       tryInstallSection?.querySelector('#try-install-heading + p')?.getAttribute('lang'),
