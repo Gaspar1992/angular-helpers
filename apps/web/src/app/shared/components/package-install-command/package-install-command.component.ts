@@ -135,7 +135,7 @@ export class PackageInstallCommandComponent {
         return `Comando de instalación copiado para ${pkg}`;
       }
       if (this.copyFailed()) {
-        return `No se pudo copiar el comando de instalación para ${pkg}`;
+        return `Error al copiar el comando de instalación para ${pkg}`;
       }
       return `Copiar comando de instalación para ${pkg}`;
     }
