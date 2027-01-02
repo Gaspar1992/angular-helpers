@@ -30,7 +30,7 @@ import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { WorkerHttpClient } from './worker-http-client';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
-import type { WorkerHttpResourceRequest } from './worker-http-resource';
+import { keepPreviousData, type WorkerHttpResourceRequest } from './worker-http-resource';
 import {
   normalizeRequestParams,
   observableFirstToPromise,
@@ -49,6 +49,17 @@ export type WorkerHttpInfiniteResourceStatus =
   | 'reloading'
   | 'resolved'
   | 'error';
+
+/**
+ * Snapshot of paginated data retained by `workerHttpInfiniteResource`.
+ * Used by `placeholderData` and `keepPreviousData`.
+ */
+export interface WorkerHttpInfiniteData<TPage, TPageParam> {
+  /** Ordered list of pages. */
+  readonly pages: readonly TPage[];
+  /** Ordered list of page parameters corresponding 1:1 with `pages`. */
+  readonly pageParams: readonly TPageParam[];
+}
 
 /**
  * Reactive request factory for `workerHttpInfiniteResource`.
@@ -123,6 +134,17 @@ export interface WorkerHttpInfiniteResourceOptions<
    */
   workerContext?: Record<string, unknown>;
   /**
+   * Placeholder pages snapshot or selector function shown while the initial page
+   * load is in `'loading'` state. Pass `keepPreviousData` to retain the previous
+   * pages during reactive filter changes, or pass `undefined` explicitly to opt out
+   * of `withWorkerResourceDefaults({ keepPreviousData: true })`.
+   */
+  placeholderData?:
+    | WorkerHttpInfiniteData<TPage, TPageParam>
+    | ((
+        previousData: WorkerHttpInfiniteData<TPage, TPageParam> | undefined,
+      ) => WorkerHttpInfiniteData<TPage, TPageParam> | undefined);
+  /**
    * Explicit `Injector` to use when calling `workerHttpInfiniteResource` outside
    * an Angular injection context.
    */
@@ -143,10 +165,19 @@ export interface WorkerHttpInfiniteResourceRef<TPage, TPageParam> {
   readonly error: Signal<unknown>;
   /** Whether the initial load or a full sequential revalidation is in progress. */
   readonly isLoading: Signal<boolean>;
+  /**
+   * Whether `pages()` and `pageParams()` are currently serving placeholder data
+   * (from `placeholderData` or `keepPreviousData`) while the initial load is in flight.
+   */
+  readonly isPlaceholderData: Signal<boolean>;
   /** Whether `fetchNextPage()` is currently in flight. */
   readonly isFetchingNextPage: Signal<boolean>;
   /** Whether `fetchPreviousPage()` is currently in flight. */
   readonly isFetchingPreviousPage: Signal<boolean>;
+  /** Whether the latest error originated from a `fetchNextPage()` call. */
+  readonly isFetchNextPageError: Signal<boolean>;
+  /** Whether the latest error originated from a `fetchPreviousPage()` call. */
+  readonly isFetchPreviousPageError: Signal<boolean>;
   /** Whether `getNextPageParam` yields another page parameter. */
   readonly hasNextPage: Signal<boolean>;
   /** Whether `getPreviousPageParam` yields a previous page parameter. */
@@ -171,6 +202,21 @@ interface PageFetchResult<TPage> {
   readonly aborted: boolean;
   readonly page?: TPage;
   readonly tracked?: TrackedResourceRequest;
+}
+
+type PageErrorOrigin = 'none' | 'next' | 'previous';
+
+function normalizePlaceholderSnapshot<TPage, TPageParam>(
+  snapshot: WorkerHttpInfiniteData<TPage, TPageParam>,
+): WorkerHttpInfiniteData<TPage, TPageParam> {
+  if (snapshot.pages.length === snapshot.pageParams.length) {
+    return snapshot;
+  }
+  const len = Math.min(snapshot.pages.length, snapshot.pageParams.length);
+  return {
+    pages: snapshot.pages.slice(0, len),
+    pageParams: snapshot.pageParams.slice(0, len),
+  };
 }
 
 function isDefinedPageParam<TPageParam>(param: TPageParam | null | undefined): param is TPageParam {
@@ -225,6 +271,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     assertInInjectionContext(workerHttpInfiniteResource);
   }
 
+  const hasExplicitPlaceholderData = 'placeholderData' in options;
   const {
     initialPageParam,
     getNextPageParam,
@@ -236,6 +283,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     signal: externalSignal,
     context,
     workerContext,
+    placeholderData: optPlaceholderData,
     injector: optInjector,
   } = options;
 
@@ -248,6 +296,12 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   const platformId = injector.get(PLATFORM_ID, null, { optional: true });
   const defaults = injector.get(WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, null, { optional: true });
 
+  const effectivePlaceholderData = hasExplicitPlaceholderData
+    ? optPlaceholderData
+    : defaults?.keepPreviousData
+      ? keepPreviousData<WorkerHttpInfiniteData<TPage, TPageParam>>
+      : undefined;
+
   const refetchOptions = resolveResourceRefetchOptions(options, defaults);
 
   const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
@@ -255,8 +309,12 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
 
   const pagesSig = signal<readonly TPage[]>([]);
   const pageParamsSig = signal<readonly TPageParam[]>([]);
+  const placeholderDataSig = signal<WorkerHttpInfiniteData<TPage, TPageParam> | undefined>(
+    undefined,
+  );
   const statusSig = signal<WorkerHttpInfiniteResourceStatus>('idle');
   const errorSig = signal<unknown>(undefined);
+  const errorOriginSig = signal<PageErrorOrigin>('none');
   const isFetchingNextPageSig = signal(false);
   const isFetchingPreviousPageSig = signal(false);
 
@@ -265,9 +323,16 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     return s === 'loading' || s === 'reloading';
   });
 
+  const isPlaceholderDataSig = computed(() => placeholderDataSig() !== undefined);
+  const isFetchNextPageErrorSig = computed(() => errorOriginSig() === 'next');
+  const isFetchPreviousPageErrorSig = computed(() => errorOriginSig() === 'previous');
+
+  const publicPagesSig = computed(() => placeholderDataSig()?.pages ?? pagesSig());
+  const publicPageParamsSig = computed(() => placeholderDataSig()?.pageParams ?? pageParamsSig());
+
   const hasNextPageSig = computed(() => {
-    const currentPages = pagesSig();
-    const currentParams = pageParamsSig();
+    const currentPages = publicPagesSig();
+    const currentParams = publicPageParamsSig();
     if (currentPages.length === 0 || currentParams.length === 0) {
       return false;
     }
@@ -284,8 +349,8 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     if (!getPreviousPageParam) {
       return false;
     }
-    const currentPages = pagesSig();
-    const currentParams = pageParamsSig();
+    const currentPages = publicPagesSig();
+    const currentParams = publicPageParamsSig();
     if (currentPages.length === 0 || currentParams.length === 0) {
       return false;
     }
@@ -298,6 +363,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     return isDefinedPageParam(prevParam);
   });
 
+  let lastResolvedData: WorkerHttpInfiniteData<TPage, TPageParam> | undefined;
   let trackedPages: TrackedResourceRequest[] = [];
   let generation = 0;
   let destroyed = false;
@@ -423,13 +489,27 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     }
   };
 
+  const resolvePlaceholderSnapshot = (): WorkerHttpInfiniteData<TPage, TPageParam> | undefined => {
+    if (effectivePlaceholderData === undefined) {
+      return undefined;
+    }
+    const candidate =
+      typeof effectivePlaceholderData === 'function'
+        ? effectivePlaceholderData(lastResolvedData)
+        : effectivePlaceholderData;
+    return candidate !== undefined ? normalizePlaceholderSnapshot(candidate) : undefined;
+  };
+
   const resetToIdle = (): void => {
     generation += 1;
     abortAllActive();
     trackedPages = [];
+    lastResolvedData = undefined;
+    placeholderDataSig.set(undefined);
     pagesSig.set([]);
     pageParamsSig.set([]);
     errorSig.set(undefined);
+    errorOriginSig.set('none');
     isFetchingNextPageSig.set(false);
     isFetchingPreviousPageSig.set(false);
     statusSig.set('idle');
@@ -445,9 +525,12 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     const currentGen = ++generation;
     abortAllActive();
     trackedPages = [];
+    const placeholder = resolvePlaceholderSnapshot();
+    placeholderDataSig.set(placeholder);
     pagesSig.set([]);
     pageParamsSig.set([]);
     errorSig.set(undefined);
+    errorOriginSig.set('none');
     isFetchingNextPageSig.set(false);
     isFetchingPreviousPageSig.set(false);
     statusSig.set('loading');
@@ -457,16 +540,24 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       if (destroyed || currentGen !== generation || result.aborted) {
         return;
       }
+      const nextPages: readonly TPage[] = [result.page as TPage];
+      const nextParams: readonly TPageParam[] = [initialPageParam];
       trackedPages = [result.tracked!];
-      pagesSig.set([result.page as TPage]);
-      pageParamsSig.set([initialPageParam]);
+      lastResolvedData = { pages: nextPages, pageParams: nextParams };
+      placeholderDataSig.set(undefined);
+      pagesSig.set(nextPages);
+      pageParamsSig.set(nextParams);
       errorSig.set(undefined);
+      errorOriginSig.set('none');
       statusSig.set('resolved');
     } catch (err: unknown) {
       if (destroyed || currentGen !== generation) {
         return;
       }
+      lastResolvedData = undefined;
+      placeholderDataSig.set(undefined);
       errorSig.set(err);
+      errorOriginSig.set('none');
       statusSig.set('error');
     }
   };
@@ -498,6 +589,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     const currentGen = ++generation;
     abortAllActive();
     errorSig.set(undefined);
+    errorOriginSig.set('none');
     isFetchingNextPageSig.set(false);
     isFetchingPreviousPageSig.set(false);
     statusSig.set('reloading');
@@ -543,21 +635,29 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       }
 
       trackedPages = nextTracked;
+      lastResolvedData = { pages: nextPages, pageParams: nextParams };
       pagesSig.set(nextPages);
       pageParamsSig.set(nextParams);
       errorSig.set(undefined);
+      errorOriginSig.set('none');
       statusSig.set('resolved');
     } catch (err: unknown) {
       if (destroyed || currentGen !== generation) {
         return;
       }
       errorSig.set(err);
+      errorOriginSig.set('none');
       statusSig.set('error');
     }
   };
 
   const fetchNextPage = async (): Promise<void> => {
-    if (destroyed || untracked(isLoadingSig) || untracked(isFetchingNextPageSig)) {
+    if (
+      destroyed ||
+      untracked(isLoadingSig) ||
+      untracked(isPlaceholderDataSig) ||
+      untracked(isFetchingNextPageSig)
+    ) {
       return;
     }
 
@@ -585,6 +685,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     const currentGen = generation;
     isFetchingNextPageSig.set(true);
     errorSig.set(undefined);
+    errorOriginSig.set('none');
 
     try {
       const result = await executePageRequest(resolved, false);
@@ -604,15 +705,18 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       }
 
       trackedPages = updatedTracked;
+      lastResolvedData = { pages: updatedPages, pageParams: updatedParams };
       pagesSig.set(updatedPages);
       pageParamsSig.set(updatedParams);
       errorSig.set(undefined);
+      errorOriginSig.set('none');
       statusSig.set('resolved');
     } catch (err: unknown) {
       if (destroyed || currentGen !== generation) {
         return;
       }
       errorSig.set(err);
+      errorOriginSig.set('next');
       statusSig.set('error');
     } finally {
       if (!destroyed && currentGen === generation) {
@@ -626,6 +730,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       destroyed ||
       !getPreviousPageParam ||
       untracked(isLoadingSig) ||
+      untracked(isPlaceholderDataSig) ||
       untracked(isFetchingPreviousPageSig)
     ) {
       return;
@@ -655,6 +760,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     const currentGen = generation;
     isFetchingPreviousPageSig.set(true);
     errorSig.set(undefined);
+    errorOriginSig.set('none');
 
     try {
       const result = await executePageRequest(resolved, false);
@@ -673,15 +779,18 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       }
 
       trackedPages = updatedTracked;
+      lastResolvedData = { pages: updatedPages, pageParams: updatedParams };
       pagesSig.set(updatedPages);
       pageParamsSig.set(updatedParams);
       errorSig.set(undefined);
+      errorOriginSig.set('none');
       statusSig.set('resolved');
     } catch (err: unknown) {
       if (destroyed || currentGen !== generation) {
         return;
       }
       errorSig.set(err);
+      errorOriginSig.set('previous');
       statusSig.set('error');
     } finally {
       if (!destroyed && currentGen === generation) {
@@ -799,6 +908,8 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   destroyRef.onDestroy(() => {
     destroyed = true;
     generation += 1;
+    lastResolvedData = undefined;
+    placeholderDataSig.set(undefined);
     abortAllActive();
     for (const cleanup of cleanups) {
       cleanup();
@@ -807,13 +918,16 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   });
 
   return {
-    pages: pagesSig.asReadonly(),
-    pageParams: pageParamsSig.asReadonly(),
+    pages: publicPagesSig,
+    pageParams: publicPageParamsSig,
     status: statusSig.asReadonly(),
     error: errorSig.asReadonly(),
     isLoading: isLoadingSig,
+    isPlaceholderData: isPlaceholderDataSig,
     isFetchingNextPage: isFetchingNextPageSig.asReadonly(),
     isFetchingPreviousPage: isFetchingPreviousPageSig.asReadonly(),
+    isFetchNextPageError: isFetchNextPageErrorSig,
+    isFetchPreviousPageError: isFetchPreviousPageErrorSig,
     hasNextPage: hasNextPageSig,
     hasPreviousPage: hasPreviousPageSig,
     fetchNextPage,
