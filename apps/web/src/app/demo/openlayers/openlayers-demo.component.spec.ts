@@ -91,7 +91,7 @@ describe('OpenLayersDemoComponent', () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
     getMapSpy.mockClear();
 
-    // Empty click clears selection
+    // Empty click clears selection and filters out webgl-perf
     mapController.onMapClick({
       coordinate: [2.17, 41.38],
       pixel: [50, 50],
@@ -99,6 +99,15 @@ describe('OpenLayersDemoComponent', () => {
     });
     expect(getMapSpy).toHaveBeenCalledTimes(1);
     expect(clearSelectionSpy).toHaveBeenCalledTimes(1);
+
+    const hitOptions = mockMap.forEachFeatureAtPixel.mock.calls[0][2] as {
+      layerFilter: (layer: { get: (key: string) => unknown }) => boolean;
+    };
+    expect(typeof hitOptions?.layerFilter).toBe('function');
+    expect(hitOptions.layerFilter({ get: (k) => (k === 'id' ? 'webgl-perf' : undefined) })).toBe(
+      false,
+    );
+    expect(hitOptions.layerFilter({ get: (k) => (k === 'id' ? 'cities' : undefined) })).toBe(true);
 
     // Hit click keeps selection
     mockMap.forEachFeatureAtPixel.mockImplementation((_px: unknown, cb: () => boolean) => cb());

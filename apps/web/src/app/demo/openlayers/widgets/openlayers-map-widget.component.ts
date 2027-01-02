@@ -381,10 +381,16 @@ export class OpenLayersMapController {
     if (map) {
       let hit = false;
       try {
-        map.forEachFeatureAtPixel(event.pixel, () => {
-          hit = true;
-          return true;
-        });
+        map.forEachFeatureAtPixel(
+          event.pixel,
+          () => {
+            hit = true;
+            return true;
+          },
+          {
+            layerFilter: (layer) => layer.get('id') !== 'webgl-perf',
+          },
+        );
       } catch {
         // Suppress errors from layers with disabled hit detection (e.g., WebGL layers)
       }
@@ -678,13 +684,13 @@ export class OpenLayersMapController {
   styleUrls: ['../ol-styles.css', '../openlayers-demo.component.css'],
   host: { class: 'demo-surface block' },
   template: `
-    <app-demo-card [demo]="mapDemo" cardClass="svc-card !p-4 sm:!p-6">
+    <app-demo-card [demo]="mapDemo" cardClass="svc-card !p-3 sm:!p-4">
       <ng-container demo-badges>
         <span class="badge badge-primary font-black">Signals</span>
         <span class="badge badge-accent font-black">WebGL</span>
       </ng-container>
       <div
-        class="map-stage-container relative w-full h-[460px] sm:h-[560px] lg:h-[650px] rounded-2xl overflow-hidden shadow-2xl border border-base-content/5 bg-base-200"
+        class="map-stage-container relative w-full h-[440px] sm:h-[520px] lg:h-[620px] rounded-xl overflow-hidden shadow-xl border border-base-content/10 bg-base-200"
       >
         @boundary {
           @if (ctrl().isBrowser()) {
@@ -876,7 +882,7 @@ export class OpenLayersMapController {
             </div>
           }
 
-          <div class="ol-demo-dock absolute bottom-4 left-1/2 -translate-x-1/2">
+          <div class="ol-demo-dock absolute bottom-3 left-1/2 -translate-x-1/2">
             @if (ctrl().drawActive()) {
               <div
                 class="ol-demo-toolbar ol-demo-toolbar--secondary animate-sub-menu"
@@ -1018,6 +1024,7 @@ export class OpenLayersMapController {
             <div
               class="ol-demo-toolbar ol-demo-toolbar--primary"
               role="toolbar"
+              focusgroup="toolbar wrap"
               aria-label="Map tools"
             >
               @for (tool of primaryToolButtons; track tool.mode) {
@@ -1033,12 +1040,12 @@ export class OpenLayersMapController {
                   <svg
                     aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
+                    width="15"
+                    height="15"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2.5"
+                    stroke-width="2.25"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
@@ -1064,12 +1071,12 @@ export class OpenLayersMapController {
                   <svg
                     aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
+                    width="15"
+                    height="15"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="3"
+                    stroke-width="2.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
@@ -1082,20 +1089,17 @@ export class OpenLayersMapController {
           </div>
 
           @if (ctrl().interactionService.selectionCount() > 0 || ctrl().drawnCount() > 0) {
-            <div class="absolute top-4 left-14 z-[50] flex flex-col gap-2">
+            <div class="absolute top-3 left-14 z-[50] flex flex-col gap-1.5">
               @if (ctrl().interactionService.selectionCount() > 0) {
-                <div
-                  role="status"
-                  class="badge badge-primary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-primary/90 text-primary-content"
-                >
+                <div role="status" class="ol-demo-status-chip">
                   <svg
                     aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
-                    class="w-4 h-4 mr-2"
+                    class="w-3.5 h-3.5"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2.5"
+                    stroke-width="2.25"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
@@ -1106,17 +1110,15 @@ export class OpenLayersMapController {
                 </div>
               }
               @if (ctrl().drawnCount() > 0) {
-                <div
-                  class="flex items-center gap-1 badge badge-secondary shadow-xl font-bold px-4 py-4 rounded-xl border-none backdrop-blur-md bg-secondary/90 text-secondary-content"
-                >
+                <div class="ol-demo-status-chip">
                   <svg
                     aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
-                    class="w-4 h-4 mr-2"
+                    class="w-3.5 h-3.5"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2.5"
+                    stroke-width="2.25"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
@@ -1126,7 +1128,7 @@ export class OpenLayersMapController {
                   <span role="status">{{ ctrl().drawnCount() }} drawn</span>
                   <button
                     type="button"
-                    class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-secondary-content/10 hover:bg-secondary-content/20 border-none text-secondary-content transition-all flex items-center justify-center p-0"
+                    class="ol-demo-status-chip__clear"
                     [appFocusHandoff]="primaryToolbarFocusTargets"
                     (click)="ctrl().clearDrawnFeatures()"
                     title="Clear drawings"

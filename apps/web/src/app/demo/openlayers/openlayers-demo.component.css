@@ -16,19 +16,173 @@
 .map-stage-container {
   container: map-stage / inline-size;
 
-  .ol-scale-line {
-    bottom: 16px;
-    left: 16px;
-  }
-
-  .ol-attribution {
-    bottom: 16px;
-    right: 16px;
-  }
-
   .ol-control button {
     min-inline-size: 24px;
     min-block-size: 24px;
+  }
+
+  /* Unified modern map chrome (Google Maps / Mapbox style) */
+  :is(.ol-zoom, .ol-full-screen, .ol-rotate, .ol-geolocation-control) {
+    background-color: color-mix(in oklab, var(--ol-background-color), transparent 4%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+    border-radius: 8px;
+    padding: 0;
+    overflow: hidden;
+    box-shadow:
+      0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+      0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    button {
+      width: 32px;
+      height: 32px;
+      margin: 0;
+      border-radius: 0;
+      background-color: transparent;
+      color: var(--ol-foreground-color);
+      font-size: 16px;
+      font-weight: 600;
+      box-shadow: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          background-color var(--ah-t-fast),
+          color var(--ah-t-fast);
+      }
+
+      @media (hover: hover) {
+        &:hover {
+          background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 92%);
+          color: var(--ol-foreground-color);
+          outline: none;
+        }
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--ah-primary);
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  /* Corner layout grid (12px outer inset, 8px vertical gap) */
+  .ol-zoom {
+    top: 12px;
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+
+    .ol-zoom-in {
+      border-block-end: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 90%);
+    }
+  }
+
+  .ol-geolocation-control.top-left {
+    top: 88px !important;
+    left: 12px !important;
+  }
+
+  .ol-full-screen {
+    top: 12px;
+    right: 12px;
+  }
+
+  .ol-layer-switcher.ol-layer-switcher--top-right {
+    top: 54px !important;
+    right: 12px !important;
+  }
+
+  .ol-rotate {
+    top: 96px;
+    right: 12px;
+  }
+
+  .ol-basemap-switcher.ol-basemap-switcher--top-center {
+    top: 12px !important;
+  }
+
+  /* Basemap & Layer Switcher chrome alignment */
+  .ol-basemap-switcher__toggle {
+    min-height: 34px;
+    border-radius: 8px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+    background-color: color-mix(in oklab, var(--ol-background-color), transparent 4%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+    box-shadow:
+      0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+      0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
+  }
+
+  .ol-layer-switcher {
+    border-radius: 8px;
+    background-color: color-mix(in oklab, var(--ol-background-color), transparent 4%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+    box-shadow:
+      0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+      0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
+
+    .ol-layer-switcher__toggle {
+      min-height: 32px;
+      border-radius: 7px;
+    }
+
+    &.collapsed {
+      width: 34px;
+      height: 34px;
+      min-width: 34px;
+
+      .ol-layer-switcher__toggle {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+      }
+    }
+  }
+
+  /* Bottom scale line & attribution chrome */
+  .ol-scale-line {
+    bottom: 12px;
+    left: 12px;
+    border-radius: 6px;
+    padding: 3px 6px;
+    background-color: color-mix(in oklab, var(--ol-background-color), transparent 6%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+    box-shadow:
+      0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 84%),
+      0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 90%);
+  }
+
+  .ol-attribution {
+    bottom: 12px;
+    right: 12px;
+    padding: 2px;
+    border-radius: 8px;
+    background-color: color-mix(in oklab, var(--ol-background-color), transparent 6%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+    box-shadow:
+      0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+      0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
+
+    button {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background-color: transparent;
+      color: var(--ol-foreground-color);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
   }
 
   @container map-stage (inline-size < 550px) {
@@ -57,50 +211,60 @@
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: var(--spacing-1-5);
+  gap: 2px;
   max-inline-size: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  padding: var(--spacing-1-5);
-  border-radius: var(--radius-2xl);
+  padding: 3px;
+  border-radius: 8px;
   font-family: var(--font-sans);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 
-  background-color: color-mix(in oklab, var(--ah-bg-surface), transparent 16%);
-  border: 1px solid var(--ah-border);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  background-color: color-mix(in oklab, var(--ol-background-color), transparent 4%);
+  border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+  box-shadow:
+    0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+    0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
 
   .ol-demo-toolbar__group {
     display: inline-flex;
     align-items: center;
-    gap: var(--spacing-1);
+    gap: 2px;
     flex-shrink: 0;
   }
 
   .ol-demo-toolbar__btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--spacing-2);
+    gap: var(--spacing-1-5);
     justify-content: center;
     flex-shrink: 0;
-    min-block-size: 40px;
-    min-inline-size: 40px;
-    padding-inline: var(--spacing-4);
+    min-block-size: 30px;
+    min-inline-size: 30px;
+    padding-inline: 10px;
     background-color: transparent;
-    color: var(--ah-text-secondary);
+    color: var(--ol-foreground-color);
     border: 1px solid transparent;
-    border-radius: var(--radius-xl);
-    font-weight: 700;
-    font-size: var(--ah-fs-sm);
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 12px;
     white-space: nowrap;
     cursor: pointer;
-    transition: all var(--ah-t-fast);
 
-    &:hover {
-      background-color: var(--ah-border-subtle);
-      color: var(--ah-text-main);
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        background-color var(--ah-t-fast),
+        color var(--ah-t-fast),
+        border-color var(--ah-t-fast);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 92%);
+        color: var(--ol-foreground-color);
+      }
     }
 
     &:focus-visible {
@@ -109,50 +273,55 @@
     }
 
     &:disabled {
-      opacity: 0.3;
+      opacity: 0.35;
       cursor: not-allowed;
     }
 
     &.ol-demo-toolbar__btn--icon {
-      padding-inline: var(--spacing-2);
+      padding-inline: 6px;
     }
 
     &.ol-demo-toolbar__btn--active {
       background-color: var(--ah-primary);
       color: var(--ah-bg-main);
-      box-shadow: 0 4px 20px color-mix(in oklab, var(--ah-primary), transparent 60%);
+      border-color: var(--ah-primary);
 
-      &:hover {
-        background-color: var(--ah-primary-active);
+      @media (hover: hover) {
+        &:hover {
+          background-color: var(--ah-primary-active);
+          color: var(--ah-bg-main);
+        }
       }
     }
 
     &.ol-demo-toolbar__btn--active-secondary {
-      background-color: var(--ah-primary-dim);
-      color: var(--ah-primary);
-      border-color: color-mix(in oklab, var(--ah-primary), transparent 65%);
+      background-color: color-mix(in oklab, var(--ah-primary), transparent 86%);
+      color: var(--ol-foreground-color);
+      border-color: color-mix(in oklab, var(--ah-primary), transparent 55%);
 
-      &:hover {
-        background-color: color-mix(in oklab, var(--ah-primary), transparent 75%);
+      @media (hover: hover) {
+        &:hover {
+          background-color: color-mix(in oklab, var(--ah-primary), transparent 78%);
+        }
       }
     }
   }
 
   .ol-demo-toolbar__divider {
     inline-size: 1px;
-    block-size: 1.25rem;
+    block-size: 1.125rem;
     flex-shrink: 0;
-    margin-inline: var(--spacing-1);
-    background-color: var(--ah-border);
+    margin-inline: 2px;
+    background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 84%);
   }
 
   .ol-demo-toolbar__hint {
-    color: var(--ah-text-secondary);
-    font-size: var(--ah-fs-xs);
+    color: var(--ol-subtle-foreground-color);
+    font-size: 11px;
     font-weight: 500;
     white-space: nowrap;
     flex-shrink: 0;
-    padding-inline: var(--spacing-1);
+    padding-inline: 6px;
   }
 
   .ol-demo-toolbar__cancel {
@@ -160,20 +329,25 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    min-block-size: 36px;
-    padding-inline: var(--spacing-3);
-    border-radius: var(--radius-lg);
-    background-color: var(--ah-border-subtle);
-    border: 1px solid var(--ah-border);
-    color: var(--ah-text-main);
-    font-size: var(--ah-fs-xs);
-    font-weight: 700;
+    min-block-size: 28px;
+    padding-inline: 10px;
+    border-radius: 6px;
+    background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 92%);
+    border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 82%);
+    color: var(--ol-foreground-color);
+    font-size: 11px;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color var(--ah-t-fast);
 
-    &:hover {
-      background-color: var(--ah-border);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background-color var(--ah-t-fast);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 84%);
+      }
     }
 
     &:focus-visible {
@@ -182,10 +356,18 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .ol-demo-toolbar__btn,
+    .ol-demo-toolbar__cancel {
+      min-block-size: 44px;
+      min-inline-size: 44px;
+    }
+  }
+
   /* Adaptive UI via Container Queries (44x44px touch targets on narrow screens) */
   @container map-stage (inline-size < 550px) {
-    gap: var(--spacing-1);
-    padding: var(--spacing-1);
+    gap: 2px;
+    padding: 3px;
 
     .ol-demo-toolbar__btn {
       min-block-size: 44px;
@@ -202,5 +384,74 @@
       min-inline-size: 44px;
       padding-inline: var(--spacing-3);
     }
+  }
+
+  @media (forced-colors: active) {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+
+    .ol-demo-toolbar__btn[aria-pressed='true'] {
+      background-color: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+  }
+}
+
+.ol-demo-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ol-foreground-color);
+  background-color: color-mix(in oklab, var(--ol-background-color), transparent 4%);
+  border: 1px solid color-mix(in oklab, var(--ol-foreground-color), transparent 86%);
+  box-shadow:
+    0 2px 6px color-mix(in oklab, var(--ol-foreground-color), transparent 82%),
+    0 1px 2px color-mix(in oklab, var(--ol-foreground-color), transparent 88%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+
+  @media (forced-colors: active) {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
+
+.ol-demo-status-chip__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-inline-start: 2px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--ol-subtle-foreground-color);
+  cursor: pointer;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-color var(--ah-t-fast),
+      color var(--ah-t-fast);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: color-mix(in oklab, var(--ol-foreground-color), transparent 90%);
+      color: var(--ol-foreground-color);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ah-primary);
+    outline-offset: 1px;
   }
 }
