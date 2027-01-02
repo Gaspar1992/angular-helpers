@@ -203,14 +203,8 @@ function readScrollMetrics(target: ScrollResolvedTarget): ScrollMetrics {
   if (isWindowTarget(target)) {
     const doc = target.document;
     const scrollingEl = doc?.scrollingElement ?? doc?.documentElement ?? null;
-    const scrollLeft =
-      target.scrollX !== undefined
-        ? target.scrollX
-        : (target.pageXOffset ?? scrollingEl?.scrollLeft ?? 0);
-    const scrollTop =
-      target.scrollY !== undefined
-        ? target.scrollY
-        : (target.pageYOffset ?? scrollingEl?.scrollTop ?? 0);
+    const scrollLeft = target.scrollX ?? scrollingEl?.scrollLeft ?? 0;
+    const scrollTop = target.scrollY ?? scrollingEl?.scrollTop ?? 0;
     return {
       scrollLeft,
       scrollTop,

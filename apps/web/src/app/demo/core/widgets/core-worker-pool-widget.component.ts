@@ -38,7 +38,7 @@ interface WorkerJobLog {
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm border border-base-content/15"
+            class="btn btn-ghost btn-sm border border-border-control"
             [disabled]="runningJobs() > 0"
             (click)="runSingleJob()"
           >
@@ -46,7 +46,7 @@ interface WorkerJobLog {
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm text-base-content border border-base-content/15"
+            class="btn btn-ghost btn-sm text-base-content border border-border-control"
             [disabled]="jobLogs().length === 0 || runningJobs() > 0"
             (click)="clearJobs()"
           >

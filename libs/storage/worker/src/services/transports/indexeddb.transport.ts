@@ -1,5 +1,6 @@
 import type { StorageTransport } from '../storage-transport';
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializer,
   StorageSerializerStrategy,
@@ -21,9 +22,29 @@ interface AcquiredDatabase {
   cachePromise: Promise<IDBDatabase>;
 }
 
+const INDEXEDDB_STRING_MARKER = '__ah_idb_str__' as const;
+
+interface IndexedDBStringWrapper {
+  readonly [INDEXEDDB_STRING_MARKER]: 1;
+  readonly value: string;
+}
+
+function isIndexedDBStringWrapper(value: unknown): value is IndexedDBStringWrapper {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    record[INDEXEDDB_STRING_MARKER] === 1 &&
+    typeof record['value'] === 'string' &&
+    Object.keys(record).length === 2
+  );
+}
+
 export class IndexedDBTransport implements StorageTransport {
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly compression?: StorageCompressionStrategy;
   private readonly runtimeContext: StorageTransportRuntimeContext;
 
   constructor(
@@ -32,6 +53,7 @@ export class IndexedDBTransport implements StorageTransport {
   ) {
     this.crypto = strategies?.crypto;
     this.serializers = strategies?.serializers;
+    this.compression = strategies?.compression;
     this.runtimeContext = strategies?.runtimeContext ?? 'main-thread';
   }
 
@@ -385,32 +407,79 @@ export class IndexedDBTransport implements StorageTransport {
     return await strategy.deserialize<T>(text);
   }
 
+  private usesStringSerialization(options?: StorageSignalOptions): boolean {
+    return (
+      Boolean(options?.encrypt) || Boolean(this.compression) || options?.serializer !== undefined
+    );
+  }
+
   private async decodeRawValue<T>(
-    raw: string | undefined,
+    raw: unknown,
     options?: StorageSignalOptions,
   ): Promise<T | undefined> {
-    if (!raw) {
+    if (raw === undefined) {
       return undefined;
     }
 
-    if (options?.encrypt) {
-      if (!this.crypto) {
-        throw this.missingCryptoError();
+    if (this.usesStringSerialization(options)) {
+      if (typeof raw !== 'string') {
+        if (!options?.encrypt && options?.serializer === undefined) {
+          if (isIndexedDBStringWrapper(raw)) {
+            return raw.value as T;
+          }
+          return raw as T;
+        }
+        return undefined;
       }
-      const passphrase = options.passphrase ?? this.secretPassphrase;
-      if (!passphrase) throw new Error('Encryption passphrase not provided');
-      const decrypted = await this.crypto.decrypt(raw, passphrase);
-      return await this.deserializePayload<T>(decrypted, options);
+
+      let text = raw;
+      if (options?.encrypt) {
+        if (!this.crypto) {
+          throw this.missingCryptoError();
+        }
+        const passphrase = options.passphrase ?? this.secretPassphrase;
+        if (!passphrase) throw new Error('Encryption passphrase not provided');
+        text = await this.crypto.decrypt(raw, passphrase);
+      }
+
+      if (this.compression) {
+        text = await this.compression.decompress(text);
+      }
+
+      return await this.deserializePayload<T>(text, options);
     }
 
-    return await this.deserializePayload<T>(raw, options);
+    if (isIndexedDBStringWrapper(raw)) {
+      return raw.value as T;
+    }
+
+    if (typeof raw === 'string') {
+      return JSON.parse(raw) as T;
+    }
+
+    return raw as T;
   }
 
-  private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<string> {
+  private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<unknown> {
     this.assertCapabilities(options);
+
+    if (!this.usesStringSerialization(options)) {
+      if (typeof data === 'string') {
+        return {
+          [INDEXEDDB_STRING_MARKER]: 1,
+          value: data,
+        } satisfies IndexedDBStringWrapper;
+      }
+      return data;
+    }
+
     const encryptData = options?.encrypt ?? false;
 
     let payload = await this.serializePayload(data, options);
+
+    if (this.compression) {
+      payload = await this.compression.compress(payload);
+    }
 
     if (encryptData) {
       const passphrase = options?.passphrase ?? this.secretPassphrase;
@@ -430,7 +499,7 @@ export class IndexedDBTransport implements StorageTransport {
 
     try {
       const raw = await this.withStoreTransaction(dbName, storeName, (db) => {
-        return new Promise<string | undefined>((resolve, reject) => {
+        return new Promise<unknown>((resolve, reject) => {
           const transaction = db.transaction(storeName, 'readonly');
           const store = transaction.objectStore(storeName);
           const request = store.get(key);
@@ -459,10 +528,10 @@ export class IndexedDBTransport implements StorageTransport {
 
     try {
       const rawResults = await this.withStoreTransaction(dbName, storeName, (db) => {
-        return new Promise<Array<string | undefined>>((resolve, reject) => {
+        return new Promise<unknown[]>((resolve, reject) => {
           const transaction = db.transaction(storeName, 'readonly');
           const store = transaction.objectStore(storeName);
-          const results: Array<string | undefined> = Array.from({ length: keys.length });
+          const results: unknown[] = Array.from({ length: keys.length });
           let remaining = keys.length;
           let settled = false;
 
@@ -481,7 +550,7 @@ export class IndexedDBTransport implements StorageTransport {
           for (let i = 0; i < keys.length; i++) {
             const request = store.get(keys[i]);
             request.onsuccess = () => {
-              results[i] = request.result as string | undefined;
+              results[i] = request.result;
               remaining--;
               if (remaining === 0 && !settled) {
                 settled = true;
@@ -792,18 +861,18 @@ export class IndexedDBTransport implements StorageTransport {
     const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
     const rawValues = await this.withStoreTransaction(dbName, storeName, (db) => {
-      return new Promise<string[]>((resolve, reject) => {
+      return new Promise<unknown[]>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
 
         if ((!keyPrefix || range) && typeof store.getAll === 'function') {
           const request = range ? store.getAll(range) : store.getAll();
-          request.onsuccess = () => resolve(request.result as string[]);
+          request.onsuccess = () => resolve(request.result as unknown[]);
           request.onerror = () => reject(request.error);
           return;
         }
 
-        const result: string[] = [];
+        const result: unknown[] = [];
         const request = range ? store.openCursor(range) : store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
@@ -812,7 +881,7 @@ export class IndexedDBTransport implements StorageTransport {
             return;
           }
           if (!keyPrefix || String(cursor.key).startsWith(keyPrefix)) {
-            result.push(cursor.value as string);
+            result.push(cursor.value);
           }
           cursor.continue();
         };
@@ -851,13 +920,13 @@ export class IndexedDBTransport implements StorageTransport {
     const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
     const rawEntries = await this.withStoreTransaction(dbName, storeName, (db) => {
-      return new Promise<Array<readonly [string, string]>>((resolve, reject) => {
+      return new Promise<Array<readonly [string, unknown]>>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
 
         if (typeof store.getAllKeys === 'function' && typeof store.getAll === 'function') {
           let keysResult: IDBValidKey[] | undefined;
-          let valuesResult: string[] | undefined;
+          let valuesResult: unknown[] | undefined;
           let settled = false;
 
           const fail = (error: unknown) => {
@@ -881,7 +950,7 @@ export class IndexedDBTransport implements StorageTransport {
             tryResolve();
           };
           valuesReq.onsuccess = () => {
-            valuesResult = valuesReq.result as string[];
+            valuesResult = valuesReq.result as unknown[];
             tryResolve();
           };
           keysReq.onerror = () => fail(keysReq.error);
@@ -889,7 +958,7 @@ export class IndexedDBTransport implements StorageTransport {
           return;
         }
 
-        const result: Array<readonly [string, string]> = [];
+        const result: Array<readonly [string, unknown]> = [];
         const request = range ? store.openCursor(range) : store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
@@ -897,7 +966,7 @@ export class IndexedDBTransport implements StorageTransport {
             resolve(result);
             return;
           }
-          result.push([String(cursor.key), cursor.value as string]);
+          result.push([String(cursor.key), cursor.value]);
           cursor.continue();
         };
         request.onerror = () => reject(request.error);

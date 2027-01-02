@@ -1,4 +1,5 @@
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializerStrategy,
   StorageSignalOptions,
@@ -7,6 +8,7 @@ import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import type { StorageTransport } from './services/storage-transport';
 import { IndexedDBTransport } from './services/transports/indexeddb.transport';
 import { detectTransferables } from './utils/detect-transferables';
+import { ɵrunKeyedBatch } from './utils/run-keyed-batch';
 import type { StorageWorkerFeature } from './worker-features';
 
 export type StorageWorkerTransportLike = StorageTransport & {
@@ -22,6 +24,7 @@ export interface StorageWorkerHandlerOptions {
   transport?: StorageWorkerTransportLike;
   crypto?: StorageCryptoStrategy;
   serializers?: readonly StorageSerializerStrategy[];
+  compression?: StorageCompressionStrategy;
   channelName?: string;
   resolveOptions?: (options?: WorkerStorageRequest['options']) => StorageSignalOptions | undefined;
   onWarn?: (message: string, error?: unknown) => void;
@@ -123,35 +126,6 @@ function formatWorkerError(error: unknown): string {
   return 'Unknown Web Worker runtime error';
 }
 
-async function runKeyedBatch<Item>(
-  items: readonly Item[],
-  getKey: (item: Item) => string,
-  task: (item: Item) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-
-  const grouped = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = getKey(item);
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = [];
-      grouped.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-
-  await Promise.all(
-    Array.from(grouped.values(), async (bucket) => {
-      for (const item of bucket) {
-        await task(item);
-      }
-    }),
-  );
-}
-
 function isStorageWorkerFeature(value: unknown): value is StorageWorkerFeature {
   if (typeof value !== 'object' || value === null || !('kind' in value)) {
     return false;
@@ -235,6 +209,7 @@ export function createStorageWorkerHandler(
     new IndexedDBTransport(undefined, {
       crypto,
       serializers,
+      compression: handlerOptions?.compression,
       runtimeContext: 'worker',
     });
   const channelName = handlerOptions?.channelName ?? 'ah-storage-sync-channel';
@@ -390,7 +365,7 @@ export function createStorageWorkerHandler(
           if (transport.writeMany) {
             await transport.writeMany(entries, resolvedOptions);
           } else {
-            await runKeyedBatch(
+            await ɵrunKeyedBatch(
               entries,
               ([entryKey]) => entryKey,
               ([entryKey, entryValue]) => transport.write(entryKey, entryValue, resolvedOptions),

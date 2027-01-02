@@ -1,8 +1,5 @@
-import {
-  resolveJsonSchemaConstraint,
-  type AiToolCall,
-  type AnyAiToolDescriptor,
-} from '@angular-helpers/ai';
+import type { AiToolCall, AnyAiToolDescriptor } from '@angular-helpers/ai';
+import { resolveJsonSchemaConstraint } from '@angular-helpers/ai/utils';
 import type { AiWireToolCallDelta } from './providers.types';
 
 export { resolveJsonSchemaConstraint };

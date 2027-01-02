@@ -5,6 +5,7 @@ import type {
   AiRegisteredProvider,
   AiRoutingPolicy,
 } from '../models/ai.types';
+import { createAbortErrorFromSignal, isAbortError } from './abort-utils';
 
 /** Per-handle provider routing overrides shared by core and task AI primitives. */
 export interface AiProviderRoutingOptions {
@@ -207,30 +208,6 @@ export interface CreateAiSessionWithFailoverConfig<Session> {
   readonly isAbortError?: (err: unknown) => boolean;
   readonly createAbortError?: (signal: AbortSignal) => unknown;
   readonly onFailoverCandidate?: (candidate: ResolvedAiProviderCandidate) => void;
-}
-
-function defaultIsAbortError(err: unknown): boolean {
-  if (typeof DOMException !== 'undefined' && err instanceof DOMException) {
-    return err.name === 'AbortError';
-  }
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    (err as { name?: unknown }).name === 'AbortError'
-  );
-}
-
-function defaultCreateAbortError(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) {
-    return signal.reason;
-  }
-  if (typeof DOMException === 'function') {
-    return new DOMException('The operation was aborted.', 'AbortError');
-  }
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
 }
 
 /**
@@ -560,8 +537,8 @@ export async function createAiSessionWithFailover<Session>(
     onFailoverCandidate,
   } = config;
 
-  const isAbort = config.isAbortError ?? defaultIsAbortError;
-  const makeAbortError = config.createAbortError ?? defaultCreateAbortError;
+  const isAbort = config.isAbortError ?? isAbortError;
+  const makeAbortError = config.createAbortError ?? createAbortErrorFromSignal;
 
   let firstError: unknown;
   try {

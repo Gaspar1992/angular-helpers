@@ -446,4 +446,269 @@ describe('derivedAsync', () => {
       );
     });
   });
+
+  describe('reload()', () => {
+    it('should manually refresh computations without tracked signal changes and respect keepPreviousValue', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let attempt = 0;
+      const previousValues: Array<string | undefined> = [];
+      const first = createDeferred<string>();
+      const second = createDeferred<string>();
+
+      const kept = TestBed.runInInjectionContext(() =>
+        derivedAsync(
+          ({ previousValue }) => {
+            previousValues.push(previousValue);
+            attempt += 1;
+            return attempt === 1 ? first.promise : second.promise;
+          },
+          { initialValue: 'init' },
+        ),
+      );
+
+      let resetAttempt = 0;
+      const resetFirst = createDeferred<string>();
+      const resetSecond = createDeferred<string>();
+      const resetOnLoad = TestBed.runInInjectionContext(() =>
+        derivedAsync(
+          () => {
+            resetAttempt += 1;
+            return resetAttempt === 1 ? resetFirst.promise : resetSecond.promise;
+          },
+          { initialValue: 'init', keepPreviousValue: false },
+        ),
+      );
+
+      TestBed.tick();
+      first.resolve('v1');
+      resetFirst.resolve('v1');
+      await flushMicrotasks();
+
+      expect(kept.value()).toBe('v1');
+      expect(kept.status()).toBe('resolved');
+      expect(resetOnLoad.value()).toBe('v1');
+
+      kept.reload();
+      resetOnLoad.reload();
+      TestBed.tick();
+
+      expect(kept.status()).toBe('loading');
+      expect(kept.isLoading()).toBe(true);
+      expect(kept.value()).toBe('v1');
+      expect(resetOnLoad.status()).toBe('loading');
+      expect(resetOnLoad.value()).toBe('init');
+      expect(previousValues).toEqual(['init', 'v1']);
+
+      second.resolve('v2');
+      resetSecond.resolve('v2');
+      await flushMicrotasks();
+
+      expect(kept.status()).toBe('resolved');
+      expect(kept.value()).toBe('v2');
+      expect(resetOnLoad.status()).toBe('resolved');
+      expect(resetOnLoad.value()).toBe('v2');
+    });
+
+    it('should retry after synchronous throws and async rejections', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let attempt = 0;
+      const syncErr = new Error('sync-fail');
+      const asyncErr = new Error('async-fail');
+
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync<string, Error>(() => {
+          attempt += 1;
+          if (attempt === 1) {
+            throw syncErr;
+          }
+          if (attempt === 2) {
+            return Promise.reject(asyncErr);
+          }
+          return Promise.resolve('recovered-on-retry');
+        }),
+      );
+
+      TestBed.tick();
+      expect(state.status()).toBe('error');
+      expect(state.error()).toBe(syncErr);
+
+      state.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(state.status()).toBe('error');
+      expect(state.error()).toBe(asyncErr);
+
+      state.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(state.status()).toBe('resolved');
+      expect(state.error()).toBeUndefined();
+      expect(state.value()).toBe('recovered-on-retry');
+    });
+
+    it('should abort in-flight AbortSignal and ignore stale settlements when reloaded', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const first = createDeferred<string>();
+      const second = createDeferred<string>();
+      const abortSignals: AbortSignal[] = [];
+
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync(({ signal: abortSignal }) => {
+          abortSignals.push(abortSignal);
+          return abortSignals.length === 1 ? first.promise : second.promise;
+        }),
+      );
+
+      TestBed.tick();
+      expect(abortSignals).toHaveLength(1);
+      expect(abortSignals[0].aborted).toBe(false);
+
+      state.reload();
+      TestBed.tick();
+      expect(abortSignals).toHaveLength(2);
+      expect(abortSignals[0].aborted).toBe(true);
+      expect(abortSignals[1].aborted).toBe(false);
+
+      first.resolve('stale-1');
+      await flushMicrotasks();
+      expect(state.status()).toBe('loading');
+      expect(state.value()).toBeUndefined();
+
+      second.resolve('fresh-2');
+      await flushMicrotasks();
+      expect(state.status()).toBe('resolved');
+      expect(state.value()).toBe('fresh-2');
+    });
+
+    it('should coalesce multiple synchronous reload() calls in one tick into a single run', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let calls = 0;
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync(async () => {
+          calls += 1;
+          return `call-${calls}`;
+        }),
+      );
+
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(calls).toBe(1);
+      expect(state.value()).toBe('call-1');
+
+      state.reload();
+      state.reload();
+      state.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+
+      expect(calls).toBe(2);
+      expect(state.value()).toBe('call-2');
+    });
+
+    it('should allow reloading hydrated TransferState both before and after the first browser tick', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+
+      // Case 1: reload() called BEFORE first browser tick
+      transferState.set(makeStateKey<string>('derived:reload-before'), 'ssr-before');
+      const beforeComp = vi.fn(
+        async ({ previousValue }: { previousValue: string | undefined }) =>
+          `live-before-prev:${previousValue ?? 'none'}`,
+      );
+      const beforeState = TestBed.runInInjectionContext(() =>
+        derivedAsync(beforeComp, { transferState: 'derived:reload-before' }),
+      );
+
+      expect(beforeState.value()).toBe('ssr-before');
+      expect(beforeState.status()).toBe('resolved');
+
+      beforeState.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+
+      expect(beforeComp).toHaveBeenCalledTimes(1);
+      expect(beforeState.value()).toBe('live-before-prev:ssr-before');
+      expect(beforeState.status()).toBe('resolved');
+
+      // Case 2: reload() called AFTER first browser tick (which skipped initial run)
+      transferState.set(makeStateKey<string>('derived:reload-after'), 'ssr-after');
+      const afterComp = vi.fn(
+        async ({ previousValue }: { previousValue: string | undefined }) =>
+          `live-after-prev:${previousValue ?? 'none'}`,
+      );
+      const afterState = TestBed.runInInjectionContext(() =>
+        derivedAsync(afterComp, { transferState: 'derived:reload-after' }),
+      );
+
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(afterComp).not.toHaveBeenCalled();
+      expect(afterState.value()).toBe('ssr-after');
+
+      afterState.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+
+      expect(afterComp).toHaveBeenCalledTimes(1);
+      expect(afterState.value()).toBe('live-after-prev:ssr-after');
+      expect(afterState.status()).toBe('resolved');
+    });
+
+    it('should be a safe no-op during SSR without transferState and after DestroyRef teardown', async () => {
+      // SSR without transferState
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const ssrComp = vi.fn(async () => 'server-data');
+      const ssrState = TestBed.runInInjectionContext(() =>
+        derivedAsync(ssrComp, { initialValue: 'ssr-init' }),
+      );
+
+      expect(() => ssrState.reload()).not.toThrow();
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(ssrComp).not.toHaveBeenCalled();
+      expect(ssrState.value()).toBe('ssr-init');
+      expect(ssrState.status()).toBe('idle');
+
+      // After DestroyRef teardown
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector([], parentInjector);
+      const browserComp = vi.fn(() => 'browser-data');
+
+      let browserState!: ReturnType<typeof derivedAsync<string>>;
+      runInInjectionContext(childInjector, () => {
+        browserState = derivedAsync(browserComp);
+      });
+
+      TestBed.tick();
+      expect(browserComp).toHaveBeenCalledTimes(1);
+
+      childInjector.destroy();
+      expect(() => browserState.reload()).not.toThrow();
+      TestBed.tick();
+      expect(browserComp).toHaveBeenCalledTimes(1);
+    });
+  });
 });

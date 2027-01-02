@@ -14,6 +14,7 @@ import {
   injectChatThreads,
 } from '@angular-helpers/ai';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -40,7 +41,7 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
 @Component({
   selector: 'app-ai-persistence-chat-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent, ScrollableRegionDirective],
+  imports: [DemoCardComponent, FocusHandoffDirective, ScrollableRegionDirective],
   host: { class: 'block' },
   template: `
     <div
@@ -115,6 +116,7 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
                 <button
                   type="button"
                   class="btn btn-xs btn-ghost"
+                  [appFocusHandoff]="errorDismissFocusTargets"
                   (click)="clearErrors()"
                   data-testid="ai-persist-clear-error-btn"
                 >
@@ -151,8 +153,9 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
                         <button
                           type="button"
                           class="btn btn-xs btn-ghost"
-                          [disabled]="chat.status() === 'streaming'"
-                          (click)="startEdit(msg.id, msg.content)"
+                          [attr.aria-disabled]="chat.status() === 'streaming' ? 'true' : null"
+                          [appFocusHandoff]="['#edit-input-' + msg.id, '#ai-persist-prompt-input']"
+                          (click)="startEdit(msg.id, msg.content, $event)"
                           [attr.data-testid]="'ai-edit-msg-btn-' + msg.id"
                         >
                           Edit &amp; Branch
@@ -177,12 +180,25 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
                           <button
                             type="button"
                             class="btn btn-xs btn-primary"
+                            [appFocusHandoff]="[
+                              '[data-testid=&quot;ai-edit-msg-btn-' + msg.id + '&quot;]',
+                              '#ai-persist-prompt-input',
+                            ]"
                             (click)="submitEdit(msg.id)"
                             data-testid="ai-edit-msg-save-btn"
                           >
                             Save &amp; Regenerate
                           </button>
-                          <button type="button" class="btn btn-xs btn-ghost" (click)="cancelEdit()">
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost"
+                            [appFocusHandoff]="[
+                              '[data-testid=&quot;ai-edit-msg-btn-' + msg.id + '&quot;]',
+                              '#ai-persist-prompt-input',
+                            ]"
+                            (click)="cancelEdit()"
+                            data-testid="ai-edit-msg-cancel-btn"
+                          >
                             Cancel
                           </button>
                         </div>
@@ -215,8 +231,8 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
               <button
                 type="button"
                 class="btn btn-sm btn-primary"
-                [disabled]="chat.status() === 'streaming' || !draft().trim()"
-                (click)="send()"
+                [attr.aria-disabled]="isSendDisabled() ? 'true' : null"
+                (click)="send($event)"
                 data-testid="ai-persist-send-btn"
               >
                 Send
@@ -244,8 +260,8 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
             <button
               type="button"
               class="btn btn-xs btn-ghost"
-              [disabled]="chatThreads.isLoading()"
-              (click)="refreshThreads()"
+              [attr.aria-disabled]="chatThreads.isLoading() ? 'true' : null"
+              (click)="refreshThreads($event)"
               data-testid="ai-threads-refresh-btn"
             >
               Refresh
@@ -280,6 +296,7 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
                       type="button"
                       class="btn btn-xs btn-ghost text-error"
                       [attr.aria-label]="'Delete thread ' + threadId"
+                      [appFocusHandoff]="deleteThreadFocusTargets"
                       (click)="deletePersistedThread(threadId)"
                       [attr.data-testid]="'ai-delete-thread-btn-' + threadId"
                     >
@@ -338,6 +355,11 @@ export class AiPersistenceChatWidgetComponent {
 
   protected readonly storageBackendLabel = this.hasIndexedDb ? 'IndexedDB' : 'Web Storage';
   protected readonly demo = AI_SNIPPETS.persistenceChat;
+  protected readonly errorDismissFocusTargets: readonly string[] = ['#ai-persist-prompt-input'];
+  protected readonly deleteThreadFocusTargets: readonly string[] = [
+    '[data-testid="ai-persisted-thread-item"] button',
+    '[data-testid="ai-threads-refresh-btn"]',
+  ];
   protected readonly activeThreadId = signal<string>(THREAD_PRESETS[0].id);
   protected readonly draft = signal<string>(THREAD_PRESETS[0].seedPrompt);
   protected readonly editingMessageId = signal<string | null>(null);
@@ -359,6 +381,10 @@ export class AiPersistenceChatWidgetComponent {
     ...THREAD_PRESETS,
     ...this.customThreads(),
   ]);
+
+  protected readonly isSendDisabled = computed(
+    () => this.chat.status() === 'streaming' || !this.draft().trim(),
+  );
 
   protected selectThread(threadId: string): void {
     this.activeThreadId.set(threadId);
@@ -393,7 +419,11 @@ export class AiPersistenceChatWidgetComponent {
     this.editDraft.set((event.target as HTMLInputElement).value);
   }
 
-  protected async send(): Promise<void> {
+  protected async send(event?: Event): Promise<void> {
+    if (this.isSendDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     const text = this.draft().trim();
     if (!text) return;
     this.draft.set('');
@@ -404,7 +434,11 @@ export class AiPersistenceChatWidgetComponent {
     }
   }
 
-  protected startEdit(messageId: string, content: string): void {
+  protected startEdit(messageId: string, content: string, event?: Event): void {
+    if (this.chat.status() === 'streaming') {
+      event?.preventDefault();
+      return;
+    }
     this.editingMessageId.set(messageId);
     this.editDraft.set(content);
   }
@@ -431,7 +465,11 @@ export class AiPersistenceChatWidgetComponent {
     this.liveAnnouncer.announce('Active thread cleared.');
   }
 
-  protected async refreshThreads(): Promise<void> {
+  protected async refreshThreads(event?: Event): Promise<void> {
+    if (this.chatThreads.isLoading()) {
+      event?.preventDefault();
+      return;
+    }
     const list = await this.chatThreads.refresh();
     this.liveAnnouncer.announce(`Refreshed persisted threads. ${list.length} stored.`);
   }

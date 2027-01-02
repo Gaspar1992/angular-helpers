@@ -271,7 +271,7 @@ export class StorageCryptoState {
             } @else {
               <textarea
                 id="crypto-input"
-                class="textarea textarea-bordered h-20 sm:h-24 font-mono text-xs sm:text-sm focus:border-primary/50 w-full"
+                class="textarea textarea-bordered h-20 sm:h-24 font-mono text-xs sm:text-sm focus:border-border-control-primary w-full"
                 placeholder="Type anything to encrypt..."
                 [formField]="current().cryptoForm"
               ></textarea>

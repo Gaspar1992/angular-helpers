@@ -158,7 +158,7 @@ describe('PackageInstallCommandComponent', () => {
     expect(cardBtn.textContent?.trim()).toBe('Error al copiar');
     expect(cardBtn.classList.contains('text-error')).toBe(true);
     expect(cardBtn.getAttribute('aria-label')).toBe(
-      'No se pudo copiar el comando de instalación para @angular-helpers/browser-web-apis',
+      'Error al copiar el comando de instalación para @angular-helpers/browser-web-apis',
     );
     expect(announceMock).toHaveBeenCalledWith(
       'No se pudo copiar el comando de instalación de pnpm al portapapeles',

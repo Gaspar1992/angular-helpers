@@ -1,4 +1,4 @@
-import type { AiEmbeddingVector } from '@angular-helpers/ai';
+import { type AiEmbeddingVector, createAbortErrorFromReason } from '@angular-helpers/ai';
 import {
   type AiVectorDocument,
   type AiVectorMetadataFilter,
@@ -94,17 +94,6 @@ export interface MockVectorStore<
   snapshot(): readonly AiVectorDocument<TMetadata>[];
   /** Clears recorded call history and optionally clears stored documents. */
   reset(clearDocuments?: boolean): void;
-}
-
-function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const error = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  error.name = 'AbortError';
-  return error;
 }
 
 function normalizeError(err: unknown): unknown {
@@ -269,7 +258,7 @@ export function createMockVectorStore<
       });
 
       if (queryOptions?.signal?.aborted) {
-        throw createAbortError(queryOptions.signal.reason);
+        throw createAbortErrorFromReason(queryOptions.signal.reason);
       }
       if (queryError !== undefined && queryError !== null) {
         throw normalizeError(queryError);

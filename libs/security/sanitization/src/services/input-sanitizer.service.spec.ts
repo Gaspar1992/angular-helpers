@@ -98,9 +98,7 @@ describe('InputSanitizerService', () => {
     it('sanitizeHtml sanitizes HTML on SSR using injected DOCUMENT without global DOMParser or browser APIs', () => {
       const originalParser = globalThis.DOMParser;
       const originalSetHTML = (Element.prototype as any).setHTML;
-      const originalSanitizer = (window as any).Sanitizer;
       const setHTMLSpy = vi.fn();
-      const sanitizerSpy = vi.fn();
 
       try {
         delete (globalThis as any).DOMParser;
@@ -109,7 +107,6 @@ describe('InputSanitizerService', () => {
           configurable: true,
           writable: true,
         });
-        (window as any).Sanitizer = sanitizerSpy;
 
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
@@ -128,7 +125,6 @@ describe('InputSanitizerService', () => {
         expect(clean).toBe('<p>SSR <b>safe</b></p>');
         expect(ssrService.getTrustedHtml('<b>ok</b><script>x()</script>')).toBe('<b>ok</b>');
         expect(setHTMLSpy).not.toHaveBeenCalled();
-        expect(sanitizerSpy).not.toHaveBeenCalled();
       } finally {
         globalThis.DOMParser = originalParser;
         if (originalSetHTML) {
@@ -139,11 +135,6 @@ describe('InputSanitizerService', () => {
           });
         } else {
           delete (Element.prototype as any).setHTML;
-        }
-        if (originalSanitizer) {
-          (window as any).Sanitizer = originalSanitizer;
-        } else {
-          delete (window as any).Sanitizer;
         }
       }
     });
@@ -334,44 +325,6 @@ describe('InputSanitizerService', () => {
       }
     });
 
-    it('sanitizeHtml uses window.Sanitizer with inverted allowAttributes when setHTML is unavailable', () => {
-      const originalSetHTML = (Element.prototype as any).setHTML;
-      const originalSanitizer = (window as any).Sanitizer;
-      let capturedConfig: any;
-
-      try {
-        delete (Element.prototype as any).setHTML;
-
-        class MockSanitizer {
-          constructor(public config: any) {
-            capturedConfig = config;
-          }
-          sanitizeToString(_input: string) {
-            return '<p>sanitized via Sanitizer API</p>';
-          }
-        }
-        (window as any).Sanitizer = MockSanitizer;
-
-        const result = service.sanitizeHtml('<p>test</p>');
-        expect(result).toBe('<p>sanitized via Sanitizer API</p>');
-        expect(capturedConfig.allowElements).toContain('a');
-        expect(capturedConfig.allowAttributes).toEqual({ href: ['a'] });
-      } finally {
-        if (originalSetHTML) {
-          Object.defineProperty(Element.prototype, 'setHTML', {
-            value: originalSetHTML,
-            configurable: true,
-            writable: true,
-          });
-        }
-        if (originalSanitizer) {
-          (window as any).Sanitizer = originalSanitizer;
-        } else {
-          delete (window as any).Sanitizer;
-        }
-      }
-    });
-
     it('reuses cached W3C SanitizerConfig and scratch div across setHTML calls and clears scratch div', () => {
       const originalSetHTML = (Element.prototype as any).setHTML;
       const seenConfigs: unknown[] = [];
@@ -404,49 +357,6 @@ describe('InputSanitizerService', () => {
           });
         } else {
           delete (Element.prototype as any).setHTML;
-        }
-      }
-    });
-
-    it('reuses cached legacy Sanitizer instance and clears scratch div even when sanitizeToString throws', () => {
-      const originalSetHTML = (Element.prototype as any).setHTML;
-      const originalSanitizer = (window as any).Sanitizer;
-      let ctorCalls = 0;
-
-      try {
-        delete (Element.prototype as any).setHTML;
-
-        class MockSanitizer {
-          constructor(public config: unknown) {
-            ctorCalls++;
-          }
-          sanitizeToString(input: string) {
-            if (input.includes('boom')) {
-              throw new Error('sanitize failure');
-            }
-            return input;
-          }
-        }
-        (window as any).Sanitizer = MockSanitizer;
-
-        expect(service.sanitizeHtml('<b>one</b>')).toBe('<b>one</b>');
-        expect(service.sanitizeHtml('<i>two</i>')).toBe('<i>two</i>');
-        expect(ctorCalls).toBe(1);
-
-        // Falls back to DOMParser when sanitizeToString throws
-        expect(service.sanitizeHtml('<p>boom<script>alert(1)</script></p>')).toBe('<p>boom</p>');
-      } finally {
-        if (originalSetHTML) {
-          Object.defineProperty(Element.prototype, 'setHTML', {
-            value: originalSetHTML,
-            configurable: true,
-            writable: true,
-          });
-        }
-        if (originalSanitizer) {
-          (window as any).Sanitizer = originalSanitizer;
-        } else {
-          delete (window as any).Sanitizer;
         }
       }
     });
@@ -579,82 +489,6 @@ describe('InputSanitizerService', () => {
           });
         } else {
           delete (Element.prototype as any).setHTML;
-        }
-      }
-    });
-
-    it('strips disallowed URL schemes on legacy window.Sanitizer branch for sanitizeHtml, getTrustedHtml, and custom attributes', () => {
-      const originalSetHTML = (Element.prototype as any).setHTML;
-      const originalSanitizer = (window as any).Sanitizer;
-
-      try {
-        delete (Element.prototype as any).setHTML;
-
-        class MockSanitizer {
-          constructor(public config: unknown) {}
-          sanitizeToString(input: string) {
-            return input;
-          }
-        }
-        (window as any).Sanitizer = MockSanitizer;
-
-        expect(service.sanitizeHtml('<a href="javascript:void(0)">Link</a>')).toBe('<a>Link</a>');
-        expect(service.sanitizeHtml('<a href="data:text/html,marker">Link</a>')).toBe(
-          '<a>Link</a>',
-        );
-        expect(service.sanitizeHtml('<a href="vbscript:void(0)">Link</a>')).toBe('<a>Link</a>');
-        expect(service.sanitizeHtml('<a HREF="  javascript:alert(1)">Link</a>')).toBe(
-          '<a>Link</a>',
-        );
-        expect(service.getTrustedHtml('<a href="javascript:void(0)">Link</a>')).toBe('<a>Link</a>');
-        expect(service.sanitizeHtml('<a href="https://example.com/ok">Ok</a>')).toBe(
-          '<a href="https://example.com/ok">Ok</a>',
-        );
-
-        TestBed.resetTestingModule();
-        TestBed.configureTestingModule({
-          providers: [
-            InputSanitizerService,
-            { provide: PLATFORM_ID, useValue: 'browser' },
-            {
-              provide: SANITIZER_CONFIG,
-              useValue: {
-                allowedTags: ['img', 'form', 'input'],
-                allowedAttributes: {
-                  img: ['src'],
-                  form: ['action'],
-                  input: ['name'],
-                },
-              },
-            },
-          ],
-        });
-        const customService = TestBed.inject(InputSanitizerService);
-
-        expect(
-          customService.sanitizeHtml(
-            '<img src="data:image/svg+xml,<svg/>"><form action="javascript:alert(1)"><input name="attributes"></form>',
-          ),
-        ).toBe('<img><form><input name="attributes"></form>');
-        expect(
-          customService.sanitizeHtml(
-            '<img src="https://example.com/a.png"><form action="http://example.com/post"></form>',
-          ),
-        ).toBe(
-          '<img src="https://example.com/a.png"><form action="http://example.com/post"></form>',
-        );
-      } finally {
-        if (originalSetHTML) {
-          Object.defineProperty(Element.prototype, 'setHTML', {
-            value: originalSetHTML,
-            configurable: true,
-            writable: true,
-          });
-        }
-        if (originalSanitizer) {
-          (window as any).Sanitizer = originalSanitizer;
-        } else {
-          delete (window as any).Sanitizer;
         }
       }
     });

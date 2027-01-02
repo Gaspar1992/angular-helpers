@@ -41,7 +41,7 @@ export const DEFAULT_YJS_DOC_CONTENT =
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg border border-base-content/25 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
+              class="inline-flex items-center gap-1 rounded-lg border border-border-control bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
               [disabled]="!undoRef.canUndo()"
               (click)="undoRef.undo()"
               title="Undo last CRDT mutation"
@@ -50,7 +50,7 @@ export const DEFAULT_YJS_DOC_CONTENT =
             </button>
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg border border-base-content/25 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
+              class="inline-flex items-center gap-1 rounded-lg border border-border-control bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-base-content hover:bg-base-300 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
               [disabled]="!undoRef.canRedo()"
               (click)="undoRef.redo()"
               title="Redo CRDT mutation"
@@ -59,7 +59,7 @@ export const DEFAULT_YJS_DOC_CONTENT =
             </button>
             <button
               type="button"
-              class="inline-flex items-center gap-1 rounded-lg border border-error/35 bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-error hover:bg-error/10 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
+              class="inline-flex items-center gap-1 rounded-lg border border-border-control-error bg-base-200/80 px-2.5 py-1 text-xs font-mono font-semibold text-error hover:bg-error/10 transition-colors disabled:opacity-100 disabled:bg-base-200/50 disabled:border-base-content/20 disabled:text-base-content/70 disabled:cursor-not-allowed"
               [disabled]="!undoRef.canUndo() && !undoRef.canRedo()"
               (click)="undoRef.clear()"
             >

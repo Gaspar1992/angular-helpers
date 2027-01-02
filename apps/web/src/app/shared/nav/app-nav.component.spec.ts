@@ -169,7 +169,7 @@ describe('AppNavComponent', () => {
     expect(drawerCloseBtn.classList.contains('w-11')).toBe(true);
     expect(drawerCloseBtn.classList.contains('h-11')).toBe(true);
     expect(drawerCloseBtn.classList.contains('border')).toBe(true);
-    expect(drawerCloseBtn.classList.contains('border-border')).toBe(true);
+    expect(drawerCloseBtn.classList.contains('border-border-control')).toBe(true);
 
     const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
     expect(mobileLinks.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([

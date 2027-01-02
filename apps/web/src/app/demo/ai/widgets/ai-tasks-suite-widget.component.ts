@@ -194,8 +194,8 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             <button
               type="button"
               class="btn btn-outline btn-error btn-sm font-semibold"
-              [disabled]="!canReset()"
-              (click)="resetTask()"
+              [attr.aria-disabled]="!canReset() ? 'true' : null"
+              (click)="resetTask($event)"
               data-testid="ai-tasks-clear-btn"
             >
               Reset
@@ -493,7 +493,11 @@ export class AiTasksSuiteWidgetComponent {
     this.liveAnnouncer.announce(`${this.activeModeConfig().label} task stopped.`);
   }
 
-  protected resetTask(): void {
+  protected resetTask(event?: Event): void {
+    if (!this.canReset()) {
+      event?.preventDefault();
+      return;
+    }
     this.runGeneration += 1;
     switch (this.activeMode()) {
       case 'summarize':

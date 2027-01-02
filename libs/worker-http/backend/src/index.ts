@@ -79,6 +79,7 @@ export type {
 
 export { workerHttpInfiniteResource } from './worker-http-infinite-resource';
 export type {
+  WorkerHttpInfiniteData,
   WorkerHttpInfiniteResourceOptions,
   WorkerHttpInfiniteResourceRef,
   WorkerHttpInfiniteResourceRequestFactory,

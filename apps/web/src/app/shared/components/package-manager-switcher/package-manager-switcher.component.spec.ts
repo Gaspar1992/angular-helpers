@@ -503,6 +503,78 @@ describe('PackageManagerSwitcherComponent', () => {
     window.sessionStorage.clear();
   });
 
+  it('aligns Spanish copy-failed aria-label with visible label on /es when copy fails', async () => {
+    @Component({ template: '' })
+    class DummyRouteComponent {}
+
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const originalExecCommand = document.execCommand;
+    const execCommandMock = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    TestBed.resetTestingModule();
+    window.sessionStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [PackageManagerSwitcherComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+        ]),
+        PackageManagerService,
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+
+    try {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/es');
+
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+      fixture.detectChanges();
+
+      const ok = await fixture.componentInstance.copy();
+      fixture.detectChanges();
+
+      expect(ok).toBe(false);
+      const copyBtn = fixture.nativeElement.querySelector(
+        'button[aria-label="Error al copiar el comando de instalación"]',
+      ) as HTMLButtonElement | null;
+      expect(copyBtn).not.toBeNull();
+      expect(copyBtn?.textContent?.trim()).toBe('Error al copiar');
+      expect(copyBtn?.getAttribute('aria-label')?.startsWith('Error al copiar')).toBe(true);
+      expect(copyBtn?.classList.contains('text-error')).toBe(true);
+      expect(announceMock).toHaveBeenCalledWith(
+        'No se pudo copiar el comando de instalación de pnpm al portapapeles',
+      );
+
+      vi.advanceTimersByTime(1800);
+      fixture.detectChanges();
+      expect(copyBtn?.textContent?.trim()).toBe('Copiar');
+      expect(copyBtn?.getAttribute('aria-label')).toBe('Copiar comando de instalación');
+      expect(copyBtn?.classList.contains('text-error')).toBe(false);
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+      window.sessionStorage.clear();
+    }
+  });
+
   describe('SSR hydration class cleanup', () => {
     function createFixtureWithSsrTabClasses(options: {
       persistedPm: PackageManager;

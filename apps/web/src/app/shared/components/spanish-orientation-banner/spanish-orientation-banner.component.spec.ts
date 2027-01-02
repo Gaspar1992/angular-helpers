@@ -11,6 +11,17 @@ import {
 @Component({ template: '' })
 class DummyRouteComponent {}
 
+@Component({
+  imports: [SpanishOrientationBannerComponent],
+  template: `
+    <div data-testid="global-banner-slot">
+      <app-spanish-orientation-banner />
+    </div>
+    <main id="main-content">Main content</main>
+  `,
+})
+class SpanishBannerHostComponent {}
+
 describe('SpanishOrientationBannerComponent', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -157,5 +168,35 @@ describe('SpanishOrientationBannerComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="spanish-orientation-banner"]'),
     ).toBeNull();
+  });
+
+  it('hands keyboard focus to #main-content on dismissal instead of dropping to document.body', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/docs/security?utm_content=es');
+
+    const fixture = TestBed.createComponent(SpanishBannerHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const dismissBtn = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Cerrar aviso en español"]',
+      )!;
+      const main = host.querySelector<HTMLElement>('#main-content')!;
+
+      dismissBtn.focus();
+      expect(document.activeElement).toBe(dismissBtn);
+
+      dismissBtn.click();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
+      expect(main.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(main);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 });

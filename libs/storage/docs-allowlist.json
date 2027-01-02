@@ -5,6 +5,8 @@
     "StorageSerializers",
     "applyStorageKeyPrefix",
     "detectTransferables",
+    "injectStorageQuota",
+    "isQuotaExceededError",
     "persistedResource",
     "resolveStorageLogger",
     "resolveStoragePayload",
@@ -23,7 +25,9 @@
     "WebStorageTransport",
     "deserializeWithStrategies",
     "findSerializer",
+    "isExpiredStorageEnvelope",
     "isPlaceholderPassphrase",
+    "isQuotaExceededError",
     "missingCryptoError",
     "missingSerializerError",
     "missingStorageTypeError",
@@ -34,11 +38,13 @@
   "storage/worker": [
     "IndexedDBTransport",
     "attachStorageWorker",
+    "createCompressionStrategy",
     "createStorageWorkerHandler",
     "decrypt",
     "deserializeData",
     "detectTransferables",
     "encrypt",
+    "isCompressedPayload",
     "serializeData"
   ]
 }

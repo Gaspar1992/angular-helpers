@@ -291,6 +291,99 @@ export default [
       ],
     },
   },
+  {
+    files: ['libs/ai/adk/src/**/*.ts', 'libs/ai/providers/src/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.test-utils.ts'],
+    languageOptions: {
+      parser: tsparser,
+    },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@angular-helpers/ai',
+              message:
+                'Node-compatible AI entry points must not import runtime values from @angular-helpers/ai (which pulls in @angular/common). Move shared pure TypeScript helpers to @angular-helpers/ai/utils or use `import type`.',
+              allowTypeImports: true,
+            },
+            {
+              name: '@angular/core',
+              message:
+                'Node-compatible AI entry points must not import runtime values from @angular/core. Use pure TypeScript abstractions or `import type`.',
+              allowTypeImports: true,
+            },
+            {
+              name: '@angular/common',
+              message:
+                'Node-compatible AI entry points must not import runtime values from @angular/common.',
+              allowTypeImports: true,
+            },
+            {
+              name: '@angular/platform-browser',
+              message: 'Node-compatible AI entry points must not import @angular/platform-browser.',
+            },
+            {
+              name: '@angular/router',
+              message: 'Node-compatible AI entry points must not import @angular/router.',
+            },
+            {
+              name: '@angular/ssr',
+              message: 'Node-compatible AI entry points must not import @angular/ssr.',
+            },
+            RESTRICTED_RXJS_OPERATORS_IMPORT,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['libs/ai/utils/src/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.test-utils.ts'],
+    languageOptions: {
+      parser: tsparser,
+    },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@angular-helpers/ai',
+              message:
+                '@angular-helpers/ai/utils is a leaf pure TypeScript entry point and must not import from @angular-helpers/ai (even type imports) to preserve an acyclic ng-packagr entry-point graph.',
+            },
+            {
+              name: '@angular/core',
+              message:
+                '@angular-helpers/ai/utils must not import runtime values from @angular/core.',
+              allowTypeImports: true,
+            },
+            {
+              name: '@angular/common',
+              message:
+                '@angular-helpers/ai/utils must not import runtime values from @angular/common.',
+              allowTypeImports: true,
+            },
+            {
+              name: '@angular/platform-browser',
+              message: '@angular-helpers/ai/utils must not import @angular/platform-browser.',
+            },
+            {
+              name: '@angular/router',
+              message: '@angular-helpers/ai/utils must not import @angular/router.',
+            },
+            {
+              name: '@angular/ssr',
+              message: '@angular-helpers/ai/utils must not import @angular/ssr.',
+            },
+            RESTRICTED_RXJS_OPERATORS_IMPORT,
+          ],
+        },
+      ],
+    },
+  },
   ...configs.templateRecommended.map((cfg) => ({
     ...cfg,
     files: ['**/*.html'],

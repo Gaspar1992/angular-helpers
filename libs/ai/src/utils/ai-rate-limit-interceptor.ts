@@ -1,7 +1,6 @@
 import type { AiInterceptorFn, AiInterceptorRequest } from '../models/ai.types';
+import { createAbortErrorFromReason, sleepWithAbort } from './abort-utils';
 import {
-  abortableSleep,
-  createAbortError,
   isAsyncIterableValue,
   isStreamingAiOperation,
   isThenableValue,
@@ -64,7 +63,7 @@ interface BucketState {
 
 function waitForConcurrencySlot(bucket: BucketState, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
-    return Promise.reject(createAbortError(signal.reason));
+    return Promise.reject(createAbortErrorFromReason(signal.reason));
   }
   return new Promise<void>((resolve, reject) => {
     const wake = (): void => {
@@ -76,7 +75,7 @@ function waitForConcurrencySlot(bucket: BucketState, signal?: AbortSignal): Prom
       if (idx >= 0) {
         bucket.waiters.splice(idx, 1);
       }
-      reject(createAbortError(signal?.reason));
+      reject(createAbortErrorFromReason(signal?.reason));
     };
     bucket.waiters.push(wake);
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -101,7 +100,7 @@ export function createAiRateLimitInterceptor(
   const strategy = options.strategy ?? 'queue';
   const keyFn = options.keyFn ?? (() => 'default');
   const clock = options.now ?? Date.now;
-  const sleep = options.sleep ?? abortableSleep;
+  const sleep = options.sleep ?? sleepWithAbort;
   const buckets = new Map<string, BucketState>();
 
   const getBucket = (key: string): BucketState => {
@@ -128,7 +127,7 @@ export function createAiRateLimitInterceptor(
   ): Promise<void> => {
     while (true) {
       if (request.signal?.aborted) {
-        throw createAbortError(request.signal.reason);
+        throw createAbortErrorFromReason(request.signal.reason);
       }
 
       if (maxConcurrent !== undefined && bucket.activeCount >= maxConcurrent) {

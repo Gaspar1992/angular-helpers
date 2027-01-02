@@ -426,4 +426,34 @@ describe('DemoTabStripComponent', () => {
     expect(tablist.classList.contains('tab-strip-scroll--fade-left')).toBe(true);
     expect(tablist.classList.contains('tab-strip-scroll--fade-both')).toBe(false);
   });
+
+  it('uses inset focus-visible outlines instead of outline-none box-shadow rings on scroll buttons', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+
+    mockHorizontalScrollMetrics(tablist, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
+    tablist.dispatchEvent(new Event('scroll'));
+    await flushFrame();
+    fixture.detectChanges();
+
+    const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
+    const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]');
+    expect(leftBtn).toBeTruthy();
+    expect(rightBtn).toBeTruthy();
+
+    for (const btn of [leftBtn!, rightBtn!]) {
+      const classes = btn.className.split(/\s+/);
+      expect(classes).not.toContain('focus-visible:outline-none');
+      expect(classes).not.toContain('focus-visible:ring-2');
+      expect(classes).not.toContain('focus-visible:ring-inset');
+      expect(classes).not.toContain('focus-visible:ring-primary');
+      expect(classes).toContain('focus-visible:outline-2');
+      expect(classes).toContain('focus-visible:outline-offset-[-2px]');
+      expect(classes).toContain('focus-visible:outline-primary');
+    }
+  });
 });

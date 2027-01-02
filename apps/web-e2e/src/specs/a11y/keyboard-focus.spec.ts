@@ -1105,4 +1105,158 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       disconnectBtn,
     );
   });
+
+  test('dismissing global announcement and Spanish orientation banners hands focus to the next banner or #main-content', async ({
+    page,
+  }) => {
+    // 1. With ?utm_content=es, dismissing the release banner reveals the Spanish orientation banner and focuses inside it
+    await page.goto('/?utm_content=es');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const releaseDismissBtn = page.locator('app-release-announcement-banner button').first();
+    await expect(releaseDismissBtn).toBeVisible();
+    await releaseDismissBtn.focus();
+    await expect(releaseDismissBtn).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(releaseDismissBtn).toBeHidden();
+
+    const spanishBanner = page.locator('[data-testid="spanish-orientation-banner"]');
+    await expect(spanishBanner).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Boolean(document.activeElement?.closest('[data-testid="spanish-orientation-banner"]')),
+        ),
+      )
+      .toBe(true);
+
+    // Dismissing the Spanish orientation banner moves focus to #main-content (never document.body)
+    const spanishDismissBtn = spanishBanner.locator('button[aria-label="Cerrar aviso en español"]');
+    await spanishDismissBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(spanishBanner).toBeHidden();
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          id: document.activeElement?.id ?? null,
+          tag: document.activeElement?.tagName ?? null,
+        })),
+      )
+      .toEqual({ id: 'main-content', tag: 'MAIN' });
+
+    // 2. When no secondary banner is queued, dismissing the release banner moves focus straight to #main-content
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await expect(releaseDismissBtn).toBeVisible();
+    await releaseDismissBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(releaseDismissBtn).toBeHidden();
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          id: document.activeElement?.id ?? null,
+          tag: document.activeElement?.tagName ?? null,
+        })),
+      )
+      .toEqual({ id: 'main-content', tag: 'MAIN' });
+  });
+
+  test('AI playground buttons preserve keyboard focus via aria-disabled and hand focus off when unmounting', async ({
+    page,
+  }) => {
+    // Ensure deterministic fallback provider execution regardless of Chromium built-in AI flags
+    await page.addInitScript(() => {
+      for (const api of [
+        'LanguageModel',
+        'Summarizer',
+        'Translator',
+        'LanguageDetector',
+        'Writer',
+        'Rewriter',
+      ]) {
+        Object.defineProperty(window, api, {
+          value: undefined,
+          configurable: true,
+          writable: true,
+        });
+      }
+    });
+
+    await page.goto('/demo/ai');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Clearing the streaming chat keeps focus on Clear with aria-disabled="true" (never native disabled)
+    const clearBtn = page.locator('[data-testid="ai-chat-clear-btn"]').first();
+    await expect(clearBtn).toBeVisible();
+    await clearBtn.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(clearBtn).toHaveAttribute('aria-disabled', 'true');
+    await expect(clearBtn).not.toHaveAttribute('disabled', /.*/);
+    await expect(clearBtn).toBeFocused();
+
+    // Forms tab: streaming autofill preview and discarding/reverting hands focus off without dropping to body
+    await page.locator('#ai-tab-forms').click();
+    const autofillBtn = page.locator('[data-testid="ai-forms-autofill-btn"]');
+    await expect(autofillBtn).toBeVisible();
+    await autofillBtn.focus();
+    await page.keyboard.press('Enter');
+
+    const applyBtn = page.locator('[data-testid="ai-forms-apply-btn"]');
+    await expect(applyBtn).toBeVisible({ timeout: 15_000 });
+    await applyBtn.focus();
+    await page.keyboard.press('Enter');
+
+    const revertBtn = page.locator('[data-testid="ai-forms-revert-btn"]');
+    await expect(revertBtn).toBeVisible();
+    await revertBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(revertBtn).toBeHidden();
+    await expect(autofillBtn).toBeFocused();
+
+    const discardBtn = page.locator('[data-testid="ai-forms-discard-btn"]');
+    await expect(discardBtn).toBeVisible();
+    await discardBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(discardBtn).toBeHidden();
+    await expect(autofillBtn).toBeFocused();
+  });
+
+  test('disconnecting Yjs awareness peers hands focus to the next peer Disconnect button and then Simulate Join', async ({
+    page,
+  }) => {
+    await page.goto('/demo/yjs');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const simulateJoinBtn = page.locator('[data-testid="yjs-simulate-join-btn"]');
+    await expect(simulateJoinBtn).toBeVisible();
+    await simulateJoinBtn.click();
+    await simulateJoinBtn.click();
+
+    const disconnectBtns = page.locator('[data-testid="yjs-disconnect-peer-btn"]');
+    await expect(disconnectBtns).toHaveCount(2);
+
+    // Disconnecting peer 1 via Enter moves focus to the remaining peer's Disconnect button
+    await disconnectBtns.first().focus();
+    await page.keyboard.press('Enter');
+    await expect(disconnectBtns).toHaveCount(1);
+    await expect(disconnectBtns.first()).toBeFocused();
+
+    // Disconnecting the final peer via Enter moves focus to Simulate Join
+    await page.keyboard.press('Enter');
+    await expect(disconnectBtns).toHaveCount(0);
+    await expect(simulateJoinBtn).toBeFocused();
+  });
 });
