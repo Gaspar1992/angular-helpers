@@ -29,5 +29,11 @@
     "sanitizeSessionId",
     "translateAdkEventToFrames",
     "validateAdkRequest"
+  ],
+  "ai/utils": [
+    "isStandardSchema",
+    "resolveJsonSchemaConstraint",
+    "validateAiSchema",
+    "validateJsonSchema"
   ]
 }

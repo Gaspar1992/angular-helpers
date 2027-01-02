@@ -1,11 +1,6 @@
 import { FunctionTool, type ToolInputParameters } from '@google/adk';
-import {
-  resolveJsonSchemaConstraint,
-  validateAiSchema,
-  type AiSchema,
-  type AiToolDescriptor,
-  type AnyAiToolDescriptor,
-} from '@angular-helpers/ai';
+import type { AiSchema, AiToolDescriptor, AnyAiToolDescriptor } from '@angular-helpers/ai';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '@angular-helpers/ai/utils';
 
 /** Gemini `Schema` shape accepted by Google ADK's `FunctionTool` parameters. */
 export type AdkToolParametersSchema = Exclude<

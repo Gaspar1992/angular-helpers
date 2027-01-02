@@ -12,7 +12,7 @@ import type {
   InferAiSchema,
 } from '../models/ai.types';
 import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
-import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '@angular-helpers/ai/utils';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 

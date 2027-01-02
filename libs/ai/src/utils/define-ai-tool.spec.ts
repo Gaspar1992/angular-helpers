@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { StandardSchemaV1 } from './ai-schema';
+import type { StandardSchemaV1 } from '@angular-helpers/ai/utils';
 import { defineAiTool } from './define-ai-tool';
 
 describe('defineAiTool', () => {

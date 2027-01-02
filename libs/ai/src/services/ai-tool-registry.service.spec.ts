@@ -2,7 +2,7 @@ import { Injectable, Injector, effect, inject, runInInjectionContext } from '@an
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
-import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
+import { AiSchemaValidationError, type StandardSchemaV1 } from '@angular-helpers/ai/utils';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { AiToolRegistry } from './ai-tool-registry.service';
 

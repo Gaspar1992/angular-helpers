@@ -28,7 +28,7 @@ import {
   withToolRegistry,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
-import type { StandardSchemaV1 } from '../utils/ai-schema';
+import type { StandardSchemaV1 } from '@angular-helpers/ai/utils';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { injectAiAgent } from './inject-ai-agent';
 

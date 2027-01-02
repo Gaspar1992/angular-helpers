@@ -32,7 +32,7 @@ import {
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
-import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '@angular-helpers/ai/utils';
 import {
   createAbortError,
   createAiSessionControllerFromDeps,

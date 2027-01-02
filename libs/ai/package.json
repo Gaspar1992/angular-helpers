@@ -48,7 +48,8 @@
     "./webmcp": "./webmcp/src/index.ts",
     "./adk": "./adk/src/index.ts",
     "./forms": "./forms/src/index.ts",
-    "./rag": "./rag/src/index.ts"
+    "./rag": "./rag/src/index.ts",
+    "./utils": "./utils/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
