@@ -318,7 +318,7 @@ export class StudioDocPaneComponent {
     const hadUnsafeMarkup = containsScriptInjection(rawText);
     const safeText = hadUnsafeMarkup
       ? (this.sanitizer?.sanitizeHtml(rawText) ??
-        rawText.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, ''))
+        rawText.replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
       : rawText;
 
     this.workspace.updateDocument(docId, {
