@@ -181,6 +181,18 @@ export const CORE_NAV: LibraryNav = {
           hasFn: true,
           since: AngularVersion.v22,
         },
+        {
+          label: 'formErrorSummarySignal',
+          route: '/docs/core/form-error-summary-signal',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'unsavedChangesGuard',
+          route: '/docs/core/unsaved-changes-guard',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
       ],
     },
     {
@@ -219,6 +231,18 @@ export const CORE_NAV: LibraryNav = {
         {
           label: 'linkedQueryParam',
           route: '/docs/core/linked-query-param',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectIsActiveRoute',
+          route: '/docs/core/inject-is-active-route',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectBreadcrumbs',
+          route: '/docs/core/inject-breadcrumbs',
           hasFn: true,
           since: AngularVersion.v22,
         },
