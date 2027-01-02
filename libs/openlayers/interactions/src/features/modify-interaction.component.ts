@@ -1,15 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   effect,
   inject,
   input,
+  untracked,
 } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
-import type { AccessibleInteractionConfig } from '../models/interaction.types';
+import type { AccessibleInteractionConfig, ModifyConfig } from '../models/interaction.types';
 
 /**
  * Declarative component to configure an OpenLayers Modify Interaction.
@@ -21,7 +21,6 @@ import type { AccessibleInteractionConfig } from '../models/interaction.types';
 })
 export class OlModifyInteractionComponent {
   private interactionService = inject(OlInteractionService);
-  private destroyRef = inject(DestroyRef);
 
   id = input.required<string>();
   source = input<string>();
@@ -36,20 +35,29 @@ export class OlModifyInteractionComponent {
   modifyEvent = outputFromObservable(this.modifyFiltered$);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
+      const id = this.id();
       if (this.active()) {
-        this.interactionService.enableModify(this.id(), {
+        const config: ModifyConfig = {
           source: this.source(),
           snapTolerance: this.snapTolerance(),
           accessibility: this.accessibility(),
+        };
+        const handle = untracked(() => this.interactionService.enableModify(id, config));
+        onCleanup(() => {
+          untracked(() => {
+            if (handle?.cleanup) {
+              handle.cleanup();
+            } else {
+              this.interactionService.disableInteraction(id);
+            }
+          });
         });
       } else {
-        this.interactionService.disableInteraction(this.id());
+        untracked(() => {
+          this.interactionService.disableInteraction(id);
+        });
       }
-    });
-
-    this.destroyRef.onDestroy(() => {
-      this.interactionService.disableInteraction(this.id());
     });
   }
 }

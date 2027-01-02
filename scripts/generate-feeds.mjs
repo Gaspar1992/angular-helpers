@@ -141,10 +141,88 @@ export function parseBlogPosts(sourceCode) {
   return posts;
 }
 
+function findNamedImportPaths(sourceFile) {
+  const importsByIdentifier = new Map();
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !statement.importClause ||
+      statement.importClause.isTypeOnly ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      continue;
+    }
+    const bindings = statement.importClause.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) {
+      continue;
+    }
+    const specifier = statement.moduleSpecifier.text;
+    for (const element of bindings.elements) {
+      if (element.isTypeOnly) continue;
+      const localName = element.name.text;
+      const exportedName = element.propertyName ? element.propertyName.text : localName;
+      importsByIdentifier.set(localName, { specifier, exportedName });
+    }
+  }
+  return importsByIdentifier;
+}
+
+function findExportedObjectLiteral(sourceFile, varName) {
+  let found = null;
+  const visit = (node) => {
+    if (found) return;
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === varName &&
+      node.initializer &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      found = node.initializer;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+function resolveNavFragmentObject(identifierName, importsByIdentifier, baseDir) {
+  const importInfo = importsByIdentifier.get(identifierName);
+  if (!importInfo || !baseDir) {
+    return null;
+  }
+  const relPath = importInfo.specifier.endsWith('.ts')
+    ? importInfo.specifier
+    : `${importInfo.specifier}.ts`;
+  const fragmentPath = path.resolve(baseDir, relPath);
+  if (!fs.existsSync(fragmentPath)) {
+    throw new Error(
+      `Could not resolve nav fragment "${importInfo.specifier}" (${fragmentPath}) referenced by "${identifierName}" in docs-nav.data.ts`,
+    );
+  }
+  const fragmentSource = fs.readFileSync(fragmentPath, 'utf8');
+  const fragmentFile = ts.createSourceFile(
+    fragmentPath,
+    fragmentSource,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const obj = findExportedObjectLiteral(fragmentFile, importInfo.exportedName);
+  if (!obj) {
+    throw new Error(
+      `Could not find exported object "${importInfo.exportedName}" in ${fragmentPath}`,
+    );
+  }
+  return obj;
+}
+
 /**
- * Extracts all documentation overview and prerendered detail routes from docs-nav.data.ts.
+ * Extracts all documentation overview and prerendered detail routes from docs-nav.data.ts
+ * (supporting both inline library objects and sharded per-package nav fragments under `./nav/`).
  */
-export function parseDocsRoutes(sourceCode) {
+export function parseDocsRoutes(sourceCode, options = {}) {
+  const baseDir = options.baseDir ?? path.dirname(DOCS_NAV_DATA_PATH);
   const sourceFile = ts.createSourceFile(
     'docs-nav.data.ts',
     sourceCode,
@@ -156,12 +234,18 @@ export function parseDocsRoutes(sourceCode) {
     throw new Error('Could not find DOCS_NAV_LIBRARIES array in docs-nav.data.ts');
   }
 
+  const importsByIdentifier = findNamedImportPaths(sourceFile);
   const overviewRoutes = [];
   const detailRoutes = [];
   const seen = new Set();
 
-  for (const libEl of arrayLiteral.elements) {
-    if (!ts.isObjectLiteralExpression(libEl)) continue;
+  for (const el of arrayLiteral.elements) {
+    const libEl = ts.isObjectLiteralExpression(el)
+      ? el
+      : ts.isIdentifier(el)
+        ? resolveNavFragmentObject(el.text, importsByIdentifier, baseDir)
+        : null;
+    if (!libEl) continue;
 
     const overviewRoute = getStringLiteral(getPropertyInitializer(libEl, 'overviewRoute'));
     if (overviewRoute && !seen.has(overviewRoute)) {
