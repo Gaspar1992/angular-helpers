@@ -61,6 +61,12 @@ const coverageThresholds = {
     branches: 80,
     statements: 90,
   },
+  'libs/ai/mcp/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
   'libs/ai/adk/src/**/*.ts': {
     lines: 90,
     functions: 90,
@@ -74,6 +80,12 @@ const coverageThresholds = {
     statements: 90,
   },
   'libs/ai/rag/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
+  'libs/ai/webgpu/src/**/*.ts': {
     lines: 90,
     functions: 90,
     branches: 80,
@@ -266,6 +278,7 @@ export default defineConfig({
       '@angular-helpers/ai/tasks': here('./libs/ai/tasks/src/index.ts'),
       '@angular-helpers/ai/testing': here('./libs/ai/testing/src/index.ts'),
       '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
+      '@angular-helpers/ai/mcp': here('./libs/ai/mcp/src/index.ts'),
       '@angular-helpers/ai/adk': here('./libs/ai/adk/src/index.ts'),
       '@angular-helpers/ai/forms': here('./libs/ai/forms/src/index.ts'),
       '@angular-helpers/ai/rag': here('./libs/ai/rag/src/index.ts'),

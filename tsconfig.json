@@ -98,9 +98,11 @@
       "@angular-helpers/ai/tasks": ["./libs/ai/tasks/src/index.ts"],
       "@angular-helpers/ai/testing": ["./libs/ai/testing/src/index.ts"],
       "@angular-helpers/ai/webmcp": ["./libs/ai/webmcp/src/index.ts"],
+      "@angular-helpers/ai/mcp": ["./libs/ai/mcp/src/index.ts"],
       "@angular-helpers/ai/adk": ["./libs/ai/adk/src/index.ts"],
       "@angular-helpers/ai/forms": ["./libs/ai/forms/src/index.ts"],
       "@angular-helpers/ai/rag": ["./libs/ai/rag/src/index.ts"],
+      "@angular-helpers/ai/webgpu": ["./libs/ai/webgpu/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }
   },
