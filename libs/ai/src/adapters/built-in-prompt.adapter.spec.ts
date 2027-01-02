@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiPromptInput, AiSamplingPreset, AnyAiToolDescriptor } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
+import { AiSchemaValidationError, type StandardSchemaV1 } from '@angular-helpers/ai/utils';
 import { defineAiTool } from '../utils/define-ai-tool';
 import {
   createBuiltInPromptProvider,

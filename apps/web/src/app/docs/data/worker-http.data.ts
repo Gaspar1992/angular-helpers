@@ -1,4 +1,8 @@
 import type { ServiceDoc } from '../models/doc-meta.model';
+import {
+  WORKER_HTTP_TESTING_ENTRIES,
+  WORKER_HTTP_TESTING_INTERFACES,
+} from './worker-http/testing.data';
 
 export const WORKER_HTTP_ENTRIES: ServiceDoc[] = [
   {
@@ -781,11 +785,17 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with Web Workers support + SSR fallback',
     ssrSupport: 'ssr-safe',
-    related: ['backend', 'storage/storage-resource'],
+    related: [
+      'backend',
+      'worker-http-infinite-resource',
+      'worker-http-mutation',
+      'storage/storage-resource',
+    ],
     notes: [
       'Imported from @angular-helpers/worker-http/backend and requires provideWorkerHttpClient() in application providers.',
       'Accepts either a static URL string or a reactive factory returning a URL string, WorkerHttpResourceRequest, or undefined (keeping the resource idle).',
-      'Per-request worker and timeout fields override resource-level options and transport defaults; timeout: 0 disables the timeout for that request.',
+      'Supports typed response sub-constructors matching Angular httpResource: workerHttpResource.text(), workerHttpResource.blob(), and workerHttpResource.arrayBuffer().',
+      'Per-request WorkerHttpResourceRequest fields (worker, timeout, workerContext) override resource-level options and transport-level requestTimeout; setting timeout: 0 or a non-finite value disables the timeout for that request.',
       'Preserves full Angular httpResource reactivity, defaultValue typing, and never mutates caller-supplied HttpContext instances.',
       'Supports placeholderData (static value or callback) and the keepPreviousData helper to prevent empty-state flicker during pagination or filter changes, exposing isPlaceholderData().',
     ],
@@ -795,7 +805,31 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
         signature:
           'workerHttpResource<TResult = unknown>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult>): WorkerHttpResourceRef<TResult | undefined>',
         description:
-          'Creates a reactive WorkerHttpResourceRef routed through the configured Web Worker HTTP backend with isPlaceholderData() support.',
+          'Creates a reactive WorkerHttpResourceRef routed through the configured Web Worker HTTP backend that parses JSON responses with isPlaceholderData() support.',
+        returns: 'WorkerHttpResourceRef<TResult | undefined>',
+      },
+      {
+        name: 'workerHttpResource.text',
+        signature:
+          'workerHttpResource.text<TResult = string>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult, string>): WorkerHttpResourceRef<TResult | undefined>',
+        description:
+          'Creates a workerHttpResource that parses the response body as plain text (string), supporting defaultValue and parse transforms.',
+        returns: 'WorkerHttpResourceRef<TResult | undefined>',
+      },
+      {
+        name: 'workerHttpResource.blob',
+        signature:
+          'workerHttpResource.blob<TResult = Blob>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult, Blob>): WorkerHttpResourceRef<TResult | undefined>',
+        description:
+          'Creates a workerHttpResource that parses binary responses as a Blob (for downloads, images, or PDFs).',
+        returns: 'WorkerHttpResourceRef<TResult | undefined>',
+      },
+      {
+        name: 'workerHttpResource.arrayBuffer',
+        signature:
+          'workerHttpResource.arrayBuffer<TResult = ArrayBuffer>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult, ArrayBuffer>): WorkerHttpResourceRef<TResult | undefined>',
+        description:
+          'Creates a workerHttpResource that parses binary responses as a zero-copy transferable ArrayBuffer.',
         returns: 'WorkerHttpResourceRef<TResult | undefined>',
       },
       {
@@ -827,6 +861,7 @@ interface User {
     @if (selectedUser.value(); as detail) {
       <p>Selected: {{ detail.name }}</p>
     }
+    <pre>{{ releaseNotes.value() }}</pre>
   \`,
 })
 export class UserDirectoryComponent {
@@ -839,11 +874,196 @@ export class UserDirectoryComponent {
     defaultValue: [],
   });
 
-  // Reactive factory — stays idle while selectedId() is null
+  // Reactive factory — per-request timeout overrides resource/transport defaults (0 disables timeout)
   readonly selectedUser = workerHttpResource<User>(() => {
     const id = this.selectedId();
-    return id ? { url: \`/api/users/\${id}\`, worker: 'http', timeout: 3000 } : undefined;
+    return id
+      ? {
+          url: \`/api/users/\${id}\`,
+          worker: 'http',
+          timeout: 3000,
+          workerContext: { cacheTags: ['users'] },
+        }
+      : undefined;
   });
+
+  // Non-JSON typed sub-constructors: .text(), .blob(), and .arrayBuffer()
+  readonly releaseNotes = workerHttpResource.text('/assets/release-notes.md', {
+    worker: 'http',
+    defaultValue: '',
+  });
+
+  readonly exportArchive = workerHttpResource.blob('/api/reports/latest.zip', {
+    worker: 'http',
+    timeout: 0,
+  });
+
+  readonly binaryTile = workerHttpResource.arrayBuffer('/api/tiles/0/0/0.pbf', {
+    worker: 'http',
+  });
+}`,
+  },
+  {
+    id: 'worker-http-infinite-resource',
+    name: 'workerHttpInfiniteResource',
+    symbolKind: 'function',
+    description:
+      'Creates a standalone, signal-driven infinite pagination resource wired to `WorkerHttpClient`, `WorkerHttpBackend.cacheInvalidations$`, and `WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN`. Supports cursor/offset pagination, optional bidirectional `getPreviousPageParam`, `maxPages` sliding-window retention, automatic `AbortController` cancellation, and atomic sequential revalidation.',
+    scope: 'provided',
+    importPath: '@angular-helpers/worker-http/backend',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers with Web Workers support + SSR fallback',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'backend',
+      'worker-http-resource',
+      'worker-http-mutation',
+      'provide-worker-http-testing',
+    ],
+    notes: [
+      'Imported from @angular-helpers/worker-http/backend; requires provideWorkerHttpClient() (or provideWorkerHttpTesting() in tests).',
+      'Pass a WorkerHttpInfiniteResourceRequestFactory<TPageParam> that reads reactive signals and returns a URL string, WorkerHttpResourceRequest, or undefined to stay idle.',
+      'Configure WorkerHttpInfiniteResourceOptions with initialPageParam and getNextPageParam (plus optional getPreviousPageParam, maxPages, parse, worker, timeout, signal, context, workerContext, and refetch triggers).',
+      'Returns WorkerHttpInfiniteResourceRef<TPage, TPageParam> with status: Signal<WorkerHttpInfiniteResourceStatus> ("idle" | "loading" | "reloading" | "resolved" | "error") and automatic cancellation on filter changes, reset(), or DestroyRef cleanup.',
+    ],
+    methods: [
+      {
+        name: 'workerHttpInfiniteResource',
+        signature:
+          'workerHttpInfiniteResource<TPage, TPageParam>(requestFactory: WorkerHttpInfiniteResourceRequestFactory<TPageParam>, options: WorkerHttpInfiniteResourceOptions<TPage, TPageParam>): WorkerHttpInfiniteResourceRef<TPage, TPageParam>',
+        description:
+          'Creates a reactive infinite pagination resource handle with pages, pageParams, status, error, loading flags, and fetch/revalidate actions.',
+        returns: 'WorkerHttpInfiniteResourceRef<TPage, TPageParam>',
+      },
+      {
+        name: 'pages',
+        signature: 'readonly pages: Signal<readonly TPage[]>',
+        description: 'Ordered list of currently retained pages.',
+        returns: 'Signal<readonly TPage[]>',
+      },
+      {
+        name: 'pageParams',
+        signature: 'readonly pageParams: Signal<readonly TPageParam[]>',
+        description: 'Ordered list of page parameters corresponding 1:1 with pages().',
+        returns: 'Signal<readonly TPageParam[]>',
+      },
+      {
+        name: 'status',
+        signature: 'readonly status: Signal<WorkerHttpInfiniteResourceStatus>',
+        description:
+          'Current lifecycle status ("idle" | "loading" | "reloading" | "resolved" | "error").',
+        returns: 'Signal<WorkerHttpInfiniteResourceStatus>',
+      },
+      {
+        name: 'error',
+        signature: 'readonly error: Signal<unknown>',
+        description: 'Latest error thrown while fetching or revalidating a page, if any.',
+        returns: 'Signal<unknown>',
+      },
+      {
+        name: 'isLoading',
+        signature: 'readonly isLoading: Signal<boolean>',
+        description: 'Whether the initial load or a full sequential revalidation is in progress.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'isFetchingNextPage',
+        signature: 'readonly isFetchingNextPage: Signal<boolean>',
+        description: 'Whether fetchNextPage() is currently in flight.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'isFetchingPreviousPage',
+        signature: 'readonly isFetchingPreviousPage: Signal<boolean>',
+        description: 'Whether fetchPreviousPage() is currently in flight.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'hasNextPage',
+        signature: 'readonly hasNextPage: Signal<boolean>',
+        description: 'Whether getNextPageParam yields another page parameter.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'hasPreviousPage',
+        signature: 'readonly hasPreviousPage: Signal<boolean>',
+        description: 'Whether getPreviousPageParam yields a previous page parameter.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'fetchNextPage',
+        signature: 'fetchNextPage(): Promise<void>',
+        description: 'Fetches and appends the next page when hasNextPage() is true.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'fetchPreviousPage',
+        signature: 'fetchPreviousPage(): Promise<void>',
+        description: 'Fetches and prepends the previous page when hasPreviousPage() is true.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'reload',
+        signature: 'reload(): Promise<void>',
+        description:
+          'Sequentially revalidates all currently loaded pages (or fetches the initial page if none are loaded) and updates pages() atomically.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'reset',
+        signature: 'reset(): void',
+        description:
+          'Cancels all in-flight page fetches and resets the resource back to "idle" with empty pages() and pageParams().',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { workerHttpInfiniteResource } from '@angular-helpers/worker-http/backend';
+
+interface FeedPage {
+  items: Array<{ id: string; title: string }>;
+  nextCursor: string | null;
+}
+
+@Component({
+  selector: 'app-activity-feed',
+  template: \`
+    @for (page of feed.pages(); track $index) {
+      @for (item of page.items; track item.id) {
+        <article>{{ item.title }}</article>
+      }
+    }
+    @if (feed.hasNextPage()) {
+      <button [disabled]="feed.isFetchingNextPage()" (click)="feed.fetchNextPage()">
+        Load more
+      </button>
+    }
+  \`,
+})
+export class ActivityFeedComponent {
+  readonly query = signal('angular');
+
+  readonly feed = workerHttpInfiniteResource<FeedPage, string | null>(
+    (cursor) => {
+      const q = this.query();
+      if (!q) {
+        return undefined;
+      }
+      const params: Record<string, string> = cursor ? { q, cursor } : { q };
+      return {
+        url: '/api/feed',
+        params,
+        worker: 'http',
+        timeout: 8000,
+        workerContext: { cacheTags: ['feed'] },
+      };
+    },
+    {
+      initialPageParam: null,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      maxPages: 10,
+    },
+  );
 }`,
   },
   {
@@ -916,6 +1136,7 @@ export class UserCreatorComponent {
   }
 }`,
   },
+  ...WORKER_HTTP_TESTING_ENTRIES,
 ];
 
 export const WORKER_HTTP_INTERFACES = [
@@ -1157,4 +1378,97 @@ export const WORKER_HTTP_INTERFACES = [
       },
     ],
   },
+  {
+    name: 'WorkerHttpResourceRequest',
+    description:
+      'Request configuration accepted by workerHttpResource and workerHttpInfiniteResource factories. Extends Angular HttpResourceRequest with typed worker routing, per-request timeout overrides, and workerContext metadata.',
+    fields: [
+      {
+        name: 'worker?',
+        type: 'string | null',
+        description:
+          'Target worker ID. Overrides URL-pattern routing and resource-level worker option.',
+      },
+      {
+        name: 'timeout?',
+        type: 'number',
+        description:
+          'Per-request timeout in milliseconds. Overrides transport requestTimeout and resource-level timeout; 0 or non-finite disables the timeout for this request.',
+      },
+      {
+        name: 'workerContext?',
+        type: 'Record<string, unknown>',
+        description:
+          'Structured-clone-safe metadata entries forwarded into SerializableRequest.context for worker and fallback interceptors (merged into WORKER_HTTP_CONTEXT).',
+      },
+    ],
+  },
+  {
+    name: 'WorkerHttpInfiniteResourceOptions',
+    description:
+      'Configuration options for workerHttpInfiniteResource (extends WorkerHttpResourceRefetchOptions).',
+    fields: [
+      {
+        name: 'initialPageParam',
+        type: 'TPageParam',
+        description: 'Page parameter used to fetch the initial page.',
+      },
+      {
+        name: 'getNextPageParam',
+        type: '(lastPage: TPage, allPages: readonly TPage[], lastPageParam: TPageParam, allPageParams: readonly TPageParam[]) => TPageParam | null | undefined',
+        description:
+          'Computes the next page parameter from the most recently loaded page; return null or undefined when no more pages exist.',
+      },
+      {
+        name: 'getPreviousPageParam?',
+        type: '(firstPage: TPage, allPages: readonly TPage[], firstPageParam: TPageParam, allPageParams: readonly TPageParam[]) => TPageParam | null | undefined',
+        description:
+          'Optional function to compute a previous page parameter for bidirectional pagination.',
+      },
+      {
+        name: 'maxPages?',
+        type: 'number',
+        description:
+          'Maximum number of pages retained in memory (sliding window trimming oldest pages from the opposite end).',
+      },
+      {
+        name: 'parse?',
+        type: '(raw: unknown) => TPage',
+        description: 'Optional parser/transformer applied to each raw response body.',
+      },
+      {
+        name: 'worker?',
+        type: 'string | null',
+        description: 'Target worker ID overriding URL-pattern routing.',
+      },
+      {
+        name: 'timeout?',
+        type: 'number',
+        description:
+          'Per-request timeout in milliseconds overriding transport requestTimeout (0 or non-finite disables timeout).',
+      },
+      {
+        name: 'signal?',
+        type: 'AbortSignal',
+        description: 'External AbortSignal linked to every in-flight page fetch.',
+      },
+      {
+        name: 'context?',
+        type: 'HttpContext',
+        description: 'Optional HttpContext whose tokens are copied into every outgoing request.',
+      },
+      {
+        name: 'workerContext?',
+        type: 'Record<string, unknown>',
+        description: 'Structured-clone-safe metadata forwarded into WORKER_HTTP_CONTEXT.',
+      },
+      {
+        name: 'injector?',
+        type: 'Injector',
+        description:
+          'Explicit Injector to use when calling workerHttpInfiniteResource outside an Angular injection context.',
+      },
+    ],
+  },
+  ...WORKER_HTTP_TESTING_INTERFACES,
 ];

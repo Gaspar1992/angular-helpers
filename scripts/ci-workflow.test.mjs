@@ -5,7 +5,9 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   classifyCiChanges,
+  detectCiChanges,
   isDocsPath,
+  isPackagePath,
   isSharedRootConfigPath,
   isWebPath,
 } from './detect-ci-changes.mjs';
@@ -200,11 +202,29 @@ describe('CI change-detection classification', () => {
     );
   });
 
-  it('scopes library-only PRs to run_packages=true and run_web=false even when Nx marks web as affected', () => {
+  it('scopes library-only PRs to run_packages=true and run_web=false from libs/ paths without Nx', () => {
+    assert.equal(isPackagePath('libs/browser-web-apis/src/services/camera.service.ts'), true);
+    assert.equal(isPackagePath('libs/schematics/src/index.ts'), true);
+    assert.equal(isPackagePath('apps/web/src/app/shared/copy.ts'), false);
+    assert.equal(isPackagePath('docs/pr-batching-protocol.md'), false);
+
     assert.deepEqual(
       classifyCiChanges({
         eventName: 'pull_request',
         changedFiles: ['libs/browser-web-apis/src/services/camera.service.ts'],
+      }),
+      {
+        run_full: false,
+        run_packages: true,
+        run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['libs/browser-web-apis/src/services/camera.service.spec.ts'],
         affectedProjects: ['@angular-helpers/browser-web-apis', 'web', 'web-e2e'],
       }),
       {
@@ -214,16 +234,89 @@ describe('CI change-detection classification', () => {
         run_docs: false,
       },
     );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['libs/core/README.md'],
+      }),
+      {
+        run_full: false,
+        run_packages: true,
+        run_web: false,
+        run_docs: true,
+      },
+    );
   });
 
-  it('enables run_docs for docs, web docs/demo routes, library READMEs/manifests, and verify scripts', () => {
+  it('fetches PR changed files via GitHub API and falls back to run_full=true on error', async () => {
+    const requestedUrls = [];
+    const outputs = await detectCiChanges({
+      eventName: 'pull_request',
+      repo: 'Gaspar1992/angular-helpers',
+      token: 'test-token',
+      prNumber: 42,
+      fetchImpl: async (url) => {
+        requestedUrls.push(url);
+        return {
+          ok: true,
+          json: async () => [
+            { filename: 'libs/core/src/index.ts' },
+            { filename: 'libs/core/src/tokens.ts' },
+          ],
+        };
+      },
+    });
+
+    assert.equal(requestedUrls.length, 1);
+    assert.match(requestedUrls[0], /\/repos\/Gaspar1992\/angular-helpers\/pulls\/42\/files/);
+    assert.deepEqual(outputs, {
+      run_full: false,
+      run_packages: true,
+      run_web: false,
+      run_docs: true,
+    });
+
+    const fallbackOutputs = await detectCiChanges({
+      eventName: 'pull_request',
+      repo: 'Gaspar1992/angular-helpers',
+      token: 'test-token',
+      prNumber: 42,
+      baseSha: '',
+      headSha: '',
+      fetchImpl: async () => ({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+      }),
+    });
+
+    assert.deepEqual(fallbackOutputs, {
+      run_full: true,
+      run_packages: true,
+      run_web: true,
+      run_docs: true,
+    });
+  });
+
+  it('enables run_docs for docs, blog, landing configs, root READMEs, library sources/manifests, and verify scripts', () => {
     const docPaths = [
       'docs/angular-compatibility.md',
       'apps/web/src/app/docs/data/core.data.ts',
       'apps/web/src/app/demo/demo-layout/demo-layout.component.ts',
+      'apps/web/src/app/blog/data/posts.data.ts',
+      'apps/web/public/content/blog/en/angular-signals-web-apis.md',
+      'apps/web/src/app/core/config/packages.data.ts',
+      'apps/web/src/app/home/config/home.config.ts',
+      'README.md',
+      'README.es.md',
       'libs/core/README.md',
       'libs/ai/package.json',
       'libs/worker-http/docs-allowlist.json',
+      'libs/core/ng-package.json',
+      'libs/ai/adk/ng-package.json',
+      'libs/browser-web-apis/src/services/camera.service.ts',
+      'libs/browser-web-apis/a11y/src/index.ts',
       'scripts/verify-snippets.ts',
     ];
 
@@ -231,10 +324,49 @@ describe('CI change-detection classification', () => {
       assert.equal(isDocsPath(file), true, `Expected ${file} to match run_docs`);
     }
 
+    const excludedLibraryPaths = [
+      'libs/browser-web-apis/src/services/camera.service.spec.ts',
+      'libs/ai/testing/src/ai-testing.spec.ts',
+      'libs/core/src/utils.test.ts',
+      'libs/ai/adk/src/services/adk.service.bench.ts',
+    ];
+
+    for (const file of excludedLibraryPaths) {
+      assert.equal(isDocsPath(file), false, `Expected ${file} not to match run_docs`);
+    }
+
     assert.deepEqual(
       classifyCiChanges({
         eventName: 'pull_request',
         changedFiles: ['docs/pr-batching-protocol.md'],
+        affectedProjects: [],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['README.md'],
+        affectedProjects: [],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['README.es.md'],
         affectedProjects: [],
       }),
       {
@@ -258,6 +390,54 @@ describe('CI change-detection classification', () => {
         run_docs: true,
       },
     );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: [
+          'apps/web/public/content/blog/en/angular-signals-web-apis.md',
+          'apps/web/src/app/blog/data/posts.data.ts',
+        ],
+        affectedProjects: ['web'],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: true,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: [
+          'apps/web/src/app/core/config/packages.data.ts',
+          'apps/web/src/app/home/config/home.config.ts',
+        ],
+        affectedProjects: ['web'],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: true,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['libs/ai/adk/ng-package.json'],
+        affectedProjects: ['@angular-helpers/ai'],
+      }),
+      {
+        run_full: false,
+        run_packages: true,
+        run_web: false,
+        run_docs: true,
+      },
+    );
   });
 });
 
@@ -274,12 +454,20 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
     );
   });
 
-  it('removes standalone dependency-audit job and runs pnpm run audit:deps inside static-and-packages', () => {
-    assert.equal(
-      jobs.has('dependency-audit'),
-      false,
-      'Expected standalone dependency-audit job to be removed from ci.yml.',
-    );
+  it('removes standalone dependency-audit, pr-hygiene, validate-packages, and lint-and-unit jobs', () => {
+    for (const removedJob of [
+      'dependency-audit',
+      'pr-hygiene',
+      'validate-packages',
+      'lint-and-unit',
+    ]) {
+      assert.equal(
+        jobs.has(removedJob),
+        false,
+        `Expected standalone ${removedJob} job to be removed from ci.yml.`,
+      );
+    }
+
     const staticJob = jobs.get('static-and-packages');
     assert.ok(staticJob, 'Expected static-and-packages job to exist in ci.yml.');
     assert.match(
@@ -289,23 +477,42 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
     );
   });
 
-  it('defines changes job with fetch-depth: 0 on pull_request and all four boolean outputs', () => {
+  it('defines changes job with shallow checkout, setup-node, read-only PR hygiene, and all four boolean outputs', () => {
     const changesJob = jobs.get('changes');
     assert.ok(changesJob, 'Expected changes job to exist in ci.yml.');
     assert.match(changesJob, /contents:\s*read/);
+    assert.match(changesJob, /pull-requests:\s*read/);
+    assert.doesNotMatch(changesJob, /:\s*write/);
     assert.match(
       changesJob,
       /uses:\s*actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/,
       'Expected changes job to use SHA-pinned actions/checkout.',
     );
-    assert.match(changesJob, /fetch-depth:\s*0/);
-    assert.match(changesJob, /uses:\s*\.\/\.github\/actions\/setup/);
+    assert.doesNotMatch(
+      changesJob,
+      /fetch-depth:\s*0/,
+      'Expected changes job not to use fetch-depth: 0.',
+    );
+    assert.doesNotMatch(
+      changesJob,
+      /uses:\s*\.\/\.github\/actions\/setup/,
+      'Expected changes job not to use ./.github/actions/setup.',
+    );
+    assert.match(
+      changesJob,
+      /uses:\s*actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/,
+      'Expected changes job to use SHA-pinned actions/setup-node.',
+    );
+    assert.match(changesJob, /node-version-file:\s*\.nvmrc/);
+    assert.match(changesJob, /node scripts\/detect-ci-changes\.mjs/);
+    assert.match(changesJob, /PR_HYGIENE_STRICT:\s*'false'/);
+    assert.match(changesJob, /run:\s*node scripts\/check-pr-hygiene\.mjs/);
 
     const outputs = extractJobOutputs(changesJob);
     assert.deepEqual(outputs.sort(), ['run_docs', 'run_full', 'run_packages', 'run_web']);
   });
 
-  it('gates package, web, and docs jobs on changes outputs with valid job dependencies', () => {
+  it('gates package, web, and docs jobs on changes outputs and folds lint:packages into build-packages', () => {
     const changesOutputs = new Set(extractJobOutputs(jobs.get('changes')));
 
     for (const [jobName, jobYaml] of jobs.entries()) {
@@ -324,12 +531,21 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
       }
     }
 
-    for (const pkgJob of ['build-packages', 'validate-packages']) {
-      const yaml = jobs.get(pkgJob);
-      assert.ok(yaml, `Expected job "${pkgJob}" to exist.`);
-      assert.ok(extractJobNeeds(yaml).includes('changes'), `Expected "${pkgJob}" to need changes.`);
-      assert.match(yaml, /if:\s*needs\.changes\.outputs\.run_packages == 'true'/);
-    }
+    const buildPackages = jobs.get('build-packages');
+    assert.ok(buildPackages, 'Expected job "build-packages" to exist.');
+    assert.ok(
+      extractJobNeeds(buildPackages).includes('changes'),
+      'Expected "build-packages" to need changes.',
+    );
+    assert.match(buildPackages, /if:\s*needs\.changes\.outputs\.run_packages == 'true'/);
+    const buildIdx = buildPackages.indexOf('pnpm nx run-many -t build:prod');
+    const lintPkgIdx = buildPackages.indexOf('pnpm run lint:packages');
+    assert.ok(buildIdx !== -1, 'Expected build-packages to run pnpm nx run-many -t build:prod.');
+    assert.ok(lintPkgIdx !== -1, 'Expected build-packages to run pnpm run lint:packages.');
+    assert.ok(
+      lintPkgIdx > buildIdx,
+      'Expected pnpm run lint:packages to run directly after pnpm nx run-many -t build:prod.',
+    );
 
     for (const webJob of ['build-web', 'browser-tests-shard']) {
       const yaml = jobs.get(webJob);
@@ -344,19 +560,44 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
     assert.match(docsJob, /if:\s*needs\.changes\.outputs\.run_docs == 'true'/);
   });
 
+  it('uses 2 shards on pull_request and 4 shards on push to main for unit-tests and browser-tests-shard', () => {
+    const expectedShardExpr =
+      /shard:\s*\$\{\{\s*fromJSON\(github\.event_name == 'pull_request' && '\[1, 2\]' \|\| '\[1, 2, 3, 4\]'\)\s*\}\}/;
+
+    for (const shardedJob of ['unit-tests', 'browser-tests-shard']) {
+      const yaml = jobs.get(shardedJob);
+      assert.ok(yaml, `Expected job "${shardedJob}" to exist.`);
+      assert.match(
+        yaml,
+        expectedShardExpr,
+        `Expected "${shardedJob}" to spawn 2 shards on pull_request and 4 shards on push to main.`,
+      );
+      assert.match(
+        yaml,
+        /--shard=\$\{\{\s*matrix\.shard\s*\}\}\/\$\{\{\s*strategy\.job-total\s*\}\}/,
+        `Expected "${shardedJob}" to pass dynamic strategy.job-total to --shard.`,
+      );
+    }
+  });
+
   it('preserves aggregator display names and validates conditional skips strictly', () => {
-    const lintAndUnit = jobs.get('lint-and-unit');
-    assert.ok(lintAndUnit, 'Expected lint-and-unit job to exist.');
-    assert.match(lintAndUnit, /name:\s*Lint, format and unit tests/);
-    assert.deepEqual(extractJobNeeds(lintAndUnit), [
+    const unitTestsMerge = jobs.get('unit-tests-merge');
+    assert.ok(unitTestsMerge, 'Expected unit-tests-merge job to exist.');
+    assert.match(unitTestsMerge, /name:\s*Lint, format and unit tests/);
+    assert.deepEqual(extractJobNeeds(unitTestsMerge), [
       'changes',
       'static-and-packages',
-      'validate-packages',
-      'unit-tests-merge',
+      'build-packages',
+      'unit-tests',
     ]);
+    assert.match(unitTestsMerge, /--merge-reports=\.vitest-reports[\s\S]*--coverage/);
     assert.match(
-      lintAndUnit,
+      unitTestsMerge,
       /RUN_PACKAGES:\s*\$\{\{\s*needs\.changes\.outputs\.run_packages\s*\}\}/,
+    );
+    assert.match(
+      unitTestsMerge,
+      /PACKAGES_RESULT:\s*\$\{\{\s*needs\.build-packages\.result\s*\}\}/,
     );
 
     const browserTests = jobs.get('browser-tests');
@@ -377,24 +618,28 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
     );
   });
 
-  it('defines a pull-request-only read-only pr-hygiene job running scripts/check-pr-hygiene.mjs', () => {
-    const prHygiene = jobs.get('pr-hygiene');
-    assert.ok(prHygiene, 'Expected pr-hygiene job to exist in ci.yml.');
-    assert.match(prHygiene, /if:\s*github\.event_name == 'pull_request'/);
-    assert.match(prHygiene, /contents:\s*read/);
-    assert.match(prHygiene, /pull-requests:\s*read/);
-    assert.doesNotMatch(prHygiene, /:\s*write/);
-    assert.match(
-      prHygiene,
-      /uses:\s*actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/,
-      'Expected pr-hygiene job to use SHA-pinned actions/checkout.',
-    );
-    assert.match(
-      prHygiene,
-      /uses:\s*actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/,
-      'Expected pr-hygiene job to use SHA-pinned actions/setup-node.',
-    );
-    assert.match(prHygiene, /PR_HYGIENE_STRICT:\s*'false'/);
-    assert.match(prHygiene, /run:\s*node scripts\/check-pr-hygiene\.mjs/);
+  it('gates stitch/* pull requests behind the ci:run label to prevent runner saturation', () => {
+    assert.match(workflowYaml, /types:\s*[\s\S]*-\s*labeled/);
+
+    for (const gatedJob of [
+      'changes',
+      'static-and-packages',
+      'unit-tests',
+      'unit-tests-merge',
+      'browser-tests',
+    ]) {
+      const yaml = jobs.get(gatedJob);
+      assert.ok(yaml, `Expected job "${gatedJob}" to exist.`);
+      assert.match(
+        yaml,
+        /!startsWith\(github\.head_ref,\s*'stitch\/'\)/,
+        `Expected "${gatedJob}" to skip stitch/* branches unless labeled.`,
+      );
+      assert.match(
+        yaml,
+        /contains\(github\.event\.pull_request\.labels\.\*\.name,\s*'ci:run'\)/,
+        `Expected "${gatedJob}" to allow stitch/* branches when labeled ci:run.`,
+      );
+    }
   });
 });

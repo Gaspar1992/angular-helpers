@@ -501,7 +501,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               type="button"
               appFocusHandoff="#api-explorer-search"
               (click)="resetFilters()"
-              class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary/15 text-primary border border-border-control-primary hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
               Reset filters
             </button>

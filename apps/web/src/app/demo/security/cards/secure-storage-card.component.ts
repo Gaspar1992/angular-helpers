@@ -73,7 +73,7 @@ interface StorageStatus {
           <button
             type="button"
             (click)="initWithPassphrase()"
-            class="btn btn-ghost border border-base-content/10"
+            class="btn btn-ghost border border-border-control"
             data-testid="secure-storage-init-passphrase"
           >
             Init with Passphrase
@@ -83,7 +83,7 @@ interface StorageStatus {
           <button
             type="button"
             (click)="clearStorage()"
-            class="btn btn-ghost text-error border border-error/10 hover:bg-error/10 flex-1"
+            class="btn btn-ghost text-error border border-border-control-error hover:bg-error/10 flex-1"
           >
             Clear All
           </button>

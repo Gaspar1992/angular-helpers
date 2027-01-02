@@ -5,23 +5,13 @@ import type {
   AiEmbeddingResult,
   AiEmbeddingUsage,
 } from '@angular-helpers/ai';
+import { createAbortErrorFromReason } from '@angular-helpers/ai/utils';
 import { executeWireFetch } from '../http-utils';
 import type { AiBaseHttpProviderConfig, AiWireRequest } from '../providers.types';
 
-export function createEmbeddingAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const error = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  error.name = 'AbortError';
-  return error;
-}
-
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    throw createEmbeddingAbortError(signal.reason);
+    throw createAbortErrorFromReason(signal.reason);
   }
 }
 

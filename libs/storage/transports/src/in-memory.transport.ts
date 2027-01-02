@@ -1,7 +1,10 @@
 import { inject } from '@angular/core';
-import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import {
+  ɵrunKeyedBatch,
+  type StorageSignalOptions,
+  type StorageTransport,
+} from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
-import { runKeyedBatch } from './run-keyed-batch';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -229,7 +232,7 @@ export class InMemoryStorageTransport implements StorageTransport {
     options?: StorageSignalOptions,
   ): Promise<void> {
     this.assertCapabilities(options);
-    await runKeyedBatch(
+    await ɵrunKeyedBatch(
       entries,
       ([key]) => key,
       ([key, data]) => this.write(key, data, options),

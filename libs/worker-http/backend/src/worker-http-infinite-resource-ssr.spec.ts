@@ -9,6 +9,7 @@ import { provideServerRendering } from '@angular/ssr';
 import { of } from 'rxjs';
 
 import { workerHttpInfiniteResource } from './worker-http-infinite-resource';
+import { keepPreviousData } from './worker-http-resource';
 
 interface SsrPage {
   items: string[];
@@ -69,6 +70,7 @@ describe('workerHttpInfiniteResource (Node / SSR environment without window or d
             injector: appRef.injector,
             initialPageParam: null,
             getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+            placeholderData: keepPreviousData,
             workerContext: { cacheTags: ['ssr-feed'] },
             refetchOnWindowFocus: true,
             refetchOnReconnect: true,
@@ -80,6 +82,9 @@ describe('workerHttpInfiniteResource (Node / SSR environment without window or d
         await appRef.whenStable();
 
         expect(feed.status()).toBe('resolved');
+        expect(feed.isPlaceholderData()).toBe(false);
+        expect(feed.isFetchNextPageError()).toBe(false);
+        expect(feed.isFetchPreviousPageError()).toBe(false);
         expect(feed.pages()).toEqual([{ items: ['ssr-1'], nextCursor: 'c2' }]);
         expect(feed.hasNextPage()).toBe(true);
 
@@ -89,6 +94,9 @@ describe('workerHttpInfiniteResource (Node / SSR environment without window or d
           { items: ['ssr-2'], nextCursor: null },
         ]);
         expect(feed.hasNextPage()).toBe(false);
+        expect(feed.isPlaceholderData()).toBe(false);
+        expect(feed.isFetchNextPageError()).toBe(false);
+        expect(feed.isFetchPreviousPageError()).toBe(false);
       } finally {
         appRef.destroy();
       }

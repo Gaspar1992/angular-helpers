@@ -208,9 +208,9 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
               </a>
               <button
                 type="button"
-                class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-subtle bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-base-content/30 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg text-[0.7rem] font-bold uppercase tracking-wider border border-border-control bg-base-100/60 text-base-content/75 hover:text-base-content hover:border-border-control-primary transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 [class.text-success]="copiedPkg() === pkg.npmPackage"
-                [class.border-success/40]="copiedPkg() === pkg.npmPackage"
+                [class.border-border-control-success]="copiedPkg() === pkg.npmPackage"
                 [class.bg-success/10]="copiedPkg() === pkg.npmPackage"
                 (click)="copyInstallCommand(pkg)"
                 [attr.aria-label]="

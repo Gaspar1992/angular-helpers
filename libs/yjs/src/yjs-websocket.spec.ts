@@ -9,6 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { injectYjsWebsocket } from '@angular-helpers/yjs/websocket';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
 import { provideYjsDoc, YJS_DOC, YjsDocService } from './yjs-provider.service';
 import { Awareness } from 'y-protocols/awareness';
 
@@ -213,6 +214,7 @@ describe('injectYjsWebsocket', () => {
       TestBed.tick();
       expect(wsRef.provider).toBe(providerA);
 
+      providerA.emit('status', [{ status: 'connected' }]);
       providerA.emit('sync', [true]);
       expect(wsRef.isSynced()).toBe(true);
       expect(wsRef.syncStatus()).toBe('synchronized');
@@ -234,7 +236,7 @@ describe('injectYjsWebsocket', () => {
       expect(wsRef.providerSignal()).toBe(providerB);
       expect(providerB.roomname).toBe('room-b');
       expect(wsRef.isSynced()).toBe(false);
-      expect(wsRef.syncStatus()).toBe('synchronizing');
+      expect(wsRef.syncStatus()).toBe('disconnected');
 
       const destroyBSpy = vi.spyOn(providerB, 'destroy');
       serverUrl.set('ws://localhost:5678');
@@ -294,7 +296,7 @@ describe('injectYjsWebsocket', () => {
         expect(wsRef.lastCloseEvent()).toBeNull();
         expect(wsRef.reconnectAttempts()).toBe(0);
         expect(wsRef.lostConnection()).toBe('none');
-        expect(wsRef.syncStatus()).toBe('synchronizing');
+        expect(wsRef.syncStatus()).toBe('disconnected');
 
         provider.emit('status', [{ status: 'connected' }]);
         provider.emit('sync', [true]);
@@ -468,7 +470,9 @@ describe('injectYjsWebsocket', () => {
       expect(wsRef.providerSignal()).toBeNull();
       expect(wsRef.status()).toBe('disconnected');
       expect(wsRef.isSynced()).toBe(false);
-      expect(wsRef.syncStatus()).toBe('synchronizing');
+      expect(wsRef.syncStatus()).toBe('disconnected');
+      expect(wsRef.unsyncedChanges()).toBe(0);
+      expect(wsRef.hasUnsyncedChanges()).toBe(false);
       expect(wsRef.error()).toBeNull();
       expect(wsRef.lastCloseEvent()).toBeNull();
       expect(wsRef.reconnectAttempts()).toBe(0);
@@ -548,6 +552,7 @@ describe('injectYjsWebsocket', () => {
     protocols: string | string[] | undefined;
     binaryType: string;
     readyState: number;
+    bufferedAmount: number;
     onopen: (() => void) | null;
     onclose: ((event: CloseEvent) => void) | null;
     onerror: ((event: Event) => void) | null;
@@ -564,6 +569,7 @@ describe('injectYjsWebsocket', () => {
         protocols,
         binaryType: 'arraybuffer',
         readyState: 0,
+        bufferedAmount: 0,
         onopen: null,
         onclose: null,
         onerror: null,
@@ -1090,6 +1096,395 @@ describe('injectYjsWebsocket', () => {
       recoverRef.connect();
       expect(recoverRef.lostConnection()).toBe('none');
       expect(sockets).toHaveLength(1);
+    });
+  });
+
+  describe('y-websocket options, RFC 6455 close codes, custom shouldReconnect, syncStatus, and unsyncedChanges', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      TestBed.resetTestingModule();
+    });
+
+    it('should forward protocols, disableBc, socketTimeout, and shouldReconnect to WebsocketProvider and pair cleanly with injectYjsBroadcastChannel', () => {
+      const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+      const customShouldReconnect = vi.fn(() => true);
+
+      runInInjectionContext(injector, () => {
+        const wsRef = injectYjsWebsocket('ws://localhost:1234', 'proto-room', doc, {
+          connect: true,
+          WebSocketPolyfill: FakeWebSocket,
+          protocols: ['yjs-v1', 'auth.bearer.secret'],
+          disableBc: true,
+          socketTimeout: 15000,
+          shouldReconnect: customShouldReconnect,
+        });
+
+        const bcRef = injectYjsBroadcastChannel('proto-room', doc);
+
+        expect(sockets).toHaveLength(1);
+        expect(sockets[0].protocols).toEqual(['yjs-v1', 'auth.bearer.secret']);
+        expect(wsRef.provider!.protocols).toEqual(['yjs-v1', 'auth.bearer.secret']);
+        expect(wsRef.provider!.disableBc).toBe(true);
+        expect(wsRef.provider!.bcconnected).toBe(false);
+        expect(wsRef.provider!.shouldReconnect).toBe(customShouldReconnect);
+        expect(bcRef).toBeDefined();
+      });
+
+      // Also supports string protocol shorthand
+      const { FakeWebSocket: SingleProtoWS, sockets: singleProtoSockets } =
+        createFakeWebSocketClass();
+      runInInjectionContext(injector, () => {
+        const wsRef = injectYjsWebsocket('ws://localhost:1234', 'single-proto-room', doc, {
+          connect: true,
+          WebSocketPolyfill: SingleProtoWS,
+          protocols: 'bearer.token',
+        });
+
+        expect(singleProtoSockets).toHaveLength(1);
+        expect(singleProtoSockets[0].protocols).toBe('bearer.token');
+        expect(wsRef.provider!.protocols).toBe('bearer.token');
+      });
+    });
+
+    it('should treat RFC 6455 permanent close codes (1002, 1003, 1008, 1009) as terminal and reject whenSynced()', async () => {
+      vi.useFakeTimers();
+
+      for (const code of [1002, 1003, 1008, 1009]) {
+        const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+        const scopedInjector = createEnvironmentInjector([YjsDocService]);
+
+        try {
+          let wsRef!: ReturnType<typeof injectYjsWebsocket>;
+          runInInjectionContext(scopedInjector, () => {
+            wsRef = injectYjsWebsocket('ws://localhost:1234', `rfc-${code}`, doc, {
+              connect: true,
+              WebSocketPolyfill: FakeWebSocket,
+              maxBackoffTime: 500,
+              lostConnectionTimeoutMs: 1000,
+            });
+          });
+
+          const waitPromise = wsRef.whenSynced();
+          expect(sockets).toHaveLength(1);
+          sockets[0].readyState = 1;
+          sockets[0].onopen?.();
+          expect(wsRef.status()).toBe('connected');
+
+          const closeEvent = { code, reason: `RFC permanent ${code}` } as CloseEvent;
+          sockets[0].onclose?.(closeEvent);
+
+          await expect(waitPromise).rejects.toThrow(String(code));
+          expect(wsRef.lostConnection()).toBe('failed');
+          expect(wsRef.status()).toBe('disconnected');
+          expect(wsRef.syncStatus()).toBe('disconnected');
+          expect(wsRef.provider!.shouldConnect).toBe(false);
+
+          // Ensure no reconnect timers fire
+          vi.advanceTimersByTime(10000);
+          expect(sockets).toHaveLength(1);
+          expect(wsRef.lostConnection()).toBe('failed');
+          expect(wsRef.syncStatus()).toBe('disconnected');
+        } finally {
+          scopedInjector.destroy();
+        }
+      }
+    });
+
+    it('should honor custom shouldReconnect returning false for both standard and hasDynamicParams reconnects', async () => {
+      vi.useFakeTimers();
+
+      // 1. Standard reconnect halted by custom shouldReconnect
+      {
+        const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+        const shouldReconnect = vi.fn((event: CloseEvent | null) => event?.code !== 4000);
+        const scopedInjector = createEnvironmentInjector([YjsDocService]);
+
+        try {
+          let wsRef!: ReturnType<typeof injectYjsWebsocket>;
+          runInInjectionContext(scopedInjector, () => {
+            wsRef = injectYjsWebsocket('ws://localhost:1234', 'custom-sr-std', doc, {
+              connect: true,
+              WebSocketPolyfill: FakeWebSocket,
+              maxBackoffTime: 300,
+              shouldReconnect,
+            });
+          });
+
+          const syncPromise = wsRef.whenSynced();
+          sockets[0].readyState = 1;
+          sockets[0].onopen?.();
+
+          // Transient code 1006 -> shouldReconnect returns true -> reconnects
+          sockets[0].onclose?.({ code: 1006, reason: 'Drop' } as CloseEvent);
+          expect(shouldReconnect).toHaveBeenCalled();
+          expect(wsRef.status()).toBe('reconnecting');
+          expect(wsRef.lostConnection()).toBe('none');
+
+          vi.advanceTimersByTime(500);
+          expect(sockets).toHaveLength(2);
+          sockets[1].readyState = 1;
+          sockets[1].onopen?.();
+
+          // Custom terminal code 4000 -> shouldReconnect returns false -> failed/disconnected
+          sockets[1].onclose?.({ code: 4000, reason: 'App rejection' } as CloseEvent);
+          await expect(syncPromise).rejects.toThrow('4000');
+          expect(wsRef.lostConnection()).toBe('failed');
+          expect(wsRef.status()).toBe('disconnected');
+          expect(wsRef.syncStatus()).toBe('disconnected');
+          expect(wsRef.provider!.shouldConnect).toBe(false);
+
+          vi.advanceTimersByTime(5000);
+          expect(sockets).toHaveLength(2);
+        } finally {
+          scopedInjector.destroy();
+        }
+      }
+
+      // 2. Dynamic params reconnect halted by custom shouldReconnect
+      {
+        const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+        const tokenFactory = vi.fn(async () => 'dynamic-jwt');
+        const shouldReconnect = vi.fn((event: CloseEvent | null) => event?.code !== 4100);
+        const scopedInjector = createEnvironmentInjector([YjsDocService]);
+
+        try {
+          let wsRef!: ReturnType<typeof injectYjsWebsocket>;
+          runInInjectionContext(scopedInjector, () => {
+            wsRef = injectYjsWebsocket('ws://localhost:1234', 'custom-sr-dyn', doc, {
+              connect: true,
+              WebSocketPolyfill: FakeWebSocket,
+              maxBackoffTime: 300,
+              token: tokenFactory,
+              shouldReconnect,
+            });
+          });
+
+          await vi.advanceTimersByTimeAsync(0);
+          expect(sockets).toHaveLength(1);
+          expect(tokenFactory).toHaveBeenCalledTimes(1);
+
+          const syncPromise = wsRef.whenSynced();
+          sockets[0].readyState = 1;
+          sockets[0].onopen?.();
+
+          sockets[0].onclose?.({ code: 4100, reason: 'Session revoked' } as CloseEvent);
+          await expect(syncPromise).rejects.toThrow('4100');
+          expect(wsRef.lostConnection()).toBe('failed');
+          expect(wsRef.status()).toBe('disconnected');
+          expect(wsRef.syncStatus()).toBe('disconnected');
+
+          // Dynamic reconnect timer must NOT fire
+          await vi.advanceTimersByTimeAsync(5000);
+          expect(sockets).toHaveLength(1);
+          expect(tokenFactory).toHaveBeenCalledTimes(1);
+        } finally {
+          scopedInjector.destroy();
+        }
+      }
+    });
+
+    it('should compute syncStatus accurately across initial, paused, connecting, connected, flushing, manual disconnect, and failed states', () => {
+      vi.useFakeTimers();
+      const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+      const roomName = signal<string | null>(null);
+
+      const wsRef = TestBed.runInInjectionContext(() =>
+        injectYjsWebsocket('ws://localhost:1234', roomName, doc, {
+          connect: true,
+          WebSocketPolyfill: FakeWebSocket,
+        }),
+      );
+
+      // Paused (initial)
+      expect(wsRef.status()).toBe('initial');
+      expect(wsRef.syncStatus()).toBe('disconnected');
+
+      // Activate room -> connecting
+      roomName.set('sync-states-room');
+      TestBed.tick();
+      expect(wsRef.status()).toBe('connecting');
+      expect(wsRef.syncStatus()).toBe('synchronizing');
+
+      // Connected, not yet synced
+      sockets[0].readyState = 1;
+      sockets[0].onopen?.();
+      expect(wsRef.status()).toBe('connected');
+      expect(wsRef.isSynced()).toBe(false);
+      expect(wsRef.syncStatus()).toBe('synchronizing');
+
+      // Connected + synced + 0 unsynced -> synchronized
+      wsRef.provider!.emit('sync', [true]);
+      expect(wsRef.syncStatus()).toBe('synchronized');
+
+      // Local edit while connected + synced -> synchronizing until buffer drains
+      sockets[0].bufferedAmount = 64;
+      doc.getText('content').insert(0, 'hello');
+      expect(wsRef.unsyncedChanges()).toBe(1);
+      expect(wsRef.hasUnsyncedChanges()).toBe(true);
+      expect(wsRef.syncStatus()).toBe('synchronizing');
+
+      // Still buffered -> remains synchronizing
+      vi.advanceTimersByTime(50);
+      expect(wsRef.unsyncedChanges()).toBe(1);
+      expect(wsRef.syncStatus()).toBe('synchronizing');
+
+      // Buffer drains -> synchronized
+      sockets[0].bufferedAmount = 0;
+      vi.advanceTimersByTime(50);
+      expect(wsRef.unsyncedChanges()).toBe(0);
+      expect(wsRef.hasUnsyncedChanges()).toBe(false);
+      expect(wsRef.syncStatus()).toBe('synchronized');
+
+      // Manual disconnect -> disconnected
+      wsRef.disconnect();
+      expect(wsRef.status()).toBe('disconnected');
+      expect(wsRef.syncStatus()).toBe('disconnected');
+    });
+
+    it('should track local offline edits, ignore remote updates with origin === provider, and clear on reconnect sync', () => {
+      const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+
+      runInInjectionContext(injector, () => {
+        const wsRef = injectYjsWebsocket('ws://localhost:1234', 'offline-edits-room', doc, {
+          connect: false,
+          WebSocketPolyfill: FakeWebSocket,
+        });
+
+        const provider = wsRef.provider!;
+        expect(wsRef.unsyncedChanges()).toBe(0);
+        expect(wsRef.hasUnsyncedChanges()).toBe(false);
+        expect(wsRef.syncStatus()).toBe('disconnected');
+
+        // Local edits while disconnected increment unsyncedChanges
+        doc.getText('notes').insert(0, 'offline-1');
+        doc.getText('notes').insert(9, '-offline-2');
+        expect(wsRef.unsyncedChanges()).toBe(2);
+        expect(wsRef.hasUnsyncedChanges()).toBe(true);
+        expect(wsRef.syncStatus()).toBe('disconnected');
+
+        // Remote update originating from provider must NOT increment unsyncedChanges
+        const remoteDoc = new Y.Doc();
+        remoteDoc.getText('notes').insert(0, 'remote-change');
+        const remoteUpdate = Y.encodeStateAsUpdate(remoteDoc);
+        Y.applyUpdate(doc, remoteUpdate, provider);
+        remoteDoc.destroy();
+
+        expect(wsRef.unsyncedChanges()).toBe(2);
+        expect(wsRef.hasUnsyncedChanges()).toBe(true);
+
+        // Reconnect: connected but not yet synced -> still 2 unsynced, syncStatus synchronizing
+        wsRef.connect();
+        sockets[0].readyState = 1;
+        sockets[0].onopen?.();
+        expect(wsRef.status()).toBe('connected');
+        expect(wsRef.unsyncedChanges()).toBe(2);
+        expect(wsRef.syncStatus()).toBe('synchronizing');
+
+        // Server completes sync -> clears unsyncedChanges and transitions to synchronized
+        provider.emit('sync', [true]);
+        expect(wsRef.unsyncedChanges()).toBe(0);
+        expect(wsRef.hasUnsyncedChanges()).toBe(false);
+        expect(wsRef.syncStatus()).toBe('synchronized');
+      });
+    });
+
+    it('should use native y-websocket v4 unconfirmedUpdates when present on the provider instance', () => {
+      runInInjectionContext(injector, () => {
+        const wsRef = injectYjsWebsocket('ws://localhost:1234', 'v4-unconfirmed-room', doc, {
+          connect: false,
+        });
+
+        const provider = wsRef.provider! as unknown as {
+          unconfirmedUpdates?: number;
+          emit: (name: string, args: unknown[]) => void;
+        };
+
+        // Simulate y-websocket v4 exposing numeric unconfirmedUpdates
+        provider.unconfirmedUpdates = 3;
+        provider.emit('status', [{ status: 'connected' }]);
+        provider.emit('sync', [true]);
+        expect(wsRef.unsyncedChanges()).toBe(3);
+        expect(wsRef.hasUnsyncedChanges()).toBe(true);
+        expect(wsRef.syncStatus()).toBe('synchronizing');
+
+        // Local update reads updated native counter rather than blind increment
+        provider.unconfirmedUpdates = 4;
+        doc.getText('v4').insert(0, 'x');
+        expect(wsRef.unsyncedChanges()).toBe(4);
+        expect(wsRef.hasUnsyncedChanges()).toBe(true);
+
+        // Server confirms all updates
+        provider.unconfirmedUpdates = 0;
+        provider.emit('sync', [true]);
+        expect(wsRef.unsyncedChanges()).toBe(0);
+        expect(wsRef.hasUnsyncedChanges()).toBe(false);
+        expect(wsRef.syncStatus()).toBe('synchronized');
+      });
+    });
+
+    it('should detach Y.Doc update listener and clear drain timers on reactive doc/room switch and DestroyRef destroy', () => {
+      vi.useFakeTimers();
+      const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+      const docA = new Y.Doc();
+      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+      const scopedInjector = createEnvironmentInjector([YjsDocService]);
+      let wsRef!: ReturnType<typeof injectYjsWebsocket>;
+      runInInjectionContext(scopedInjector, () => {
+        wsRef = injectYjsWebsocket('ws://localhost:1234', 'cleanup-room-a', docA, {
+          connect: true,
+          WebSocketPolyfill: FakeWebSocket,
+        });
+      });
+
+      sockets[0].readyState = 1;
+      sockets[0].onopen?.();
+      wsRef.provider!.emit('sync', [true]);
+      sockets[0].bufferedAmount = 128;
+      docA.getText('t').insert(0, 'pending-before-destroy');
+      expect(wsRef.unsyncedChanges()).toBe(1);
+
+      const docAOffSpy = vi.spyOn(docA, 'off');
+      clearTimeoutSpy.mockClear();
+
+      scopedInjector.destroy();
+      expect(docAOffSpy).toHaveBeenCalledWith('update', expect.any(Function));
+      expect(clearTimeoutSpy).toHaveBeenCalled();
+
+      // Post-destroy edits to docA must not increment unsyncedChanges
+      docA.getText('t').insert(0, 'after-destroy');
+      expect(wsRef.unsyncedChanges()).toBe(1);
+
+      // Verify reactive switch detaches listener from old doc and attaches to new doc
+      const switchDocA = new Y.Doc();
+      const switchDocB = new Y.Doc();
+      const reactiveDoc = signal<Y.Doc | null>(switchDocA);
+      const reactiveRef = TestBed.runInInjectionContext(() =>
+        injectYjsWebsocket('ws://localhost:1234', 'reactive-cleanup', reactiveDoc, {
+          connect: false,
+        }),
+      );
+
+      const switchAOffSpy = vi.spyOn(switchDocA, 'off');
+      switchDocA.getText('t').insert(0, 'edit-a');
+      expect(reactiveRef.unsyncedChanges()).toBe(1);
+
+      reactiveDoc.set(switchDocB);
+      TestBed.tick();
+      expect(switchAOffSpy).toHaveBeenCalledWith('update', expect.any(Function));
+      expect(reactiveRef.unsyncedChanges()).toBe(0);
+
+      // Editing old docA must not affect reactiveRef
+      switchDocA.getText('t').insert(6, '-ignored');
+      expect(reactiveRef.unsyncedChanges()).toBe(0);
+
+      // Editing new docB is tracked
+      switchDocB.getText('t').insert(0, 'edit-b');
+      expect(reactiveRef.unsyncedChanges()).toBe(1);
+
+      docA.destroy();
+      switchDocA.destroy();
+      switchDocB.destroy();
     });
   });
 });

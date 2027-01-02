@@ -103,6 +103,7 @@
       "@angular-helpers/ai/forms": ["./libs/ai/forms/src/index.ts"],
       "@angular-helpers/ai/rag": ["./libs/ai/rag/src/index.ts"],
       "@angular-helpers/ai/webgpu": ["./libs/ai/webgpu/src/index.ts"],
+      "@angular-helpers/ai/utils": ["./libs/ai/utils/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }
   },

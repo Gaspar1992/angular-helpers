@@ -23,6 +23,7 @@ import {
   AI_SSR_SUPPORT,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { createAbortErrorFromSignal, isAbortError } from './abort-utils';
 import { applyDiAiInterceptors } from './ai-interceptors';
 import { resolveDiAiInterceptors } from './ai-middleware';
 import {
@@ -82,30 +83,6 @@ export interface AiSessionController {
   getActiveSession(): AiSession | null;
   destroy(): void;
   isDestroyed(): boolean;
-}
-
-export function isAbortError(err: unknown): boolean {
-  if (typeof DOMException !== 'undefined' && err instanceof DOMException) {
-    return err.name === 'AbortError';
-  }
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    (err as { name?: unknown }).name === 'AbortError'
-  );
-}
-
-export function createAbortError(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) {
-    return signal.reason;
-  }
-  if (typeof DOMException === 'function') {
-    return new DOMException('The operation was aborted.', 'AbortError');
-  }
-  const err = new Error('The operation was aborted.');
-  err.name = 'AbortError';
-  return err;
 }
 
 /**
@@ -307,7 +284,7 @@ export function createAiSessionControllerFromDeps(
         return null;
       },
       isAbortError,
-      createAbortError,
+      createAbortError: createAbortErrorFromSignal,
       onFailoverCandidate: (next) => {
         downloadProgress.set(null);
         availability.set(next.status);
@@ -341,7 +318,7 @@ export function createAiSessionControllerFromDeps(
         throw new Error(`${callerName}: session was reset during session creation.`);
       }
       if (abortController.signal.aborted) {
-        throw createAbortError(abortController.signal);
+        throw createAbortErrorFromSignal(abortController.signal);
       }
       if (!provider) {
         throw new Error('No AI provider is available in the current environment.');
@@ -369,7 +346,7 @@ export function createAiSessionControllerFromDeps(
       }
       if (abortController.signal.aborted) {
         session.destroy();
-        throw createAbortError(abortController.signal);
+        throw createAbortErrorFromSignal(abortController.signal);
       }
 
       activeProvider = entry;
@@ -494,7 +471,7 @@ export function createAiSessionControllerFromDeps(
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
     if (signal?.aborted) {
-      throw createAbortError(signal);
+      throw createAbortErrorFromSignal(signal);
     }
 
     const baseSession = await ensureSession();
@@ -502,7 +479,7 @@ export function createAiSessionControllerFromDeps(
       throw new Error(`${callerName}: handle was destroyed during session acquisition.`);
     }
     if (signal?.aborted) {
-      throw createAbortError(signal);
+      throw createAbortErrorFromSignal(signal);
     }
 
     if (typeof baseSession.clone === 'function') {
@@ -513,7 +490,7 @@ export function createAiSessionControllerFromDeps(
       }
       if (signal?.aborted) {
         cloned.destroy();
-        throw createAbortError(signal);
+        throw createAbortErrorFromSignal(signal);
       }
       return cloned;
     }
@@ -531,7 +508,7 @@ export function createAiSessionControllerFromDeps(
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
     if (signal?.aborted) {
-      throw createAbortError(signal);
+      throw createAbortErrorFromSignal(signal);
     }
     if (!provider) {
       throw new Error('No AI provider is available in the current environment.');
@@ -562,7 +539,7 @@ export function createAiSessionControllerFromDeps(
       }
       if (signal?.aborted) {
         created.session.destroy();
-        throw createAbortError(signal);
+        throw createAbortErrorFromSignal(signal);
       }
       return created.session;
     } finally {

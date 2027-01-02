@@ -721,6 +721,195 @@ describe('workerHttpMutation (unit)', () => {
     httpTesting.expectNone('/api/ssr-skip');
     expect(mutation.status()).toBe('idle');
   });
+
+  it('tracks variables() across mutate/mutateAsync and clears on reset()', async () => {
+    const mutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<{ id: number; name: string }, { ok: boolean }>((input) => ({
+        method: 'POST',
+        url: `/api/items/${input.id}`,
+        body: input,
+      })),
+    );
+
+    expect(mutation.variables()).toBeUndefined();
+
+    const p1 = mutation.mutate({ id: 1, name: 'first' });
+    expect(mutation.variables()).toEqual({ id: 1, name: 'first' });
+    httpTesting.expectOne('/api/items/1').flush({ ok: true });
+    await p1;
+    expect(mutation.variables()).toEqual({ id: 1, name: 'first' });
+
+    const p2 = mutation.mutateAsync({ id: 2, name: 'second' });
+    expect(mutation.variables()).toEqual({ id: 2, name: 'second' });
+    mutation.reset();
+    expect(mutation.variables()).toBeUndefined();
+    httpTesting.expectOne('/api/items/2');
+    await expect(p2).resolves.toBeUndefined();
+    expect(mutation.variables()).toBeUndefined();
+  });
+
+  it('runs per-call callbacks after factory callbacks for both mutate and mutateAsync', async () => {
+    const order: string[] = [];
+    const mutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<{ name: string }, { id: number }>(
+        (input) => ({
+          method: 'POST',
+          url: '/api/items',
+          body: input,
+        }),
+        {
+          onMutate: (input) => ({ draftName: input.name }),
+          onSuccess: (val, input, ctx) => {
+            order.push(`factory:success:${val.id}:${input.name}:${ctx?.draftName}`);
+          },
+          onError: (_err, input, ctx) => {
+            order.push(`factory:error:${input.name}:${ctx?.draftName}`);
+          },
+          onSettled: (val, err, input, ctx) => {
+            order.push(
+              `factory:settled:${val?.id ?? 'none'}:${err ? 'err' : 'none'}:${input.name}:${ctx?.draftName}`,
+            );
+          },
+        },
+      ),
+    );
+
+    // Success via mutate
+    const p1 = mutation.mutate(
+      { name: 'alpha' },
+      {
+        onSuccess: (val, input, ctx) => {
+          const draftName: string | undefined = ctx?.draftName;
+          order.push(`call:success:${val.id}:${input.name}:${draftName}`);
+        },
+        onSettled: (val, err, input, ctx) => {
+          order.push(
+            `call:settled:${val?.id ?? 'none'}:${err ? 'err' : 'none'}:${input.name}:${ctx?.draftName}`,
+          );
+        },
+      },
+    );
+    httpTesting.expectOne('/api/items').flush({ id: 1 });
+    await p1;
+
+    expect(order).toEqual([
+      'factory:success:1:alpha:alpha',
+      'call:success:1:alpha:alpha',
+      'factory:settled:1:none:alpha:alpha',
+      'call:settled:1:none:alpha:alpha',
+    ]);
+
+    // Error via mutateAsync (callbacks run before rejection settles)
+    order.length = 0;
+    const p2 = mutation.mutateAsync(
+      { name: 'beta' },
+      {
+        onError: (_err, input, ctx) => {
+          order.push(`call:error:${input.name}:${ctx?.draftName}`);
+        },
+        onSettled: (val, err, input, ctx) => {
+          order.push(
+            `call:settled:${val?.id ?? 'none'}:${err ? 'err' : 'none'}:${input.name}:${ctx?.draftName}`,
+          );
+        },
+      },
+    );
+    httpTesting
+      .expectOne('/api/items')
+      .flush({ message: 'bad' }, { status: 400, statusText: 'Bad Request' });
+
+    await expect(p2).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(order).toEqual([
+      'factory:error:beta:beta',
+      'call:error:beta:beta',
+      'factory:settled:none:err:beta:beta',
+      'call:settled:none:err:beta:beta',
+    ]);
+  });
+
+  it('exposes isQueued() as true inside call-site onSuccess for synthetic HTTP 202 offline-queued responses', async () => {
+    let queuedInFactoryOnSuccess: boolean | undefined;
+    let queuedInCallOnSuccess: boolean | undefined;
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<{ text: string }, WorkerHttpOfflineQueuedResponse>(
+        (body) => ({
+          method: 'POST',
+          url: '/api/messages',
+          body,
+        }),
+        {
+          onSuccess: () => {
+            queuedInFactoryOnSuccess = mutation.isQueued();
+          },
+        },
+      ),
+    );
+
+    const pending = mutation.mutateAsync(
+      { text: 'queued-msg' },
+      {
+        onSuccess: (value, input) => {
+          queuedInCallOnSuccess = mutation.isQueued();
+          expect(value.queued).toBe(true);
+          expect(input).toEqual({ text: 'queued-msg' });
+        },
+      },
+    );
+
+    httpTesting
+      .expectOne('/api/messages')
+      .flush({ queued: true, queueId: 'queue-123' }, { status: 202, statusText: 'Accepted' });
+
+    await pending;
+    expect(queuedInFactoryOnSuccess).toBe(true);
+    expect(queuedInCallOnSuccess).toBe(true);
+  });
+
+  it('suppresses call-site callbacks on superseded, reset, and destroyed workerHttpMutation calls', async () => {
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+
+    const mutation = workerHttpMutation<number, { id: number }>(
+      (id) => ({ method: 'POST', url: `/api/items/${id}` }),
+      { injector: childInjector },
+    );
+
+    const cb1 = vi.fn();
+    const cb2 = vi.fn();
+    const cb3 = vi.fn();
+    const cb4 = vi.fn();
+
+    // Superseded call
+    const p1 = mutation.mutate(1, { onSuccess: cb1, onSettled: cb1 });
+    const req1 = httpTesting.expectOne('/api/items/1');
+    const p2 = mutation.mutate(2, { onSuccess: cb2 });
+    const req2 = httpTesting.expectOne('/api/items/2');
+
+    expect(req1.cancelled).toBe(true);
+    expect(await p1).toBeUndefined();
+    expect(cb1).not.toHaveBeenCalled();
+
+    req2.flush({ id: 2 });
+    expect(await p2).toEqual({ id: 2 });
+    expect(cb2).toHaveBeenCalledWith({ id: 2 }, 2, undefined);
+
+    // Reset call
+    const p3 = mutation.mutate(3, { onSuccess: cb3, onSettled: cb3 });
+    const req3 = httpTesting.expectOne('/api/items/3');
+    mutation.reset();
+    expect(req3.cancelled).toBe(true);
+    expect(await p3).toBeUndefined();
+    expect(cb3).not.toHaveBeenCalled();
+
+    // Destroyed call
+    const p4 = mutation.mutate(4, { onError: cb4, onSettled: cb4 });
+    const req4 = httpTesting.expectOne('/api/items/4');
+    childInjector.destroy();
+    expect(req4.cancelled).toBe(true);
+    expect(await p4).toBeUndefined();
+    expect(cb4).not.toHaveBeenCalled();
+  });
 });
 
 describe('workerHttpMutation — WorkerHttpBackend integration (cache invalidation & offline queue)', () => {

@@ -65,7 +65,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
                     type="text"
                     [value]="feature.properties?.['name'] || ''"
                     (input)="onUpdate(feature.id, { name: $any($event.target).value })"
-                    class="input input-sm input-bordered w-full rounded-xl bg-base-content/5 font-bold focus:border-primary/40 text-base-content"
+                    class="input input-sm input-bordered w-full rounded-xl bg-base-content/5 font-bold focus:border-border-control-primary text-base-content"
                     placeholder="e.g. Area A"
                   />
                 </div>
@@ -83,7 +83,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
                         type="color"
                         [value]="feature.properties?.['strokeColor'] || '#3b82f6'"
                         (input)="onUpdate(feature.id, { strokeColor: $any($event.target).value })"
-                        class="w-10 h-8 rounded-lg cursor-pointer border border-base-content/40 bg-transparent"
+                        class="w-10 h-8 rounded-lg cursor-pointer border border-border-control bg-transparent"
                       />
                       <span class="text-xs font-mono font-bold text-base-content/70">{{
                         feature.properties?.['strokeColor'] || '#3b82f6'
@@ -103,7 +103,7 @@ import { DemoFieldComponent } from '../../shared/demo-field.component';
                         type="color"
                         [value]="feature.properties?.['fillColor'] || '#3b82f6'"
                         (input)="onUpdate(feature.id, { fillColor: $any($event.target).value })"
-                        class="w-10 h-8 rounded-lg cursor-pointer border border-base-content/40 bg-transparent"
+                        class="w-10 h-8 rounded-lg cursor-pointer border border-border-control bg-transparent"
                       />
                       <span class="text-xs font-mono font-bold text-base-content/70">{{
                         feature.properties?.['fillColor'] || '#3b82f6'

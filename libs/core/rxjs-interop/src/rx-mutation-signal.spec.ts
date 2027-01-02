@@ -408,4 +408,98 @@ describe('rxMutationSignal', () => {
     await mutation.mutate('error');
     expect(removeSpies[3]).toHaveBeenCalledWith('abort', addSpies[3].mock.calls[0][1]);
   });
+
+  it('should expose variables(), clear on reset(), and run per-call callbacks with inferred TContext', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const order: string[] = [];
+    const subject = new Subject<string>();
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      rxMutationSignal((_id: number) => subject.asObservable(), {
+        onMutate: (id) => ({ rollbackId: id * 10 }),
+        onSuccess: (val, input, ctx) => {
+          order.push(`factory:success:${val}:${input}:${ctx?.rollbackId}`);
+        },
+        onSettled: (val, _err, input, ctx) => {
+          order.push(`factory:settled:${val}:${input}:${ctx?.rollbackId}`);
+        },
+      }),
+    );
+
+    expect(mutation.variables()).toBeUndefined();
+
+    const p = mutation.mutate(3, {
+      onSuccess: (val, input, ctx) => {
+        const rollbackId: number | undefined = ctx?.rollbackId;
+        order.push(`call:success:${val}:${input}:${rollbackId}`);
+      },
+      onSettled: (val, _err, input, ctx) => {
+        order.push(`call:settled:${val}:${input}:${ctx?.rollbackId}`);
+      },
+    });
+
+    expect(mutation.variables()).toBe(3);
+
+    subject.next('ok-3');
+    subject.complete();
+    expect(await p).toBe('ok-3');
+    expect(mutation.variables()).toBe(3);
+    expect(order).toEqual([
+      'factory:success:ok-3:3:30',
+      'call:success:ok-3:3:30',
+      'factory:settled:ok-3:3:30',
+      'call:settled:ok-3:3:30',
+    ]);
+
+    mutation.reset();
+    expect(mutation.variables()).toBeUndefined();
+  });
+
+  it('should suppress per-call callbacks on superseded, reset, or destroyed Observable calls', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+    const subjects = new Map<number, Subject<string>>();
+
+    let mutation!: ReturnType<typeof rxMutationSignal<number, string>>;
+    runInInjectionContext(childInjector, () => {
+      mutation = rxMutationSignal((id: number) => {
+        const s = new Subject<string>();
+        subjects.set(id, s);
+        return s.asObservable();
+      });
+    });
+
+    const cb1 = vi.fn();
+    const cb2 = vi.fn();
+    const cb3 = vi.fn();
+    const cb4 = vi.fn();
+
+    const p1 = mutation.mutate(1, { onSuccess: cb1, onSettled: cb1 });
+    const p2 = mutation.mutate(2, { onSuccess: cb2 });
+
+    expect(await p1).toBeUndefined();
+    expect(cb1).not.toHaveBeenCalled();
+
+    subjects.get(2)?.next('done-2');
+    subjects.get(2)?.complete();
+    expect(await p2).toBe('done-2');
+    expect(cb2).toHaveBeenCalledWith('done-2', 2, undefined);
+
+    const p3 = mutation.mutate(3, { onSuccess: cb3, onSettled: cb3 });
+    mutation.reset();
+    expect(await p3).toBeUndefined();
+    expect(cb3).not.toHaveBeenCalled();
+
+    const p4 = mutation.mutate(4, { onError: cb4, onSettled: cb4 });
+    childInjector.destroy();
+    expect(await p4).toBeUndefined();
+    expect(cb4).not.toHaveBeenCalled();
+  });
 });

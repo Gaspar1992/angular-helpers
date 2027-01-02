@@ -5,12 +5,23 @@
     "OlRotateControlComponent"
   ],
   "openlayers/core": [
+    "OL_A11Y_CROSSHAIR_STYLE",
+    "OL_A11Y_FOCUS_STYLE",
+    "OL_A11Y_PICKED_STYLE",
+    "OL_A11Y_PRIORITY_DECLARATIVE_LAYER",
+    "OL_A11Y_PRIORITY_DECLARATIVE_MOVE",
+    "OL_A11Y_PRIORITY_INTERACTION",
+    "OL_ACCESSIBILITY_OVERLAY_FLAG",
+    "OlMapAccessibilityCoordinator",
     "OlMapService",
     "OlZoneHelper",
     "clearFeatureSyncCache",
     "createVectorResource",
     "featureToOlFeature",
+    "getArrowKeyDelta",
+    "getDefaultMapAccessibilityCoordinator",
     "getMapViewProjection",
+    "matchesAccessibilityKey",
     "olFeatureToFeature",
     "resolveVectorSourceConfig",
     "syncVectorSourceFeatures"

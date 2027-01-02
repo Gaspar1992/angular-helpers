@@ -245,7 +245,8 @@ describe('AiStructuredJsonWidgetComponent', () => {
     const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-structured-stop-btn"]');
     expect(stopBtn).toBeTruthy();
     expect(stopBtn!.getAttribute('type')).toBe('button');
-    expect(stopBtn!.disabled).toBe(true);
+    expect(stopBtn!.disabled).toBe(false);
+    expect(stopBtn!.getAttribute('aria-disabled')).toBe('true');
     expect(stopBtn!.classList.contains('btn')).toBe(true);
     expect(stopBtn!.classList.contains('btn-outline')).toBe(true);
     expect(stopBtn!.classList.contains('btn-sm')).toBe(true);
@@ -253,5 +254,52 @@ describe('AiStructuredJsonWidgetComponent', () => {
     expect(stopBtn!.classList.contains('border-base-content/20')).toBe(false);
 
     fixture.destroy();
+  });
+
+  it('uses aria-disabled with click guards on Extract JSON, Stop, and Clear buttons and retains focus', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStructuredJsonWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStructuredJsonWidgetComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const extractBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-structured-extract-btn"]',
+      )!;
+      const stopBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-structured-stop-btn"]',
+      )!;
+      const clearBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-structured-clear-btn"]',
+      )!;
+
+      // Clear becomes aria-disabled="true" (never native disabled) and keeps focus
+      clearBtn.focus();
+      clearBtn.click();
+      fixture.detectChanges();
+      expect(clearBtn.disabled).toBe(false);
+      expect(clearBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(clearBtn);
+
+      // Guarded click on aria-disabled Stop is prevented
+      const guardedStop = new MouseEvent('click', { bubbles: true, cancelable: true });
+      stopBtn.dispatchEvent(guardedStop);
+      expect(guardedStop.defaultPrevented).toBe(true);
+
+      // Extract JSON becomes aria-disabled="true" while loading and retains focus
+      extractBtn.focus();
+      extractBtn.click();
+      fixture.detectChanges();
+      expect(extractBtn.disabled).toBe(false);
+      expect(document.activeElement).toBe(extractBtn);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 });

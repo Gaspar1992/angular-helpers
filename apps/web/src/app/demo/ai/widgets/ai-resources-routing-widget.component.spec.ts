@@ -221,23 +221,34 @@ describe('AiResourcesRoutingWidgetComponent', () => {
     });
 
     const retryBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-resource-retry-btn"]');
+    const reloadBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-resource-reload-btn"]',
+    )!;
     expect(retryBtn).toBeTruthy();
     expect(retryBtn?.disabled).toBe(false);
-    retryBtn!.click();
-    fixture.detectChanges();
+    expect(retryBtn?.getAttribute('aria-disabled')).toBeNull();
 
-    await vi.waitFor(() => {
+    document.body.appendChild(host);
+    try {
+      retryBtn!.focus();
+      retryBtn!.click();
       fixture.detectChanges();
-      expect(host.querySelector('[data-testid="ai-resource-status"]')?.textContent).toContain(
-        'resolved',
-      );
-      expect(host.querySelector('[data-testid="ai-resource-error"]')).toBeNull();
-      expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
-        'Recovered bullet summary',
-      );
-    });
 
-    fixture.destroy();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ai-resource-status"]')?.textContent).toContain(
+          'resolved',
+        );
+        expect(host.querySelector('[data-testid="ai-resource-error"]')).toBeNull();
+        expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
+          'Recovered bullet summary',
+        );
+      });
+      expect(document.activeElement).toBe(reloadBtn);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 
   it('shows a loading indicator while loading with empty output and guards Reload and Clear buttons', async () => {
@@ -299,37 +310,51 @@ describe('AiResourcesRoutingWidgetComponent', () => {
       '[data-testid="ai-resource-topic-input"]',
     )!;
 
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeTruthy();
-      expect(reloadBtn.disabled).toBe(true);
-      expect(clearBtn.disabled).toBe(true);
-    });
+    document.body.appendChild(host);
+    try {
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeTruthy();
+        expect(reloadBtn.disabled).toBe(false);
+        expect(reloadBtn.getAttribute('aria-disabled')).toBe('true');
+        expect(clearBtn.disabled).toBe(false);
+        expect(clearBtn.getAttribute('aria-disabled')).toBe('true');
+      });
 
-    resolveFirstChunk!({ done: false, value: 'Deferred result' });
-    await vi.waitFor(() => {
+      resolveFirstChunk!({ done: false, value: 'Deferred result' });
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeNull();
+        expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
+          'Deferred result',
+        );
+        expect(reloadBtn.disabled).toBe(false);
+        expect(reloadBtn.getAttribute('aria-disabled')).toBeNull();
+        expect(clearBtn.disabled).toBe(false);
+        expect(clearBtn.getAttribute('aria-disabled')).toBeNull();
+      });
+
+      clearBtn.focus();
+      clearBtn.click();
       fixture.detectChanges();
-      expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeNull();
-      expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
-        'Deferred result',
-      );
       expect(reloadBtn.disabled).toBe(false);
+      expect(reloadBtn.getAttribute('aria-disabled')).toBe('true');
       expect(clearBtn.disabled).toBe(false);
-    });
+      expect(clearBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(clearBtn);
 
-    clearBtn.click();
-    fixture.detectChanges();
-    expect(reloadBtn.disabled).toBe(true);
-    expect(clearBtn.disabled).toBe(true);
-
-    // Whitespace-only input keeps Reload disabled while allowing Clear
-    topicInput.value = '   ';
-    topicInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(reloadBtn.disabled).toBe(true);
-    expect(clearBtn.disabled).toBe(false);
-
-    fixture.destroy();
+      // Whitespace-only input keeps Reload aria-disabled while allowing Clear
+      topicInput.value = '   ';
+      topicInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(reloadBtn.disabled).toBe(false);
+      expect(reloadBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(clearBtn.disabled).toBe(false);
+      expect(clearBtn.getAttribute('aria-disabled')).toBeNull();
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 
   it('debounces topic input, cancels pending timers on selectTopic/clear, and cleans up on destroy', async () => {

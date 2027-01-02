@@ -220,6 +220,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
       '@angular-helpers/ai/rag',
       '@angular-helpers/ai/tasks',
       '@angular-helpers/ai/testing',
+      '@angular-helpers/ai/utils',
       '@angular-helpers/ai/webgpu',
       '@angular-helpers/ai/webmcp',
     ],

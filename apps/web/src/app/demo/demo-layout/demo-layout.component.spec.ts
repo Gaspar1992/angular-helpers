@@ -925,4 +925,210 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       rafSpy.mockRestore();
     }
   });
+
+  it('focuses the first menuitem on click/Enter/Space toggle, binds aria-controls, and handles Tab/Shift+Tab focus order', () => {
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const demoHeader = host.querySelector('.demo-header') as HTMLElement;
+    const triggers = Array.from(
+      demoHeader.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="Demo sections"] button[aria-haspopup="menu"]',
+      ),
+    );
+    expect(triggers.length).toBe(3);
+    const [securityTrigger, workerHttpTrigger, toolingTrigger] = triggers;
+
+    // Closed trigger has no aria-controls
+    expect(securityTrigger.getAttribute('aria-controls')).toBeNull();
+
+    // Click (and native button Enter/Space activation) opens the menu, binds aria-controls, and focuses first menuitem
+    for (const activation of ['click', 'Enter', ' '] as const) {
+      securityTrigger.focus();
+      if (activation === 'click') {
+        securityTrigger.click();
+      } else {
+        const keyEvent = new KeyboardEvent('keydown', {
+          key: activation,
+          bubbles: true,
+          cancelable: true,
+        });
+        securityTrigger.dispatchEvent(keyEvent);
+        if (!keyEvent.defaultPrevented) {
+          securityTrigger.click();
+        }
+      }
+      fixture.detectChanges();
+
+      const menu = demoHeader.querySelector<HTMLElement>('#desktop-dropdown-menu');
+      expect(menu).not.toBeNull();
+      expect(menu?.getAttribute('role')).toBe('menu');
+      expect(securityTrigger.getAttribute('aria-expanded')).toBe('true');
+      expect(securityTrigger.getAttribute('aria-controls')).toBe('desktop-dropdown-menu');
+      expect(workerHttpTrigger.getAttribute('aria-controls')).toBeNull();
+
+      const firstItem = menu?.querySelector<HTMLAnchorElement>('[role="menuitem"]');
+      expect(firstItem).not.toBeNull();
+      expect(document.activeElement).toBe(firstItem);
+
+      // Shift+Tab inside menu closes it, prevents default, and restores focus to trigger
+      const shiftTabEvent = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      firstItem?.dispatchEvent(shiftTabEvent);
+      fixture.detectChanges();
+
+      expect(shiftTabEvent.defaultPrevented).toBe(true);
+      expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
+      expect(securityTrigger.getAttribute('aria-expanded')).toBe('false');
+      expect(securityTrigger.getAttribute('aria-controls')).toBeNull();
+      expect(document.activeElement).toBe(securityTrigger);
+    }
+
+    // Forward Tab inside Security menu closes it and moves focus to the next subheader control (Worker HTTP)
+    securityTrigger.click();
+    fixture.detectChanges();
+    const securityFirstItem = demoHeader.querySelector<HTMLAnchorElement>(
+      '#desktop-dropdown-menu [role="menuitem"]',
+    );
+    expect(document.activeElement).toBe(securityFirstItem);
+
+    const forwardTabEvent = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    securityFirstItem?.dispatchEvent(forwardTabEvent);
+    fixture.detectChanges();
+
+    expect(forwardTabEvent.defaultPrevented).toBe(true);
+    expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
+    expect(document.activeElement).toBe(workerHttpTrigger);
+
+    // Forward Tab inside the last nav dropdown (Tooling) moves focus to the first action after <nav> (Share LinkedIn)
+    toolingTrigger.click();
+    fixture.detectChanges();
+    const toolingFirstItem = demoHeader.querySelector<HTMLAnchorElement>(
+      '#desktop-dropdown-menu [role="menuitem"]',
+    );
+    expect(document.activeElement).toBe(toolingFirstItem);
+
+    const toolingTabEvent = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    toolingFirstItem?.dispatchEvent(toolingTabEvent);
+    fixture.detectChanges();
+
+    const shareLinkedIn = demoHeader.querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    expect(toolingTabEvent.defaultPrevented).toBe(true);
+    expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
+    expect(document.activeElement).toBe(shareLinkedIn);
+  });
+
+  it('does not steal focus on hover open, enters hover-opened menu on forward Tab, and handles last-item/disconnected trigger edge cases', () => {
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const demoHeader = host.querySelector('.demo-header') as HTMLElement;
+    const triggers = Array.from(
+      demoHeader.querySelectorAll<HTMLButtonElement>(
+        'nav[aria-label="Demo sections"] button[aria-haspopup="menu"]',
+      ),
+    );
+    const [securityTrigger, workerHttpTrigger, toolingTrigger] = triggers;
+    const securityWrapper = securityTrigger.closest('[data-demo-dropdown-root]') as HTMLElement;
+
+    // Hover opening Security must not steal focus from another focused control
+    workerHttpTrigger.focus();
+    expect(document.activeElement).toBe(workerHttpTrigger);
+    securityWrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+
+    expect(securityTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(workerHttpTrigger);
+
+    // Forward Tab on a different trigger does not hijack focus into Security's menu
+    const unrelatedTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    workerHttpTrigger.dispatchEvent(unrelatedTab);
+    expect(unrelatedTab.defaultPrevented).toBe(false);
+
+    // Shift+Tab on the hover-opened trigger does not enter the menu
+    securityTrigger.focus();
+    const triggerShiftTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    securityTrigger.dispatchEvent(triggerShiftTab);
+    expect(triggerShiftTab.defaultPrevented).toBe(false);
+
+    // Forward Tab on the hover-opened trigger moves focus to the first menuitem
+    const triggerTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    securityTrigger.dispatchEvent(triggerTab);
+    fixture.detectChanges();
+
+    const firstItem = demoHeader.querySelector<HTMLAnchorElement>(
+      '#desktop-dropdown-menu [role="menuitem"]',
+    );
+    expect(triggerTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(firstItem);
+
+    // Edge case: trigger is the last focusable control in #desktopHeader -> forward Tab falls back to trigger
+    const actionsContainer = demoHeader.querySelector<HTMLElement>('[data-install-popover-root]');
+    actionsContainer?.setAttribute('hidden', '');
+
+    toolingTrigger.click();
+    fixture.detectChanges();
+    const toolingMenuItem = demoHeader.querySelector<HTMLAnchorElement>(
+      '#desktop-dropdown-menu [role="menuitem"]',
+    );
+    expect(document.activeElement).toBe(toolingMenuItem);
+
+    const fallbackTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    toolingMenuItem?.dispatchEvent(fallbackTab);
+    fixture.detectChanges();
+
+    expect(fallbackTab.defaultPrevented).toBe(true);
+    expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
+    expect(document.activeElement).toBe(toolingTrigger);
+
+    // Edge case: disconnected trigger -> forward Tab closes menu safely without throwing
+    toolingTrigger.click();
+    fixture.detectChanges();
+    const disconnectedMenuItem = demoHeader.querySelector<HTMLAnchorElement>(
+      '#desktop-dropdown-menu [role="menuitem"]',
+    );
+    toolingTrigger.remove();
+
+    const disconnectedTab = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(() => disconnectedMenuItem?.dispatchEvent(disconnectedTab)).not.toThrow();
+    fixture.detectChanges();
+    expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
+  });
 });

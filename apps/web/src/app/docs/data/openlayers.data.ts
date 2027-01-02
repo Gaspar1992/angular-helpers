@@ -335,6 +335,13 @@ export class MapComponent {}`,
         type: 'Style | (feature: Feature) => Style',
         description: 'Style or style function for features',
       },
+      {
+        name: 'accessibility',
+        type: 'boolean | VectorLayerAccessibilityConfig',
+        defaultValue: 'true',
+        description:
+          'Keyboard navigation, activation, and single-pointer relocation config for declarative features. Set false to opt out.',
+      },
     ],
     outputs: [],
     methods: [],
@@ -422,7 +429,14 @@ export class MapComponent {
         type: 'boolean',
         defaultValue: 'false',
         description:
-          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction and accessible move modes.",
+      },
+      {
+        name: 'ariaLabel',
+        type: 'string | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Optional accessible label announced when focusing or moving this feature via keyboard or assistive technology.',
       },
     ],
     outputs: [],
@@ -499,7 +513,14 @@ export class MarkerMapComponent {}`,
         type: 'boolean',
         defaultValue: 'false',
         description:
-          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction and accessible move modes.",
+      },
+      {
+        name: 'ariaLabel',
+        type: 'string | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Optional accessible label announced when focusing or moving this feature via keyboard or assistive technology.',
       },
     ],
     outputs: [],
@@ -583,7 +604,14 @@ export class RouteMapComponent {
         type: 'boolean',
         defaultValue: 'false',
         description:
-          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction and accessible move modes.",
+      },
+      {
+        name: 'ariaLabel',
+        type: 'string | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Optional accessible label announced when focusing or moving this feature via keyboard or assistive technology.',
       },
     ],
     outputs: [],
@@ -677,7 +705,14 @@ export class ZoneMapComponent {
         type: 'boolean',
         defaultValue: 'false',
         description:
-          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction and accessible move modes.",
+      },
+      {
+        name: 'ariaLabel',
+        type: 'string | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Optional accessible label announced when focusing or moving this feature via keyboard or assistive technology.',
       },
     ],
     outputs: [],

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -11,6 +14,7 @@ import {
   resolveReleaseAssetPaths,
   resolveTargetPackages,
   verifyPublishedPackument,
+  verifyTarballReadme,
 } from './publish-packages.mjs';
 import { REQUIRED_README_DISCOVERY_URLS } from './package-metadata-checks.mjs';
 import {
@@ -165,6 +169,81 @@ describe('publish-packages prerelease helpers', () => {
     });
   });
 
+  describe('verifyTarballReadme', () => {
+    const validReadme = [
+      '# @angular-helpers/core',
+      '',
+      ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
+    ].join('\n');
+
+    function createTempTarball(files) {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'angular-helpers-tarball-test-'));
+      const pkgDir = path.join(tmpDir, 'package');
+      fs.mkdirSync(pkgDir, { recursive: true });
+      for (const [relativePath, content] of Object.entries(files)) {
+        const fullPath = path.join(pkgDir, relativePath);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, content, 'utf8');
+      }
+      const tarballPath = path.join(tmpDir, 'test-package.tgz');
+      execFileSync('tar', ['-czf', tarballPath, '-C', tmpDir, 'package']);
+      return { tmpDir, tarballPath };
+    }
+
+    it('succeeds for a packed tarball containing package/README.md with all discovery URLs', async () => {
+      const { tmpDir, tarballPath } = createTempTarball({
+        'package.json': JSON.stringify({ name: '@angular-helpers/core', version: '22.14.0' }),
+        'README.md': validReadme,
+      });
+
+      try {
+        const result = await verifyTarballReadme('@angular-helpers/core@22.14.0', tarballPath, {
+          logger: { log() {}, warn() {}, error() {} },
+        });
+        assert.deepEqual(result, { ok: true, readmeFilename: 'README.md' });
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('fails when package/README.md is missing from the packed tarball', async () => {
+      const { tmpDir, tarballPath } = createTempTarball({
+        'package.json': JSON.stringify({ name: '@angular-helpers/core', version: '22.14.0' }),
+      });
+
+      try {
+        await assert.rejects(
+          () =>
+            verifyTarballReadme('@angular-helpers/core@22.14.0', tarballPath, {
+              logger: { log() {}, warn() {}, error() {} },
+            }),
+          /Pre-publish tarball README verification failed for @angular-helpers\/core@22\.14\.0.*unable to extract package\/README\.md/,
+        );
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('fails when package/README.md in the packed tarball lacks required discovery URLs', async () => {
+      const { tmpDir, tarballPath } = createTempTarball({
+        'package.json': JSON.stringify({ name: '@angular-helpers/core', version: '22.14.0' }),
+        'README.md': '# @angular-helpers/core\n\nNo discovery links here.',
+      });
+
+      try {
+        await assert.rejects(
+          () =>
+            verifyTarballReadme('@angular-helpers/core@22.14.0', tarballPath, {
+              logger: { log() {}, warn() {}, error() {} },
+            }),
+          /Pre-publish tarball README verification failed for @angular-helpers\/core@22\.14\.0.*missing required discovery link "https:\/\/gaspar1992\.github\.io\/angular-helpers\/blog"/,
+        );
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe('verifyPublishedPackument', () => {
     const validReadme = [
       '# @angular-helpers/core',
@@ -172,7 +251,12 @@ describe('publish-packages prerelease helpers', () => {
       ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
     ].join('\n');
 
-    it('succeeds when the published packument has non-empty readme, readmeFilename, and all discovery URLs', async () => {
+    const validDist = {
+      tarball: 'https://registry.npmjs.org/@angular-helpers/core/-/core-22.14.0.tgz',
+      integrity: 'sha512-abcdef1234567890',
+    };
+
+    it('succeeds for stable latest publishes when version, dist-tag, dist metadata, readme, readmeFilename, and discovery URLs are valid', async () => {
       const requestedUrls = [];
       const result = await verifyPublishedPackument('@angular-helpers/core', '22.14.0', {
         retries: 2,
@@ -183,20 +267,85 @@ describe('publish-packages prerelease helpers', () => {
           return new Response(
             JSON.stringify({
               name: '@angular-helpers/core',
+              'dist-tags': { latest: '22.14.0' },
               readme: validReadme,
               readmeFilename: 'README.md',
-              versions: { '22.14.0': { name: '@angular-helpers/core', version: '22.14.0' } },
+              versions: {
+                '22.14.0': {
+                  name: '@angular-helpers/core',
+                  version: '22.14.0',
+                  dist: validDist,
+                },
+              },
             }),
             { status: 200, headers: { 'content-type': 'application/json' } },
           );
         },
       });
 
-      assert.deepEqual(result, { ok: true, readmeFilename: 'README.md' });
+      assert.deepEqual(result, { ok: true, distTag: 'latest', readmeFilename: 'README.md' });
       assert.deepEqual(requestedUrls, ['https://registry.npmjs.org/%40angular-helpers%2Fcore']);
     });
 
-    it('retries across transient CDN propagation lag until version and README are populated', async () => {
+    it('succeeds for prerelease dist-tags when top-level readme and readmeFilename are empty', async () => {
+      const result = await verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
+        retries: 1,
+        retryDelayMs: 0,
+        logger: { log() {}, warn() {}, error() {} },
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              name: '@angular-helpers/ai',
+              'dist-tags': { next: '22.0.0-next.3' },
+              readme: '',
+              readmeFilename: '',
+              versions: {
+                '22.0.0-next.3': {
+                  name: '@angular-helpers/ai',
+                  version: '22.0.0-next.3',
+                  dist: {
+                    tarball:
+                      'https://registry.npmjs.org/@angular-helpers/ai/-/ai-22.0.0-next.3.tgz',
+                    integrity: 'sha512-nextintegrityhash',
+                  },
+                },
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      });
+
+      assert.deepEqual(result, { ok: true, distTag: 'next', readmeFilename: '' });
+    });
+
+    it('fails for prerelease dist-tags when dist-tag does not match or dist metadata is missing', async () => {
+      await assert.rejects(
+        () =>
+          verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
+            retries: 0,
+            retryDelayMs: 0,
+            logger: { log() {}, warn() {}, error() {} },
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  name: '@angular-helpers/ai',
+                  'dist-tags': { next: '22.0.0-next.2' },
+                  versions: {
+                    '22.0.0-next.3': {
+                      name: '@angular-helpers/ai',
+                      version: '22.0.0-next.3',
+                      dist: {},
+                    },
+                  },
+                }),
+                { status: 200 },
+              ),
+          }),
+        /Published npm dist-tag "next" for @angular-helpers\/ai is "22\.0\.0-next\.2" instead of "22\.0\.0-next\.3".*missing "dist\.tarball".*missing "dist\.integrity"/,
+      );
+    });
+
+    it('retries across transient CDN propagation lag until version, dist-tag, dist metadata, and README are populated', async () => {
       const delays = [];
       let attempts = 0;
       const responses = [
@@ -204,6 +353,7 @@ describe('publish-packages prerelease helpers', () => {
         new Response(
           JSON.stringify({
             name: '@angular-helpers/core',
+            'dist-tags': {},
             readme: '',
             readmeFilename: '',
             versions: {},
@@ -213,18 +363,20 @@ describe('publish-packages prerelease helpers', () => {
         new Response(
           JSON.stringify({
             name: '@angular-helpers/core',
+            'dist-tags': { latest: '22.14.0' },
             readme: '',
             readmeFilename: '',
-            versions: { '22.14.0': {} },
+            versions: { '22.14.0': { dist: validDist } },
           }),
           { status: 200 },
         ),
         new Response(
           JSON.stringify({
             name: '@angular-helpers/core',
+            'dist-tags': { latest: '22.14.0' },
             readme: validReadme,
             readmeFilename: 'README.md',
-            versions: { '22.14.0': {} },
+            versions: { '22.14.0': { dist: validDist } },
           }),
           { status: 200 },
         ),
@@ -241,11 +393,12 @@ describe('publish-packages prerelease helpers', () => {
       });
 
       assert.equal(result.ok, true);
+      assert.equal(result.distTag, 'latest');
       assert.equal(attempts, 4);
       assert.deepEqual(delays, [100, 200, 400]);
     });
 
-    it('fails after retries when readme or readmeFilename is empty or discovery URLs are missing', async () => {
+    it('fails after retries when stable readme/readmeFilename is empty, discovery URLs are missing, or dist metadata is missing', async () => {
       await assert.rejects(
         () =>
           verifyPublishedPackument('@angular-helpers/core', '22.14.0', {
@@ -256,9 +409,10 @@ describe('publish-packages prerelease helpers', () => {
               new Response(
                 JSON.stringify({
                   name: '@angular-helpers/core',
+                  'dist-tags': { latest: '22.14.0' },
                   readme: '',
                   readmeFilename: '',
-                  versions: { '22.14.0': {} },
+                  versions: { '22.14.0': { dist: validDist } },
                 }),
                 { status: 200 },
               ),
@@ -276,113 +430,36 @@ describe('publish-packages prerelease helpers', () => {
               new Response(
                 JSON.stringify({
                   name: '@angular-helpers/core',
+                  'dist-tags': { latest: '22.14.0' },
                   readme: '# @angular-helpers/core\n\nNo discovery links here.',
                   readmeFilename: 'README.md',
-                  versions: { '22.14.0': {} },
+                  versions: { '22.14.0': { dist: validDist } },
                 }),
                 { status: 200 },
               ),
           }),
         /missing required discovery link "https:\/\/gaspar1992\.github\.io\/angular-helpers\/blog"/,
       );
-    });
 
-    it('succeeds with a warning on a prerelease publish when top-level packument readme is empty or stale', async () => {
-      const warnings = [];
-      const logs = [];
-      const result = await verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
-        retries: 1,
-        retryDelayMs: 0,
-        logger: {
-          log(message) {
-            logs.push(message);
-          },
-          warn(message) {
-            warnings.push(message);
-          },
-          error() {},
-        },
-        fetchImpl: async () =>
-          new Response(
-            JSON.stringify({
-              name: '@angular-helpers/ai',
-              readme: '',
-              readmeFilename: '',
-              versions: {
-                '22.0.0-next.3': { name: '@angular-helpers/ai', version: '22.0.0-next.3' },
-              },
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      });
-
-      assert.deepEqual(result, { ok: true, readmeFilename: '', warned: true });
-      assert.equal(warnings.length, 1);
-      assert.match(warnings[0], /@angular-helpers\/ai@22\.0\.0-next\.3/);
-      assert.match(warnings[0], /dist-tag: next/);
-      assert.match(warnings[0], /empty "readme"/);
-      assert.equal(logs.length, 0);
-    });
-
-    it('validates versionDoc readme on a prerelease publish without warning when valid', async () => {
-      const warnings = [];
-      const logs = [];
-      const result = await verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
-        retries: 1,
-        retryDelayMs: 0,
-        logger: {
-          log(message) {
-            logs.push(message);
-          },
-          warn(message) {
-            warnings.push(message);
-          },
-          error() {},
-        },
-        fetchImpl: async () =>
-          new Response(
-            JSON.stringify({
-              name: '@angular-helpers/ai',
-              readme: '',
-              readmeFilename: '',
-              versions: {
-                '22.0.0-next.3': {
-                  name: '@angular-helpers/ai',
-                  version: '22.0.0-next.3',
-                  readme: validReadme,
-                  readmeFilename: 'README.md',
-                },
-              },
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      });
-
-      assert.deepEqual(result, { ok: true, readmeFilename: 'README.md' });
-      assert.equal(warnings.length, 0);
-      assert.equal(logs.length, 1);
-      assert.match(logs[0], /Verified npm packument README and discovery links for prerelease/);
-    });
-
-    it('still fails on a prerelease publish if the published version is not visible in the packument', async () => {
       await assert.rejects(
         () =>
-          verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
-            retries: 1,
+          verifyPublishedPackument('@angular-helpers/core', '22.14.0', {
+            retries: 0,
             retryDelayMs: 0,
             logger: { log() {}, warn() {}, error() {} },
             fetchImpl: async () =>
               new Response(
                 JSON.stringify({
-                  name: '@angular-helpers/ai',
-                  readme: '',
-                  readmeFilename: '',
-                  versions: {},
+                  name: '@angular-helpers/core',
+                  'dist-tags': { latest: '22.13.0' },
+                  readme: validReadme,
+                  readmeFilename: 'README.md',
+                  versions: { '22.14.0': {} },
                 }),
                 { status: 200 },
               ),
           }),
-        /Post-publish packument verification failed for @angular-helpers\/ai@22\.0\.0-next\.3.*not yet visible in npm packument/,
+        /Published npm dist-tag "latest" for @angular-helpers\/core is "22\.13\.0" instead of "22\.14\.0".*missing "dist\.tarball".*missing "dist\.integrity"/,
       );
     });
   });
@@ -694,12 +771,12 @@ function createPublishHarness({
   existingDist = [],
   existingAssets = [],
   onCommand,
+  onTar,
   fetchImpl,
 }) {
   const rootDir = '/workspace';
   const calls = [];
   const logs = [];
-  const warnings = [];
   const errors = [];
   const outputs = [];
   const validReadme = [
@@ -717,12 +794,24 @@ function createPublishHarness({
     const decodedName = decodeURIComponent(encodedName);
     const manifest = manifestByName.get(decodedName);
     const version = manifest?.version ?? '0.0.0';
+    const distTag = resolveNpmDistTag(version);
+    const isLatest = distTag === 'latest';
     return new Response(
       JSON.stringify({
         name: decodedName,
-        readme: validReadme,
-        readmeFilename: 'README.md',
-        versions: { [version]: { name: decodedName, version } },
+        'dist-tags': { [distTag]: version },
+        readme: isLatest ? validReadme : '',
+        readmeFilename: isLatest ? 'README.md' : '',
+        versions: {
+          [version]: {
+            name: decodedName,
+            version,
+            dist: {
+              tarball: `https://registry.npmjs.org/${decodedName}/-/${getTarballFilename(decodedName, version)}`,
+              integrity: 'sha512-testintegrity',
+            },
+          },
+        },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     );
@@ -752,15 +841,18 @@ function createPublishHarness({
 
   const runCmd = async (command, args, options = {}) => {
     calls.push({ command, args, options });
+    if (command === 'tar' && args[0] === '-xOzf' && args[2] === 'package/README.md') {
+      if (typeof onTar === 'function') {
+        return onTar(args[1], options);
+      }
+      return { code: 0, stdout: validReadme, stderr: '' };
+    }
     return onCommand(command, args, options);
   };
 
   const logger = {
     log(message) {
       logs.push(message);
-    },
-    warn(message) {
-      warnings.push(message);
     },
     error(message) {
       errors.push(message);
@@ -785,7 +877,6 @@ function createPublishHarness({
     },
     calls,
     logs,
-    warnings,
     errors,
     outputs,
   };
@@ -1047,6 +1138,10 @@ describe('main publish workflow', () => {
             cwd: undefined,
           },
           {
+            cmd: ['tar', '-xOzf', path.resolve('/workspace', coreTarballRel), 'package/README.md'],
+            cwd: undefined,
+          },
+          {
             cmd: [
               'npm',
               'publish',
@@ -1059,6 +1154,15 @@ describe('main publish workflow', () => {
           },
           {
             cmd: ['npm', 'view', '@angular-helpers/testing@22.14.0-next.1', 'version'],
+            cwd: undefined,
+          },
+          {
+            cmd: [
+              'tar',
+              '-xOzf',
+              path.resolve('/workspace', testingTarballRel),
+              'package/README.md',
+            ],
             cwd: undefined,
           },
           {
@@ -1482,11 +1586,172 @@ describe('main publish workflow', () => {
     ]);
   });
 
-  it('aborts remaining packages and flushes published_tarballs when post-publish packument verification fails', async () => {
+  it('fails before npm publish in both dry-run and live runs when packed tarball README is missing or lacks discovery URLs', async () => {
+    const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+
+    for (const isDryRun of [true, false]) {
+      const missingReadmeHarness = createPublishHarness({
+        packages: ['core'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.14.0' },
+        },
+        existingDist: ['core'],
+        existingAssets: [coreTarballRel, coreChecksumsRel],
+        onTar() {
+          return { code: 2, stdout: '', stderr: 'tar: package/README.md: Not found in archive' };
+        },
+        onCommand(command, args) {
+          if (command === 'npm' && args[0] === 'view') {
+            return { code: 1, stdout: '', stderr: 'npm error code E404' };
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      await assert.rejects(
+        () =>
+          main({
+            ...missingReadmeHarness.options,
+            targetPkg: 'all',
+            isDryRun,
+            requireTarballs: true,
+          }),
+        /Pre-publish tarball README verification failed for @angular-helpers\/core@22\.14\.0.*unable to extract package\/README\.md/,
+      );
+      assert.equal(
+        missingReadmeHarness.calls.some((c) => c.command === 'npm' && c.args[0] === 'publish'),
+        false,
+        `Expected npm publish not to run when tarball README is missing (isDryRun=${isDryRun}).`,
+      );
+
+      const missingLinksHarness = createPublishHarness({
+        packages: ['core'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.14.0' },
+        },
+        existingDist: ['core'],
+        existingAssets: [coreTarballRel, coreChecksumsRel],
+        onTar() {
+          return { code: 0, stdout: '# @angular-helpers/core\n\nNo links.', stderr: '' };
+        },
+        onCommand(command, args) {
+          if (command === 'npm' && args[0] === 'view') {
+            return { code: 1, stdout: '', stderr: 'npm error code E404' };
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      await assert.rejects(
+        () =>
+          main({
+            ...missingLinksHarness.options,
+            targetPkg: 'all',
+            isDryRun,
+            requireTarballs: true,
+          }),
+        /Pre-publish tarball README verification failed for @angular-helpers\/core@22\.14\.0.*missing required discovery link/,
+      );
+      assert.equal(
+        missingLinksHarness.calls.some((c) => c.command === 'npm' && c.args[0] === 'publish'),
+        false,
+        `Expected npm publish not to run when tarball README lacks discovery URLs (isDryRun=${isDryRun}).`,
+      );
+    }
+  });
+
+  it('creates GitHub Release before running post-publish packument verification and completes multi-package prerelease batches without top-level packument README', async () => {
+    const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.0.0-next.3.tgz';
+    const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+    const aiTarballRel = 'dist/release-tarballs/ai/angular-helpers-ai-22.0.0-next.3.tgz';
+    const aiChecksumsRel = 'dist/release-tarballs/ai/SHA256SUMS';
+    const events = [];
+
+    const harness = createPublishHarness({
+      packages: ['core', 'ai'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.0.0-next.3' },
+        ai: { name: '@angular-helpers/ai', version: '22.0.0-next.3' },
+      },
+      existingDist: ['core', 'ai'],
+      existingAssets: [coreTarballRel, coreChecksumsRel, aiTarballRel, aiChecksumsRel],
+      fetchImpl: async (url) => {
+        const decodedName = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
+        events.push(`verify:${decodedName}`);
+        return new Response(
+          JSON.stringify({
+            name: decodedName,
+            'dist-tags': { next: '22.0.0-next.3' },
+            readme: '',
+            readmeFilename: '',
+            versions: {
+              '22.0.0-next.3': {
+                name: decodedName,
+                version: '22.0.0-next.3',
+                dist: {
+                  tarball: `https://registry.npmjs.org/${decodedName}/-/${getTarballFilename(decodedName, '22.0.0-next.3')}`,
+                  integrity: 'sha512-nextintegrity',
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      },
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          events.push('npm-publish');
+          return { code: 0, stdout: 'published', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 1, stdout: '', stderr: 'release not found' };
+        }
+        if (command === 'git' && args[0] === 'tag') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'git' && args[0] === 'log') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+          events.push(`gh-release:${args[2]}`);
+          return { code: 0, stdout: 'created', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: false });
+
+    assert.deepEqual(result.publishedPackages, ['core', 'ai']);
+    assert.deepEqual(result.publishedTarballs, [coreTarballRel, aiTarballRel]);
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: 'core,ai' },
+      { name: 'published_tarballs', value: `${coreTarballRel},${aiTarballRel}` },
+    ]);
+    assert.deepEqual(events, [
+      'npm-publish',
+      'gh-release:@angular-helpers/core@22.0.0-next.3',
+      'verify:@angular-helpers/core',
+      'npm-publish',
+      'gh-release:@angular-helpers/ai@22.0.0-next.3',
+      'verify:@angular-helpers/ai',
+    ]);
+  });
+
+  it('creates GitHub Releases, continues publishing remaining packages, flushes all tarballs, and rejects with an aggregated error when post-publish packument verification fails', async () => {
     const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
     const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
     const testingTarballRel = 'dist/release-tarballs/testing/angular-helpers-testing-22.14.0.tgz';
     const testingChecksumsRel = 'dist/release-tarballs/testing/SHA256SUMS';
+    const validReadme = [
+      '# @angular-helpers/testing',
+      '',
+      ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
+    ].join('\n');
 
     const harness = createPublishHarness({
       packages: ['core', 'testing'],
@@ -1496,96 +1761,44 @@ describe('main publish workflow', () => {
       },
       existingDist: ['core', 'testing'],
       existingAssets: [coreTarballRel, coreChecksumsRel, testingTarballRel, testingChecksumsRel],
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({
-            name: '@angular-helpers/core',
-            readme: '',
-            readmeFilename: '',
-            versions: { '22.14.0': {} },
-          }),
-          { status: 200 },
-        ),
-      onCommand(command, args) {
-        if (command === 'npm' && args[0] === 'view') {
-          return { code: 1, stdout: '', stderr: 'npm error code E404' };
-        }
-        if (command === 'npm' && args[0] === 'publish') {
-          return { code: 0, stdout: 'published', stderr: '' };
-        }
-        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
-      },
-    });
-
-    await assert.rejects(
-      () => main({ ...harness.options, targetPkg: 'all', isDryRun: false }),
-      /Post-publish packument verification failed for @angular-helpers\/core@22\.14\.0/,
-    );
-
-    assert.deepEqual(harness.outputs, [
-      { name: 'published_packages', value: 'core' },
-      { name: 'published_tarballs', value: coreTarballRel },
-    ]);
-    assert.equal(
-      harness.calls.some((c) => c.args.some((arg) => arg.includes('@angular-helpers/testing'))),
-      false,
-    );
-  });
-
-  it('completes a batch publish with a -next prerelease before stable packages when prerelease top-level readme is empty', async () => {
-    const aiTarballRel = 'dist/release-tarballs/ai/angular-helpers-ai-22.0.0-next.3.tgz';
-    const aiChecksumsRel = 'dist/release-tarballs/ai/SHA256SUMS';
-    const browserTarballRel =
-      'dist/release-tarballs/browser-web-apis/angular-helpers-browser-web-apis-22.13.0.tgz';
-    const browserChecksumsRel = 'dist/release-tarballs/browser-web-apis/SHA256SUMS';
-    const schematicsTarballRel =
-      'dist/release-tarballs/schematics/angular-helpers-schematics-1.0.3.tgz';
-    const schematicsChecksumsRel = 'dist/release-tarballs/schematics/SHA256SUMS';
-
-    const validReadme = [
-      '# @angular-helpers',
-      '',
-      ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
-    ].join('\n');
-
-    const harness = createPublishHarness({
-      packages: ['ai', 'browser-web-apis', 'schematics'],
-      manifests: {
-        ai: { name: '@angular-helpers/ai', version: '22.0.0-next.3' },
-        'browser-web-apis': { name: '@angular-helpers/browser-web-apis', version: '22.13.0' },
-        schematics: { name: '@angular-helpers/schematics', version: '1.0.3' },
-      },
-      existingDist: ['ai', 'browser-web-apis', 'schematics'],
-      existingAssets: [
-        aiTarballRel,
-        aiChecksumsRel,
-        browserTarballRel,
-        browserChecksumsRel,
-        schematicsTarballRel,
-        schematicsChecksumsRel,
-      ],
       fetchImpl: async (url) => {
         const decodedName = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
-        if (decodedName === '@angular-helpers/ai') {
+        if (decodedName === '@angular-helpers/core') {
           return new Response(
             JSON.stringify({
-              name: decodedName,
+              name: '@angular-helpers/core',
+              'dist-tags': { latest: '22.14.0' },
               readme: '',
               readmeFilename: '',
-              versions: { '22.0.0-next.3': { name: decodedName, version: '22.0.0-next.3' } },
+              versions: {
+                '22.14.0': {
+                  dist: {
+                    tarball: 'https://registry.npmjs.org/@angular-helpers/core/-/core-22.14.0.tgz',
+                    integrity: 'sha512-coreintegrity',
+                  },
+                },
+              },
             }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
+            { status: 200 },
           );
         }
-        const version = decodedName === '@angular-helpers/schematics' ? '1.0.3' : '22.13.0';
         return new Response(
           JSON.stringify({
-            name: decodedName,
+            name: '@angular-helpers/testing',
+            'dist-tags': { latest: '22.14.0' },
             readme: validReadme,
             readmeFilename: 'README.md',
-            versions: { [version]: { name: decodedName, version } },
+            versions: {
+              '22.14.0': {
+                dist: {
+                  tarball:
+                    'https://registry.npmjs.org/@angular-helpers/testing/-/testing-22.14.0.tgz',
+                  integrity: 'sha512-testingintegrity',
+                },
+              },
+            },
           }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
+          { status: 200 },
         );
       },
       onCommand(command, args) {
@@ -1611,17 +1824,23 @@ describe('main publish workflow', () => {
       },
     });
 
-    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: false });
+    await assert.rejects(
+      () => main({ ...harness.options, targetPkg: 'all', isDryRun: false }),
+      /Post-publish packument verification failed for 1 package\(s\) \(@angular-helpers\/core@22\.14\.0\): Post-publish packument verification failed for @angular-helpers\/core@22\.14\.0/,
+    );
 
-    assert.deepEqual(result.publishedPackages, ['ai', 'browser-web-apis', 'schematics']);
-    assert.deepEqual(result.publishedTarballs, [
-      aiTarballRel,
-      browserTarballRel,
-      schematicsTarballRel,
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: 'core,testing' },
+      { name: 'published_tarballs', value: `${coreTarballRel},${testingTarballRel}` },
     ]);
-    assert.equal(harness.warnings.length, 1);
-    assert.match(harness.warnings[0], /@angular-helpers\/ai@22\.0\.0-next\.3/);
-    assert.match(harness.warnings[0], /dist-tag: next/);
+
+    const ghCreateTags = harness.calls
+      .filter((c) => c.command === 'gh' && c.args[0] === 'release' && c.args[1] === 'create')
+      .map((c) => c.args[2]);
+    assert.deepEqual(ghCreateTags, [
+      '@angular-helpers/core@22.14.0',
+      '@angular-helpers/testing@22.14.0',
+    ]);
   });
 
   describe('resolveTargetPackages and targeted publishing', () => {

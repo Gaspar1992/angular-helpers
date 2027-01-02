@@ -4,15 +4,19 @@
     "aiAvailabilityRank",
     "buildAiProbeAvailabilityOptions",
     "collectRegisteredAiProviders",
+    "createAbortErrorFromReason",
+    "createAbortErrorFromSignal",
     "createAiProviderProbeManager",
     "createAiSessionWithFailover",
     "createAiTelemetryMiddleware",
     "executeAiTool",
+    "isAbortError",
     "isReadyFirstRouting",
     "isStandardSchema",
     "orderAiProviderCandidates",
     "resolveAiProviderFromCandidates",
     "resolveJsonSchemaConstraint",
+    "sleepWithAbort",
     "validateAiSchema",
     "validateJsonSchema",
     "wrapAiProvider",
@@ -30,5 +34,15 @@
     "translateAdkEventToFrames",
     "validateAdkRequest"
   ],
-  "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"]
+  "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"],
+  "ai/utils": [
+    "createAbortErrorFromReason",
+    "createAbortErrorFromSignal",
+    "isAbortError",
+    "isStandardSchema",
+    "resolveJsonSchemaConstraint",
+    "sleepWithAbort",
+    "validateAiSchema",
+    "validateJsonSchema"
+  ]
 }

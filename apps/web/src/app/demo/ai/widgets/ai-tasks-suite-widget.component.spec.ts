@@ -185,35 +185,50 @@ describe('AiTasksSuiteWidgetComponent', () => {
     const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-stop-btn"]')!;
     const resetBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-clear-btn"]')!;
 
-    // Initially idle with no output -> Reset is disabled
-    expect(resetBtn.disabled).toBe(true);
+    document.body.appendChild(host);
+    try {
+      // Initially idle with no output -> Reset is aria-disabled (never native disabled)
+      expect(resetBtn.disabled).toBe(false);
+      expect(resetBtn.getAttribute('aria-disabled')).toBe('true');
 
-    runBtn.click();
-    fixture.detectChanges();
-
-    // Wait for partial output while still generating so Stop and Reset states can be verified
-    await vi.waitFor(() => {
+      runBtn.click();
       fixture.detectChanges();
-      expect(stopBtn.disabled).toBe(false);
-      expect(stopBtn.getAttribute('aria-disabled')).toBeNull();
-      expect(resetBtn.disabled).toBe(true);
-      expect(
-        host.querySelector('[data-testid="ai-tasks-text-output"]')?.textContent?.trim().length,
-      ).toBeGreaterThan(0);
-    });
 
-    stopBtn.click();
-    fixture.detectChanges();
-    expect(announceSpy).toHaveBeenCalledWith('Summarize task stopped.');
-    expect(resetBtn.disabled).toBe(false);
+      // Wait for partial output while still generating so Stop and Reset states can be verified
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(stopBtn.disabled).toBe(false);
+        expect(stopBtn.getAttribute('aria-disabled')).toBeNull();
+        expect(resetBtn.disabled).toBe(false);
+        expect(resetBtn.getAttribute('aria-disabled')).toBe('true');
+        expect(
+          host.querySelector('[data-testid="ai-tasks-text-output"]')?.textContent?.trim().length,
+        ).toBeGreaterThan(0);
+      });
 
-    announceSpy.mockClear();
-    resetBtn.click();
-    fixture.detectChanges();
-    expect(announceSpy).toHaveBeenCalledWith('Summarize task reset.');
-    expect(resetBtn.disabled).toBe(true);
+      stopBtn.click();
+      fixture.detectChanges();
+      expect(announceSpy).toHaveBeenCalledWith('Summarize task stopped.');
+      expect(resetBtn.disabled).toBe(false);
+      expect(resetBtn.getAttribute('aria-disabled')).toBeNull();
 
-    fixture.destroy();
+      announceSpy.mockClear();
+      resetBtn.focus();
+      resetBtn.click();
+      fixture.detectChanges();
+      expect(announceSpy).toHaveBeenCalledWith('Summarize task reset.');
+      expect(resetBtn.disabled).toBe(false);
+      expect(resetBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(resetBtn);
+
+      // Guarded click on aria-disabled Reset is prevented
+      const guardedReset = new MouseEvent('click', { bubbles: true, cancelable: true });
+      resetBtn.dispatchEvent(guardedReset);
+      expect(guardedReset.defaultPrevented).toBe(true);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 
   it('aborts in-flight task on mode switch without misattributing completion and preserves active mode state on repeat click', async () => {

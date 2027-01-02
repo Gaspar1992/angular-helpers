@@ -442,15 +442,17 @@ export class FocusTrackerComponent {
     notes: [
       'Supports static Elements, ElementRef, and reactive Signal<ElementRef | Element | undefined> targets such as viewChild().',
       'Pass options.ignore with CSS selectors, Elements, ElementRefs, or Signals (e.g., a trigger button) to exclude clicks from firing the handler.',
-      'Returns an idempotent cleanup function and automatically removes document listeners on DestroyRef teardown.',
+      'In click mode, ignores pointer drags that start inside the target or ignored elements while preserving keyboard/programmatic clicks (event.detail === 0).',
+      'Set options.detectIframe to true to also trigger the handler with a FocusEvent when window focus moves to an outside embedded iframe.',
+      'Returns an idempotent cleanup function and automatically removes document and window listeners on DestroyRef teardown.',
     ],
     methods: [
       {
         name: 'injectClickOutside',
         signature:
-          'injectClickOutside(target: ElementInput, handler: (event: MouseEvent | PointerEvent) => void, options?: ClickOutsideOptions): EventListenerCleanup',
+          'injectClickOutside(target: ElementInput, handler: (event: MouseEvent | PointerEvent | FocusEvent) => void, options?: ClickOutsideOptions): EventListenerCleanup',
         description:
-          'Registers a document listener that invokes handler when clicks occur outside the target element.',
+          'Registers document (and optional window blur) listeners that invoke handler when clicks occur outside the target element.',
         returns: 'EventListenerCleanup',
       },
     ],
@@ -475,6 +477,12 @@ export class FocusTrackerComponent {
           name: 'capture',
           type: 'boolean',
           description: 'Whether to listen in the capture phase (default: true).',
+        },
+        {
+          name: 'detectIframe',
+          type: 'boolean',
+          description:
+            'Whether to detect clicks inside outside embedded iframes via window blur focus checks (default: false).',
         },
       ],
       example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';

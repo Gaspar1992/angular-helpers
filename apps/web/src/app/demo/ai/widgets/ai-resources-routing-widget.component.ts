@@ -14,6 +14,7 @@ import {
   type AiRoutingPolicy,
 } from '@angular-helpers/ai';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
 
@@ -77,7 +78,7 @@ const PROVIDER_DRIVERS = [
 @Component({
   selector: 'app-ai-resources-routing-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, FocusHandoffDirective],
   host: { class: 'block' },
   template: `
     <div
@@ -149,8 +150,8 @@ const PROVIDER_DRIVERS = [
                 <button
                   type="button"
                   class="btn btn-primary btn-sm font-semibold"
-                  [disabled]="!canReload()"
-                  (click)="reload()"
+                  [attr.aria-disabled]="!canReload() ? 'true' : null"
+                  (click)="reload($event)"
                   data-testid="ai-resource-reload-btn"
                 >
                   Reload
@@ -167,8 +168,8 @@ const PROVIDER_DRIVERS = [
                 <button
                   type="button"
                   class="btn btn-outline btn-error btn-sm font-semibold"
-                  [disabled]="!canClear()"
-                  (click)="clear()"
+                  [attr.aria-disabled]="!canClear() ? 'true' : null"
+                  (click)="clear($event)"
                   data-testid="ai-resource-clear-btn"
                 >
                   Clear
@@ -199,8 +200,9 @@ const PROVIDER_DRIVERS = [
                 <button
                   type="button"
                   class="btn btn-xs btn-outline btn-error shrink-0"
-                  [disabled]="!canReload()"
-                  (click)="reload()"
+                  [attr.aria-disabled]="!canReload() ? 'true' : null"
+                  [appFocusHandoff]="retryFocusTargets"
+                  (click)="reload($event)"
                   data-testid="ai-resource-retry-btn"
                 >
                   Retry
@@ -317,6 +319,10 @@ export class AiResourcesRoutingWidgetComponent {
   protected readonly policies = ROUTING_POLICIES;
   protected readonly topicPresets = TOPIC_PRESETS;
   protected readonly providerDrivers = PROVIDER_DRIVERS;
+  protected readonly retryFocusTargets: readonly string[] = [
+    '[data-testid="ai-resource-reload-btn"]',
+    '#ai-resource-topic-input',
+  ];
 
   protected readonly topicInput = signal<string>(TOPIC_PRESETS[0]);
   protected readonly topic = signal<string>(TOPIC_PRESETS[0]);
@@ -498,7 +504,11 @@ export class AiResourcesRoutingWidgetComponent {
 
   protected readonly isStopDisabled = computed(() => !this.activeResource().isLoading());
 
-  protected async reload(): Promise<void> {
+  protected async reload(event?: Event): Promise<void> {
+    if (!this.canReload()) {
+      event?.preventDefault();
+      return;
+    }
     this.clearDebounceTimer();
     const nextTopic = this.topicInput();
     if (this.topic() !== nextTopic) {
@@ -530,7 +540,11 @@ export class AiResourcesRoutingWidgetComponent {
     this.liveAnnouncer.announce('AI resource stopped.');
   }
 
-  protected clear(): void {
+  protected clear(event?: Event): void {
+    if (!this.canClear()) {
+      event?.preventDefault();
+      return;
+    }
     this.clearDebounceTimer();
     const res = this.activeResource();
     const prevStatus = res.status();

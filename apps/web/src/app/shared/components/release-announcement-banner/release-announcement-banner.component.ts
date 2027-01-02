@@ -6,6 +6,7 @@ import {
 } from '../../../core/services/global-banner-coordinator.service';
 import { LocaleService } from '../../../core/services/locale.service';
 import { GENERATED_METADATA } from '../../../core/config/packages.generated';
+import { FocusHandoffDirective } from '../../directives/focus-handoff.directive';
 
 export { RELEASE_BANNER_STORAGE_KEY };
 export const RELEASE_MIGRATION_GUIDE_URL =
@@ -26,7 +27,7 @@ function formatReleaseTag(version: string): string {
 @Component({
   selector: 'app-release-announcement-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, FocusHandoffDirective],
   template: `
     @if (visible()) {
       <aside
@@ -58,6 +59,7 @@ function formatReleaseTag(version: string): string {
           </div>
           <button
             type="button"
+            [appFocusHandoff]="dismissFocusTargets"
             (click)="dismiss()"
             [attr.aria-label]="locale.messages().releaseBanner.dismissAriaLabel"
             class="a11y-target-min inline-flex items-center justify-center rounded-lg text-base-content/70 hover:text-base-content hover:bg-base-300/60 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -88,6 +90,10 @@ export class ReleaseAnnouncementBannerComponent {
   protected readonly currentReleaseLabel = formatReleaseTag(GENERATED_METADATA.version);
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
   protected readonly visible = this.bannerCoordinator.releaseAnnouncementEligible;
+  protected readonly dismissFocusTargets: readonly string[] = [
+    '[data-testid="global-banner-slot"] a[href], [data-testid="global-banner-slot"] button:not([disabled])',
+    '#main-content',
+  ];
 
   dismiss(): void {
     this.bannerCoordinator.dismiss('release-announcement');

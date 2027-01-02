@@ -4,6 +4,7 @@ import {
   AI_MIDDLEWARE,
   type AiEmbeddingProvider,
   type AiFeature,
+  ɵresolveDiAiInterceptors,
 } from '@angular-helpers/ai';
 import type {
   AiRegisteredEmbeddingProvider,
@@ -13,7 +14,6 @@ import type {
 import {
   applyDiEmbeddingInterceptors,
   createFailoverEmbeddingProvider,
-  resolveEmbeddingInterceptors,
 } from '../utils/embedding-interceptors';
 
 /** DI token for the default `AiEmbeddingProvider` configured via `withEmbeddingProvider()`. */
@@ -49,7 +49,7 @@ function createRegisteredEmbeddingProviderFactory(
     const rawProvider =
       typeof providerOrFactory === 'function' ? providerOrFactory() : providerOrFactory;
     const resolvedId = explicitId ?? rawProvider.id ?? 'embedding';
-    const interceptors = resolveEmbeddingInterceptors(
+    const interceptors = ɵresolveDiAiInterceptors(
       inject(AI_INTERCEPTORS, { optional: true }),
       inject(AI_MIDDLEWARE, { optional: true }),
     );
@@ -193,7 +193,7 @@ export function resolveInjectedEmbeddingProvider(
 ): AiEmbeddingProvider | null {
   const diProvider = inject(AI_EMBEDDING_PROVIDER, { optional: true });
   const diProviders = inject(AI_EMBEDDING_PROVIDERS, { optional: true });
-  const interceptors = resolveEmbeddingInterceptors(
+  const interceptors = ɵresolveDiAiInterceptors(
     inject(AI_INTERCEPTORS, { optional: true }),
     inject(AI_MIDDLEWARE, { optional: true }),
   );

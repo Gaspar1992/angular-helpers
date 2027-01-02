@@ -20,6 +20,7 @@ import {
   type RoleDefinition,
   type RoleQueryContext,
 } from './dom-a11y.internal';
+import { defaultEventWrapper } from './mounted-fixtures.internal';
 import { prettyDOM } from './pretty-dom';
 import { waitFor, type WaitForOptions } from './wait-for';
 
@@ -63,6 +64,8 @@ export interface TestingConfig {
   defaultIgnore: string;
   /** Factory that builds the `Error` thrown when a query fails. */
   getElementError: (message: string | null, container: Element) => Error;
+  /** Wraps DOM event dispatch in `fireEvent()`. Defaults to running the callback and syncing change detection across mounted fixtures. */
+  eventWrapper: <T>(callback: () => T) => T;
 }
 
 export type TestingConfigUpdate =
@@ -77,6 +80,7 @@ const DEFAULT_CONFIG: TestingConfig = {
     const baseMessage = message ?? 'Unable to find element';
     return new Error(snapshot ? `${baseMessage}\n\n${snapshot}` : baseMessage);
   },
+  eventWrapper: defaultEventWrapper,
 };
 
 let config: TestingConfig = { ...DEFAULT_CONFIG };

@@ -209,13 +209,54 @@ export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '')
 }
 
 /**
+ * Extracts `package/README.md` from a packed `.tgz` release tarball and validates
+ * it with `validatePackumentReadme` before `npm publish` executes.
+ *
+ * Uses the standard `tar` CLI via `runCmd` so the isolated `publish` job stays
+ * free of third-party npm dependencies.
+ *
+ * @param {string} tag
+ * @param {string} tarballPath
+ * @param {{
+ *   runCmd?: typeof runCommand;
+ *   logger?: Pick<Console, 'log' | 'warn' | 'error'>;
+ * }} [options]
+ */
+export async function verifyTarballReadme(tag, tarballPath, options = {}) {
+  const { runCmd = runCommand, logger = console } = options;
+
+  const res = await runCmd('tar', ['-xOzf', tarballPath, 'package/README.md']);
+  if (res.code !== 0) {
+    throw new Error(
+      `Pre-publish tarball README verification failed for ${tag} (${tarballPath}): unable to extract package/README.md (exit ${res.code})${res.stderr ? `: ${res.stderr}` : ''}`,
+    );
+  }
+
+  const validation = validatePackumentReadme(
+    tag,
+    { readme: res.stdout, readmeFilename: 'README.md' },
+    { requireReadmeFilename: true },
+  );
+  if (!validation.ok) {
+    throw new Error(
+      `Pre-publish tarball README verification failed for ${tag} (${tarballPath}): ${validation.errors.join(' ')}`,
+    );
+  }
+
+  logger.log(`✅ Verified packed tarball README and discovery links for ${tag}`);
+  return { ok: true, readmeFilename: 'README.md' };
+}
+
+/**
  * Fetches the published npm packument after `npm publish` and asserts that the
- * new version is visible. For stable `latest` releases, asserts that `readme`
- * and `readmeFilename` are non-empty and all `REQUIRED_README_DISCOVERY_URLS`
- * are present. For prerelease versions (`distTag !== 'latest'`), validates
- * `versionDoc` when present and logs a non-fatal warning via `logger.warn`
- * when top-level `packument.readme` reflects an older or empty `latest`
- * release. Retries briefly to tolerate npm registry CDN propagation delays.
+ * new version is visible, the target `distTag` points to `version`, and
+ * `versionDoc.dist.tarball` and `versionDoc.dist.integrity` are populated.
+ *
+ * For `latest` publishes, also validates that top-level `readme` and
+ * `readmeFilename` are non-empty and contain all `REQUIRED_README_DISCOVERY_URLS`.
+ * For non-`latest` dist-tags (prereleases), skips top-level packument README
+ * checks because npm only updates top-level `packument.readme` on `latest` publishes.
+ * Retries briefly to tolerate npm registry CDN propagation delays.
  *
  * @param {string} name
  * @param {string} version
@@ -232,7 +273,6 @@ export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '')
  */
 export async function verifyPublishedPackument(name, version, options = {}) {
   const {
-    distTag = resolveNpmDistTag(version),
     fetchImpl = globalThis.fetch,
     registryUrl = DEFAULT_NPM_REGISTRY_URL,
     retries = DEFAULT_PACKUMENT_RETRIES,
@@ -242,9 +282,10 @@ export async function verifyPublishedPackument(name, version, options = {}) {
     logger = console,
   } = options;
 
-  const isPrerelease = distTag !== 'latest' || isPrereleaseVersion(version);
-  const warn =
-    typeof logger.warn === 'function' ? logger.warn.bind(logger) : logger.log.bind(logger);
+  const distTag =
+    typeof options.distTag === 'string' && options.distTag.trim().length > 0
+      ? options.distTag.trim()
+      : resolveNpmDistTag(version);
   const tag = `${name}@${version}`;
   const packumentUrl = `${registryUrl.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
   let lastErrors = [];
@@ -266,75 +307,69 @@ export async function verifyPublishedPackument(name, version, options = {}) {
         const versionDoc = packument?.versions?.[version];
         if (!versionDoc) {
           lastErrors = [`Published version ${tag} is not yet visible in npm packument.`];
-        } else if (isPrerelease) {
-          const hasVersionReadme =
-            typeof versionDoc?.readme === 'string' && versionDoc.readme.trim().length > 0;
-          if (hasVersionReadme) {
-            const versionReadmeFilename =
-              typeof versionDoc?.readmeFilename === 'string'
-                ? versionDoc.readmeFilename.trim()
-                : '';
-            const versionValidation = validatePackumentReadme(
+        } else {
+          const attemptErrors = [];
+          const publishedDistTagVersion = packument?.['dist-tags']?.[distTag];
+          if (publishedDistTagVersion !== version) {
+            attemptErrors.push(
+              `Published npm dist-tag "${distTag}" for ${name} is "${publishedDistTagVersion ?? 'missing'}" instead of "${version}".`,
+            );
+          }
+
+          const tarballUrl =
+            typeof versionDoc?.dist?.tarball === 'string' ? versionDoc.dist.tarball.trim() : '';
+          const integrity =
+            typeof versionDoc?.dist?.integrity === 'string' ? versionDoc.dist.integrity.trim() : '';
+          if (tarballUrl.length === 0) {
+            attemptErrors.push(
+              `Published version ${tag} is missing "dist.tarball" metadata in npm packument.`,
+            );
+          }
+          if (integrity.length === 0) {
+            attemptErrors.push(
+              `Published version ${tag} is missing "dist.integrity" metadata in npm packument.`,
+            );
+          }
+
+          let verifiedReadmeFilename = '';
+          if (distTag === 'latest') {
+            const readme =
+              typeof packument?.readme === 'string' && packument.readme.trim().length > 0
+                ? packument.readme
+                : typeof versionDoc?.readme === 'string'
+                  ? versionDoc.readme
+                  : '';
+            const readmeFilename =
+              typeof packument?.readmeFilename === 'string' &&
+              packument.readmeFilename.trim().length > 0
+                ? packument.readmeFilename
+                : typeof versionDoc?.readmeFilename === 'string'
+                  ? versionDoc.readmeFilename
+                  : '';
+
+            const validation = validatePackumentReadme(
               tag,
-              { readme: versionDoc.readme, readmeFilename: versionReadmeFilename },
+              { readme, readmeFilename },
               { requireReadmeFilename: true },
             );
-            if (versionValidation.ok) {
-              logger.log(
-                `✅ Verified npm packument README and discovery links for prerelease ${tag} (dist-tag: ${distTag})`,
-              );
-              return { ok: true, readmeFilename: versionReadmeFilename };
+            if (validation.ok) {
+              verifiedReadmeFilename = readmeFilename.trim();
+            } else {
+              attemptErrors.push(...validation.errors);
             }
-            warn(
-              `⚠️  Published prerelease ${tag} (dist-tag: ${distTag}) is visible, but version README check reported: ${versionValidation.errors.join(' ')}`,
-            );
-            return { ok: true, readmeFilename: versionReadmeFilename, warned: true };
           }
 
-          const topLevelReadme = typeof packument?.readme === 'string' ? packument.readme : '';
-          const topLevelReadmeFilename =
-            typeof packument?.readmeFilename === 'string' ? packument.readmeFilename.trim() : '';
-          const topLevelValidation = validatePackumentReadme(
-            tag,
-            { readme: topLevelReadme, readmeFilename: topLevelReadmeFilename },
-            { requireReadmeFilename: true },
-          );
-          if (topLevelValidation.ok) {
-            logger.log(
-              `✅ Verified npm packument visibility and README for prerelease ${tag} (dist-tag: ${distTag})`,
-            );
-            return { ok: true, readmeFilename: topLevelReadmeFilename };
+          if (attemptErrors.length === 0) {
+            if (distTag === 'latest') {
+              logger.log(
+                `✅ Verified npm packument, dist-tag "${distTag}", and README discovery links for ${tag}`,
+              );
+            } else {
+              logger.log(`✅ Verified npm packument and dist-tag "${distTag}" for ${tag}`);
+            }
+            return { ok: true, distTag, readmeFilename: verifiedReadmeFilename };
           }
-
-          warn(
-            `⚠️  Published prerelease ${tag} (dist-tag: ${distTag}) is visible in npm packument, but top-level packument README reflects an older or empty latest release: ${topLevelValidation.errors.join(' ')}`,
-          );
-          return { ok: true, readmeFilename: topLevelReadmeFilename, warned: true };
-        } else {
-          const readme =
-            typeof packument?.readme === 'string' && packument.readme.trim().length > 0
-              ? packument.readme
-              : typeof versionDoc?.readme === 'string'
-                ? versionDoc.readme
-                : '';
-          const readmeFilename =
-            typeof packument?.readmeFilename === 'string' &&
-            packument.readmeFilename.trim().length > 0
-              ? packument.readmeFilename
-              : typeof versionDoc?.readmeFilename === 'string'
-                ? versionDoc.readmeFilename
-                : '';
-
-          const validation = validatePackumentReadme(
-            tag,
-            { readme, readmeFilename },
-            { requireReadmeFilename: true },
-          );
-          if (validation.ok) {
-            logger.log(`✅ Verified npm packument README and discovery links for ${tag}`);
-            return { ok: true, readmeFilename: readmeFilename.trim() };
-          }
-          lastErrors = validation.errors;
+          lastErrors = attemptErrors;
         }
       }
     } catch (err) {
@@ -484,6 +519,7 @@ export async function main(options = {}) {
   const packagesToProcess = resolveTargetPackages(targetPackage, packages);
   const publishedPackages = [];
   const publishedTarballs = new Set();
+  const verificationFailures = [];
 
   if (packagesToProcess.length === 0) {
     logger.log('⏭️  No target packages specified. Skipping publish.');
@@ -517,6 +553,7 @@ export async function main(options = {}) {
       const relativeTarballPath = path.relative(rootDir, tarballPath).replaceAll(path.sep, '/');
 
       let isPublished = false;
+      let publishedInThisRun = false;
       const res = await runCmd('npm', ['view', tag, 'version']);
       if (res.code === 0 && res.stdout === version) {
         isPublished = true;
@@ -546,6 +583,7 @@ export async function main(options = {}) {
               tarballPath,
               checksumsPath,
             });
+            await verifyTarballReadme(tag, tarballPath, { runCmd, logger });
           }
 
           const publishArgs = usePackedTarball
@@ -576,6 +614,7 @@ export async function main(options = {}) {
               `Packed release tarball missing: ${tarballPath}. Ensure the build job packed release tarballs.`,
             );
           }
+          await verifyTarballReadme(tag, tarballPath, { runCmd, logger });
           logger.log(
             `📤 Publishing ${tag} from ${distPath} with Provenance (dist-tag: ${distTag})...`,
           );
@@ -588,18 +627,9 @@ export async function main(options = {}) {
           if (pubRes.code === 0) {
             logger.log(`✅ Successfully published ${tag}`);
             isPublished = true;
+            publishedInThisRun = true;
             publishedPackages.push(pkg);
             publishedTarballs.add(relativeTarballPath);
-            await verifyPublishedPackument(name, version, {
-              distTag,
-              fetchImpl,
-              registryUrl,
-              retries: packumentRetries,
-              retryDelayMs: packumentRetryDelayMs,
-              timeoutMs: packumentTimeoutMs,
-              sleep,
-              logger,
-            });
           } else {
             throw new Error(
               `Failed to publish ${tag} (exit ${pubRes.code}): ${pubRes.stderr}. Aborting remaining packages.`,
@@ -723,10 +753,37 @@ export async function main(options = {}) {
           `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag} with assets ${tarballPath}, ${checksumsPath}`,
         );
       }
+
+      if (publishedInThisRun) {
+        try {
+          await verifyPublishedPackument(name, version, {
+            distTag,
+            fetchImpl,
+            registryUrl,
+            retries: packumentRetries,
+            retryDelayMs: packumentRetryDelayMs,
+            timeoutMs: packumentTimeoutMs,
+            sleep,
+            logger,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          logger.error(`❌ ${message}`);
+          verificationFailures.push({ pkg, tag, message });
+        }
+      }
     }
   } finally {
     writeOutput('published_packages', publishedPackages.join(','));
     writeOutput('published_tarballs', [...publishedTarballs].join(','));
+  }
+
+  if (verificationFailures.length > 0) {
+    const failedTags = verificationFailures.map((failure) => failure.tag).join(', ');
+    const details = verificationFailures.map((failure) => failure.message).join(' | ');
+    throw new Error(
+      `Post-publish packument verification failed for ${verificationFailures.length} package(s) (${failedTags}): ${details}`,
+    );
   }
 
   return { publishedPackages, publishedTarballs: [...publishedTarballs] };

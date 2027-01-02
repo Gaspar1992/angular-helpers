@@ -364,4 +364,107 @@ describe('Nested <ol-popup> inside declarative shapes (integration)', () => {
 
     destroy();
   });
+
+  it('toggles nested <ol-popup> via keyboard Enter and tracks keyboard move mode nudges and Escape rollback', async () => {
+    const mapHost = document.createElement('div');
+    const container = document.createElement('div');
+    container.setAttribute('tabindex', '0');
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('role', 'status');
+    liveRegion.setAttribute('data-ol-live-region', '');
+    mapHost.appendChild(container);
+    mapHost.appendChild(liveRegion);
+    document.body.appendChild(mapHost);
+
+    // Attach target element & resolution/rotation on the mock map so coordinator can bind keydown
+    (mock.map as unknown as Record<string, unknown>)['getTargetElement'] = () => container;
+    (mock.map.getView as ReturnType<typeof vi.fn>).mockReturnValue({
+      getProjection: () => ({ getCode: () => 'EPSG:3857' }),
+      getResolution: () => 1000,
+      getRotation: () => 0,
+      fit: vi.fn(),
+    });
+
+    @Component({
+      imports: [OlVectorLayerComponent, OlMarkerComponent, OlPopupComponent],
+      template: `
+        <ol-vector-layer id="kb-popup-markers" coordinateProjection="EPSG:3857">
+          <ol-marker
+            id="kb-hq"
+            [position]="[1000, 2000]"
+            ariaLabel="Keyboard HQ"
+            [draggable]="true"
+            (dragEnd)="dragEnds.push($event)"
+          >
+            <ol-popup [closeButton]="true">
+              <h3>Keyboard HQ</h3>
+            </ol-popup>
+          </ol-marker>
+        </ol-vector-layer>
+      `,
+    })
+    class KeyboardPopupHost {
+      dragEnds: OlFeatureDragEvent[] = [];
+    }
+
+    const { instance, appRef, componentRef, destroy } = await mountHost(KeyboardPopupHost);
+
+    try {
+      container.focus();
+
+      // Cycle to marker and open popup with Enter
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }),
+      );
+      expect(liveRegion.textContent).toContain('Keyboard HQ');
+
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+      expect(mock.overlays).toHaveLength(1);
+      expect(mock.overlays[0].getPosition()).toEqual([1000, 2000]);
+
+      // Return focus to the map container (mock addOverlay does not attach popup inside container)
+      container.focus();
+
+      // Enter move mode with M and nudge right -> open popup tracks live coordinate
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true }),
+      );
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+      expect(mock.overlays[0].getPosition()?.[0]).toBeCloseTo(11000, 2);
+      expect(mock.overlays[0].getPosition()?.[1]).toBeCloseTo(2000, 2);
+
+      // Escape cancels move mode and restores popup to original position
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+      expect(mock.overlays[0].getPosition()?.[0]).toBeCloseTo(1000, 2);
+      expect(mock.overlays[0].getPosition()?.[1]).toBeCloseTo(2000, 2);
+
+      // Move again and commit with Enter
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true }),
+      );
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+      );
+      container.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+      expect(instance.dragEnds).toHaveLength(1);
+      expect(instance.dragEnds[0].coordinate[0]).toBeCloseTo(1000, 2);
+      expect(instance.dragEnds[0].coordinate[1]).toBeCloseTo(12000, 2);
+      expect(mock.overlays[0].getPosition()?.[1]).toBeCloseTo(12000, 2);
+    } finally {
+      destroy();
+      mapHost.remove();
+    }
+  });
 });

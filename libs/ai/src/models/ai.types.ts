@@ -1,5 +1,5 @@
 import type { EnvironmentProviders, Provider, Signal } from '@angular/core';
-import type { StandardSchemaV1 } from '../utils/ai-schema';
+import type { StandardSchemaV1 } from '@angular-helpers/ai/utils';
 
 /**
  * Normalized availability state across Chrome Prompt API generations
