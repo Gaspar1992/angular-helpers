@@ -61,6 +61,8 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
                 <code>add_task_item</code> / <code>toggle_task_item</code> — manage checklists
               </li>
               <li><code>open_workspace_pane</code> — arrange split panes</li>
+              <li><code>add_map_pin</code> / <code>focus_map_pin</code> — OpenLayers Field Map</li>
+              <li><code>open_field_report_form</code> — AI Field Report form</li>
             </ul>
           </div>
         }
@@ -153,6 +155,8 @@ export class StudioAiPaneComponent {
     { label: 'Release status', prompt: 'Summarize the release checklist status.' },
     { label: 'Add task', prompt: 'Add a task to test multi-pane layout persistence.' },
     { label: 'Open doc split', prompt: 'Open the Field Release Checklist Brief in a split pane.' },
+    { label: 'Focus Madrid pin', prompt: 'Focus the Field Map on Madrid HQ.' },
+    { label: 'Open Field Map', prompt: 'Open the Field Map in a split pane.' },
   ];
 
   readonly agent = injectAiAgent({

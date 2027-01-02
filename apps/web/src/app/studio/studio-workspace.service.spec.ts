@@ -89,4 +89,41 @@ describe('StudioWorkspaceService', () => {
     expect(toggleResult.toggled).toBe(true);
     expect(toggleResult.done).toBe(true);
   });
+
+  it('supports Yjs map pins, field reports, and Phase 2 AI tools', async () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    expect(service.pins().length).toBe(3);
+    expect(service.reports().length).toBe(1);
+
+    const tools = createStudioTools(service);
+    const addPinTool = tools.find((t) => t.name === 'add_map_pin')!;
+    const pinResult = (await addPinTool.execute({
+      title: 'Barcelona Office',
+      lon: 2.1734,
+      lat: 41.3851,
+      category: 'site',
+    })) as { added: boolean; pin: { id: string } };
+    expect(pinResult.added).toBe(true);
+    expect(service.pins().length).toBe(4);
+    expect(service.selectedPinId()).toBe(pinResult.pin.id);
+
+    const focusTool = tools.find((t) => t.name === 'focus_map_pin')!;
+    const focusResult = (await focusTool.execute({ query: 'Madrid' })) as { focused: boolean };
+    expect(focusResult.focused).toBe(true);
+
+    service.deleteMapPin(pinResult.pin.id);
+    expect(service.pins().length).toBe(3);
+
+    const report = service.saveFieldReport({
+      title: 'RC Verification',
+      locationName: 'Madrid HQ',
+      severity: 'medium',
+      summary: 'Verified OpenLayers and AI Forms panes.',
+    });
+    expect(service.reports()[0].id).toBe(report.id);
+
+    const openFormTool = tools.find((t) => t.name === 'open_field_report_form')!;
+    const formResult = (await openFormTool.execute({ split: false })) as { opened: boolean };
+    expect(formResult.opened).toBe(true);
+  });
 });

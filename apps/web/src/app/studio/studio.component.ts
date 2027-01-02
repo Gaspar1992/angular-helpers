@@ -2,9 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
 import { StudioAiPaneComponent } from './panes/studio-ai-pane.component';
 import { StudioDocPaneComponent } from './panes/studio-doc-pane.component';
+import { StudioFormPaneComponent } from './panes/studio-form-pane.component';
 import { StudioListPaneComponent } from './panes/studio-list-pane.component';
+import { StudioMapPaneComponent } from './panes/studio-map-pane.component';
 import {
   STUDIO_AI_ITEM_ID,
+  STUDIO_FORM_ITEM_ID,
+  STUDIO_MAP_ITEM_ID,
   STUDIO_MAX_PANES,
   StudioWorkspaceService,
 } from './studio-workspace.service';
@@ -18,6 +22,8 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
     StudioDocPaneComponent,
     StudioListPaneComponent,
     StudioAiPaneComponent,
+    StudioMapPaneComponent,
+    StudioFormPaneComponent,
   ],
   template: `
     <main
@@ -152,6 +158,52 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
               </ul>
             </section>
 
+            <section class="p-2.5 border-b border-base-300">
+              <h2
+                class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
+              >
+                Views
+              </h2>
+              <ul class="m-0 p-0 list-none space-y-0.5">
+                <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                    (click)="workspace.openItem('map', mapItemId)"
+                  >
+                    Field Map ({{ workspace.pins().length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label="Open Field Map in split pane"
+                    title="Open in split pane"
+                    (click)="workspace.openItem('map', mapItemId, { split: true })"
+                  >
+                    ◫
+                  </button>
+                </li>
+                <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                    (click)="workspace.openItem('form', formItemId)"
+                  >
+                    AI Field Report ({{ workspace.reports().length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label="Open AI Field Report in split pane"
+                    title="Open in split pane"
+                    (click)="workspace.openItem('form', formItemId, { split: true })"
+                  >
+                    ◫
+                  </button>
+                </li>
+              </ul>
+            </section>
+
             <section class="p-2.5">
               <h2
                 class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
@@ -176,9 +228,6 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
                   ◫
                 </button>
               </div>
-              <p class="text-[11px] text-base-content/75 mt-3 mb-0 leading-relaxed">
-                Phase 2 will add OpenLayers Map and AI Forms panes inside this same workbench.
-              </p>
             </section>
           </aside>
         }
@@ -252,6 +301,12 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
                     @case ('ai') {
                       <app-studio-ai-pane />
                     }
+                    @case ('map') {
+                      <app-studio-map-pane />
+                    }
+                    @case ('form') {
+                      <app-studio-form-pane />
+                    }
                   }
                 } @else {
                   <div
@@ -283,7 +338,10 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
         </div>
         <div class="flex items-center gap-3">
           <span>Layout saved via @angular-helpers/storage</span>
-          <span>{{ workspace.docs().length }} docs · {{ workspace.lists().length }} lists</span>
+          <span>
+            {{ workspace.docs().length }} docs · {{ workspace.lists().length }} lists ·
+            {{ workspace.pins().length }} pins · {{ workspace.reports().length }} reports
+          </span>
         </div>
       </footer>
     </main>
@@ -292,6 +350,8 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
 export class StudioComponent {
   readonly workspace = inject(StudioWorkspaceService);
   readonly aiItemId = STUDIO_AI_ITEM_ID;
+  readonly mapItemId = STUDIO_MAP_ITEM_ID;
+  readonly formItemId = STUDIO_FORM_ITEM_ID;
   readonly maxPanes = STUDIO_MAX_PANES;
 
   readonly gridClass = computed(() => {
@@ -314,7 +374,18 @@ export class StudioComponent {
   }
 
   tabKindBadge(kind: StudioItemKind): string {
-    return kind === 'doc' ? 'DOC' : kind === 'list' ? 'LIST' : 'AI';
+    switch (kind) {
+      case 'doc':
+        return 'DOC';
+      case 'list':
+        return 'LIST';
+      case 'map':
+        return 'MAP';
+      case 'form':
+        return 'FORM';
+      default:
+        return 'AI';
+    }
   }
 
   selectTab(event: Event, pane: StudioPane, tabId: string): void {

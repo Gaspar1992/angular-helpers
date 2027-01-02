@@ -10,8 +10,12 @@ import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
 import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
 import type {
   StudioDocument,
+  StudioFieldReport,
   StudioItemKind,
+  StudioMapPin,
+  StudioMapPinCategory,
   StudioPane,
+  StudioReportSeverity,
   StudioSearchHit,
   StudioTab,
   StudioTaskItem,
@@ -21,6 +25,8 @@ import type {
 } from './studio.models';
 
 export const STUDIO_AI_ITEM_ID = 'copilot';
+export const STUDIO_MAP_ITEM_ID = 'field-map';
+export const STUDIO_FORM_ITEM_ID = 'field-report';
 export const STUDIO_STORAGE_KEY = 'angular-helpers:studio:layout:v1';
 export const STUDIO_YJS_CHANNEL = 'angular-helpers-studio-v1';
 export const STUDIO_MAX_PANES = 3;
@@ -47,7 +53,10 @@ export function parseTabId(tabId: string): { kind: StudioItemKind; itemId: strin
   }
   const kind = tabId.slice(0, separator);
   const itemId = tabId.slice(separator + 1);
-  if ((kind === 'doc' || kind === 'list' || kind === 'ai') && itemId.length > 0) {
+  if (
+    (kind === 'doc' || kind === 'list' || kind === 'ai' || kind === 'map' || kind === 'form') &&
+    itemId.length > 0
+  ) {
     return { kind, itemId };
   }
   return null;
@@ -126,6 +135,47 @@ const INITIAL_LISTS: readonly StudioTaskList[] = [
   },
 ];
 
+const INITIAL_PINS: readonly StudioMapPin[] = [
+  {
+    id: 'pin-madrid-hq',
+    title: 'Madrid HQ',
+    category: 'site',
+    lon: -3.7038,
+    lat: 40.4168,
+    notes: 'Core engineering hub coordinating @angular-helpers/ai v22 release readiness.',
+    docId: SEED_DOC_1_ID,
+  },
+  {
+    id: 'pin-buenos-aires-hub',
+    title: 'Buenos Aires Hub',
+    category: 'note',
+    lon: -58.3816,
+    lat: -34.6037,
+    notes: 'DX dogfooding and Spanish documentation review team.',
+    docId: SEED_DOC_2_ID,
+  },
+  {
+    id: 'pin-san-francisco-lab',
+    title: 'San Francisco Lab',
+    category: 'incident',
+    lon: -122.4194,
+    lat: 37.7749,
+    notes: 'Tracking WebGPU & Built-in Prompt API browser availability flags.',
+  },
+];
+
+const INITIAL_REPORTS: readonly StudioFieldReport[] = [
+  {
+    id: 'report-rc-baseline',
+    title: 'AI Studio Phase 1 Dogfooding Snapshot',
+    locationName: 'Madrid HQ',
+    severity: 'low',
+    summary:
+      'Multi-pane layout persistence, cross-tab Yjs BroadcastChannel sync, and local RAG search are verified on desktop and mobile.',
+    submittedAt: 1_735_824_200_000,
+  },
+];
+
 export const DEFAULT_STUDIO_LAYOUT: StudioWorkbenchLayout = {
   panes: [
     {
@@ -158,6 +208,8 @@ export class StudioWorkspaceService {
 
   private readonly docsArray = this.yjsDocService.getArray<StudioDocument>('studio-docs');
   private readonly listsArray = this.yjsDocService.getArray<StudioTaskList>('studio-lists');
+  private readonly pinsArray = this.yjsDocService.getArray<StudioMapPin>('studio-pins');
+  private readonly reportsArray = this.yjsDocService.getArray<StudioFieldReport>('studio-reports');
   private readonly vectorStore = createInMemoryVectorStore<StudioChunkMetadata>();
   private indexGeneration = 0;
 
@@ -170,6 +222,18 @@ export class StudioWorkspaceService {
   readonly lists = yjsSignal<readonly StudioTaskList[]>(this.listsArray, {
     initialValue: INITIAL_LISTS,
   });
+
+  readonly pins = yjsSignal<readonly StudioMapPin[]>(this.pinsArray, {
+    initialValue: INITIAL_PINS,
+  });
+
+  readonly reports = yjsSignal<readonly StudioFieldReport[]>(this.reportsArray, {
+    initialValue: INITIAL_REPORTS,
+  });
+
+  readonly mapCenter = signal<[number, number]>([-3.7038, 40.4168]);
+  readonly mapZoom = signal<number>(3);
+  readonly selectedPinId = signal<string | null>(null);
 
   readonly layout = injectStorageSignal<StudioWorkbenchLayout>(
     STUDIO_STORAGE_KEY,
@@ -195,6 +259,20 @@ export class StudioWorkspaceService {
         if (!parsed) continue;
         if (parsed.kind === 'ai') {
           map.set(tabId, { id: tabId, kind: 'ai', itemId: STUDIO_AI_ITEM_ID, title: 'AI Copilot' });
+        } else if (parsed.kind === 'map') {
+          map.set(tabId, {
+            id: tabId,
+            kind: 'map',
+            itemId: STUDIO_MAP_ITEM_ID,
+            title: 'Field Map',
+          });
+        } else if (parsed.kind === 'form') {
+          map.set(tabId, {
+            id: tabId,
+            kind: 'form',
+            itemId: STUDIO_FORM_ITEM_ID,
+            title: 'AI Field Report',
+          });
         } else if (parsed.kind === 'doc') {
           const doc = docsById.get(parsed.itemId);
           if (doc) {
@@ -234,6 +312,12 @@ export class StudioWorkspaceService {
       }
       if (this.listsArray.length === 0) {
         this.listsArray.insert(0, [...INITIAL_LISTS]);
+      }
+      if (this.pinsArray.length === 0) {
+        this.pinsArray.insert(0, [...INITIAL_PINS]);
+      }
+      if (this.reportsArray.length === 0) {
+        this.reportsArray.insert(0, [...INITIAL_REPORTS]);
       }
     }, 'studio-seed');
   }
@@ -347,6 +431,70 @@ export class StudioWorkspaceService {
 
   getListById(id: string): StudioTaskList | undefined {
     return this.lists().find((l) => l.id === id);
+  }
+
+  addMapPin(input: {
+    readonly title: string;
+    readonly category?: StudioMapPinCategory;
+    readonly lon: number;
+    readonly lat: number;
+    readonly notes?: string;
+    readonly docId?: string;
+  }): StudioMapPin {
+    const pin: StudioMapPin = {
+      id: createId('pin'),
+      title: input.title.trim() || 'Untitled Pin',
+      category: input.category ?? 'note',
+      lon: Math.round(input.lon * 10_000) / 10_000,
+      lat: Math.round(input.lat * 10_000) / 10_000,
+      notes: input.notes?.trim() ?? '',
+      ...(input.docId ? { docId: input.docId } : {}),
+    };
+    this.pinsArray.push([pin]);
+    this.selectedPinId.set(pin.id);
+    this.mapCenter.set([pin.lon, pin.lat]);
+    this.mapZoom.set(Math.max(this.mapZoom(), 5));
+    return pin;
+  }
+
+  focusMapPin(queryOrId: string): StudioMapPin | null {
+    const normalized = queryOrId.trim().toLowerCase();
+    if (!normalized) return null;
+    const match = this.pins().find(
+      (pin) => pin.id === queryOrId || pin.title.toLowerCase().includes(normalized),
+    );
+    if (!match) return null;
+    this.selectedPinId.set(match.id);
+    this.mapCenter.set([match.lon, match.lat]);
+    this.mapZoom.set(6);
+    return match;
+  }
+
+  deleteMapPin(id: string): void {
+    const index = this.pinsArray.toArray().findIndex((pin) => pin.id === id);
+    if (index === -1) return;
+    this.pinsArray.delete(index, 1);
+    if (this.selectedPinId() === id) {
+      this.selectedPinId.set(null);
+    }
+  }
+
+  saveFieldReport(input: {
+    readonly title: string;
+    readonly locationName: string;
+    readonly severity: StudioReportSeverity;
+    readonly summary: string;
+  }): StudioFieldReport {
+    const report: StudioFieldReport = {
+      id: createId('report'),
+      title: input.title.trim() || 'Untitled Report',
+      locationName: input.locationName.trim() || 'Unspecified',
+      severity: input.severity,
+      summary: input.summary.trim(),
+      submittedAt: Date.now(),
+    };
+    this.reportsArray.insert(0, [report]);
+    return report;
   }
 
   createDocument(title: string, content = ''): StudioDocument {
