@@ -62,7 +62,6 @@ import {
 import {
   PACKAGE_METADATA_OUTPUT_PATH,
   PACKAGE_METADATA_REL_PATH,
-  buildPackageMetadata,
   generatePackageMetadata,
   type PackageMetadata,
 } from './generate-package-metadata.ts';
@@ -1045,7 +1044,7 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
     GENERATED_METADATA?: GeneratedMetadataShape;
   };
   const actualMetadata = generatedPkgMod.GENERATED_METADATA;
-  const expectedMetadata: PackageMetadata = freshPackageMetadata ?? buildPackageMetadata();
+  const expectedMetadata: PackageMetadata = freshPackageMetadata;
 
   if (!actualMetadata?.browserWebApis) {
     assert(

@@ -1,10 +1,10 @@
-/* oxlint-disable no-console */
-import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-const rootDir = path.resolve(import.meta.dirname, '..');
-const defaultStatsPath = path.join(rootDir, 'dist', 'angular-helpers', 'browser-stats.json');
+import {
+  checkNoStaticImportEdge,
+  matchesModule,
+  runChunkVerificationCli,
+} from './lib/chunk-stats-verifier.mjs';
 
 const RESOLVER_MODULE = 'apps/web/src/app/docs/services/service-detail.resolver.ts';
 const DETAIL_COMPONENT_MODULE =
@@ -16,35 +16,19 @@ const FORBIDDEN_DOCS_ROUTES_MODULES = [
   'apps/web/src/app/docs/utils/stackblitz-providers.ts',
 ];
 
-function normalizePath(filePath) {
-  return String(filePath ?? '').replaceAll('\\', '/');
-}
-
-function matchesModule(candidate, target) {
-  const normalized = normalizePath(candidate);
-  return normalized === target || normalized.endsWith(`/${target}`);
-}
-
 export function verifyDocsChunks(stats) {
   const errors = [];
   const inputs = stats?.inputs ?? {};
   const outputs = stats?.outputs ?? {};
 
-  const resolverKey = Object.keys(inputs).find((key) => matchesModule(key, RESOLVER_MODULE));
-  if (!resolverKey) {
-    errors.push(`Could not locate ${RESOLVER_MODULE} in browser-stats.json inputs.`);
-  } else {
-    const resolverImports = inputs[resolverKey]?.imports ?? [];
-    const staticEdgesToDetail = resolverImports.filter(
-      (imp) => imp?.kind !== 'dynamic-import' && matchesModule(imp?.path, DETAIL_COMPONENT_MODULE),
-    );
-    if (staticEdgesToDetail.length > 0) {
-      const kinds = staticEdgesToDetail.map((imp) => imp.kind ?? 'unknown').join(', ');
-      errors.push(
-        `${RESOLVER_MODULE} has ${staticEdgesToDetail.length} static import edge(s) (${kinds}) to ${DETAIL_COMPONENT_MODULE}. Use top-level "import type" declarations so verbatimModuleSyntax elides the import.`,
-      );
-    }
-  }
+  errors.push(
+    ...checkNoStaticImportEdge(inputs, {
+      sourceModule: RESOLVER_MODULE,
+      targetModule: DETAIL_COMPONENT_MODULE,
+      remediation:
+        'Use top-level "import type" declarations so verbatimModuleSyntax elides the import.',
+    }),
+  );
 
   const docsRoutesEntry = Object.entries(outputs).find(([, output]) =>
     matchesModule(output?.entryPoint, DOCS_ROUTES_MODULE),
@@ -93,43 +77,13 @@ export function verifyDocsChunks(stats) {
   };
 }
 
-function parseStatsPath(argv) {
-  const statsFlagIndex = argv.indexOf('--stats');
-  if (statsFlagIndex !== -1 && argv[statsFlagIndex + 1]) {
-    return path.resolve(argv[statsFlagIndex + 1]);
-  }
-  return defaultStatsPath;
-}
-
-function main() {
-  const statsPath = parseStatsPath(process.argv.slice(2));
-  if (!fs.existsSync(statsPath)) {
-    console.error(
-      `Browser stats file not found at ${statsPath}. Run "pnpm nx build web --configuration production --stats-json" first.`,
-    );
-    process.exit(1);
-  }
-
-  const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
-  const { errors, summary } = verifyDocsChunks(stats);
-
-  if (summary.docsRoutesChunk && summary.detailChunk) {
-    console.log(
-      `Docs chunk check: ${summary.docsRoutesChunk} (docs.routes.ts) = ${(summary.docsRoutesBytes / 1024).toFixed(2)} KiB; ${summary.detailChunk} (unified-service-detail.component.ts) = ${(summary.detailBytes / 1024).toFixed(2)} KiB.`,
-    );
-  }
-
-  if (errors.length > 0) {
-    console.error(`\nDocs chunk verification failed with ${errors.length} error(s):`);
-    for (const err of errors) {
-      console.error(`  - ${err}`);
-    }
-    process.exit(1);
-  }
-
-  console.log('Docs chunk verification passed.');
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main();
+  runChunkVerificationCli({
+    label: 'Docs chunk verification',
+    verify: verifyDocsChunks,
+    formatSummary: (summary) =>
+      summary.docsRoutesChunk && summary.detailChunk
+        ? `Docs chunk check: ${summary.docsRoutesChunk} (docs.routes.ts) = ${(summary.docsRoutesBytes / 1024).toFixed(2)} KiB; ${summary.detailChunk} (unified-service-detail.component.ts) = ${(summary.detailBytes / 1024).toFixed(2)} KiB.`
+        : null,
+  });
 }

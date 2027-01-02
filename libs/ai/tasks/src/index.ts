@@ -4,6 +4,13 @@ export type {
   AiLanguageDetectorHandle,
   AiLanguageDetectorOptions,
   AiLanguageDetectorSession,
+  AiProofreadCorrection,
+  AiProofreadCorrectionType,
+  AiProofreaderAdapter,
+  AiProofreaderHandle,
+  AiProofreaderOptions,
+  AiProofreaderSession,
+  AiProofreadResult,
   AiRewriterAdapter,
   AiRewriterFormat,
   AiRewriterHandle,
@@ -41,6 +48,7 @@ export type {
 
 export {
   AI_LANGUAGE_DETECTOR_ADAPTER,
+  AI_PROOFREADER_ADAPTER,
   AI_REWRITER_ADAPTER,
   AI_SUMMARIZER_ADAPTER,
   AI_TASK_PROMPT_FALLBACK,
@@ -54,3 +62,4 @@ export { injectTranslator } from './fns/inject-translator';
 export { injectLanguageDetector } from './fns/inject-language-detector';
 export { injectWriter } from './fns/inject-writer';
 export { injectRewriter } from './fns/inject-rewriter';
+export { injectProofreader } from './fns/inject-proofreader';

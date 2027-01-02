@@ -79,6 +79,11 @@ export const AI_NAV: LibraryNav = {
           route: '/docs/ai/inject-rewriter',
           hasFn: true,
         },
+        {
+          label: 'injectProofreader',
+          route: '/docs/ai/inject-proofreader',
+          hasFn: true,
+        },
       ],
     },
     {

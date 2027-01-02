@@ -3,8 +3,10 @@ import {
   CacheApiTransport,
   NOOP_STORAGE_LOGGER,
   SECURE_STORAGE_PASSPHRASE,
+  STORAGE_COMPRESSION,
   STORAGE_CRYPTO,
   STORAGE_LOGGER,
+  STORAGE_QUOTA_POLICY,
   STORAGE_SERIALIZERS,
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_FACTORY,
@@ -12,10 +14,13 @@ import {
   STORAGE_WORKER_TYPES,
   WebStorageTransport,
   WorkerStorageTransport,
+  type StorageCompressionOptions,
+  type StorageQuotaPolicy,
   type StorageSerializerStrategy,
   type WorkerStorageBackendType,
 } from '@angular-helpers/storage/transports';
 import {
+  createCompressionStrategy,
   decrypt,
   deserializeData,
   encrypt,
@@ -29,7 +34,9 @@ export type StorageFeatureKind =
   | 'cache-api'
   | 'worker'
   | 'crypto'
-  | 'toon';
+  | 'toon'
+  | 'quota-eviction'
+  | 'compression';
 
 export interface StorageFeature<Kind extends StorageFeatureKind = StorageFeatureKind> {
   readonly kind: Kind;
@@ -51,9 +58,14 @@ export function withWebStorage(): StorageFeature<'web-storage'> {
           const logger = inject(STORAGE_LOGGER, { optional: true }) ?? NOOP_STORAGE_LOGGER;
           const crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
           const serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+          const compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
           return {
             types: ['local', 'session'] as const,
-            transport: new WebStorageTransport(passphrase, logger, { crypto, serializers }),
+            transport: new WebStorageTransport(passphrase, logger, {
+              crypto,
+              serializers,
+              compression,
+            }),
           };
         },
       },
@@ -75,9 +87,10 @@ export function withIndexedDB(): StorageFeature<'indexeddb'> {
           const passphrase = inject(SECURE_STORAGE_PASSPHRASE, { optional: true }) ?? undefined;
           const crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
           const serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+          const compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
           return {
             types: ['indexeddb'] as const,
-            transport: new IndexedDBTransport(passphrase, { crypto, serializers }),
+            transport: new IndexedDBTransport(passphrase, { crypto, serializers, compression }),
           };
         },
       },
@@ -100,9 +113,14 @@ export function withCacheApi(): StorageFeature<'cache-api'> {
           const logger = inject(STORAGE_LOGGER, { optional: true }) ?? NOOP_STORAGE_LOGGER;
           const crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
           const serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+          const compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
           return {
             types: ['cacheapi'] as const,
-            transport: new CacheApiTransport(passphrase, logger, { crypto, serializers }),
+            transport: new CacheApiTransport(passphrase, logger, {
+              crypto,
+              serializers,
+              compression,
+            }),
           };
         },
       },
@@ -179,6 +197,40 @@ export function withToon(): StorageFeature<'toon'> {
         provide: STORAGE_SERIALIZERS,
         multi: true,
         useValue: toonStrategy,
+      },
+    ],
+  };
+}
+
+/**
+ * Registers automatic `QuotaExceededError` recovery for `StorageTransportRouter`,
+ * sweeping expired `StorageEnvelope` entries before optional `'fifo'` or `'lru'` eviction.
+ */
+export function withQuotaEviction(options?: StorageQuotaPolicy): StorageFeature<'quota-eviction'> {
+  return {
+    kind: 'quota-eviction',
+    providers: [
+      {
+        provide: STORAGE_QUOTA_POLICY,
+        useValue: options ?? { strategy: 'expired-only' },
+      },
+    ],
+  };
+}
+
+/**
+ * Registers browser-native `CompressionStream` / `DecompressionStream` payload compression
+ * for storage transports (`WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`).
+ */
+export function withCompression(
+  options?: StorageCompressionOptions,
+): StorageFeature<'compression'> {
+  return {
+    kind: 'compression',
+    providers: [
+      {
+        provide: STORAGE_COMPRESSION,
+        useValue: createCompressionStrategy(options),
       },
     ],
   };

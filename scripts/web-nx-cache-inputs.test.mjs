@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const NX_JSON_PATH = path.join(REPO_ROOT, 'nx.json');
 const WEB_PROJECT_ROOT = 'apps/web';
 const WEB_PROJECT_JSON_PATH = path.join(REPO_ROOT, WEB_PROJECT_ROOT, 'project.json');
 const VITE_CONFIG_PATH = path.join(REPO_ROOT, 'vite.config.ts');
+const NX_JSON = JSON.parse(fs.readFileSync(NX_JSON_PATH, 'utf8'));
+const NX_NAMED_INPUTS = NX_JSON.namedInputs ?? {};
 
 function toPosixPath(filePath) {
   return filePath.replace(/\\/g, '/');
@@ -47,11 +50,48 @@ function expandRepoPatternToFiles(repoPattern) {
   return files;
 }
 
-function collectCoveredFiles(inputs) {
-  const included = new Set();
-  const excluded = new Set();
+function getNamedInputRef(input) {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (
+    input &&
+    typeof input === 'object' &&
+    typeof input.input === 'string' &&
+    (!input.projects || input.projects === 'self')
+  ) {
+    return input.input;
+  }
+  return null;
+}
+
+function expandNamedInputs(inputs, namedInputs, visited = new Set()) {
+  const expanded = [];
 
   for (const rawInput of inputs ?? []) {
+    const namedRef = getNamedInputRef(rawInput);
+    if (namedRef && !namedRef.startsWith('^') && Object.hasOwn(namedInputs, namedRef)) {
+      if (visited.has(namedRef)) {
+        continue;
+      }
+      visited.add(namedRef);
+      expanded.push(...expandNamedInputs(namedInputs[namedRef], namedInputs, visited));
+      visited.delete(namedRef);
+      continue;
+    }
+
+    expanded.push(rawInput);
+  }
+
+  return expanded;
+}
+
+function collectCoveredFiles(inputs, namedInputs = NX_NAMED_INPUTS) {
+  const included = new Set();
+  const excluded = new Set();
+  const expandedInputs = expandNamedInputs(inputs, namedInputs);
+
+  for (const rawInput of expandedInputs) {
     const fileset = getInputFileset(rawInput);
     if (!fileset) {
       continue;
@@ -231,6 +271,24 @@ describe('apps/web/project.json Nx cache inputs', () => {
       'Expected per-package nav fragment files under apps/web/src/app/docs/config/nav/*.nav.ts.',
     );
 
+    const rootNgPackageFiles = expandRepoPatternToFiles('libs/*/ng-package.json');
+    assert.ok(
+      rootNgPackageFiles.length > 0,
+      'Expected package manifest files matching libs/*/ng-package.json.',
+    );
+
+    const webDocGeneratorDependencies = [
+      'scripts/generate-docs-source-map.ts',
+      'scripts/generate-package-metadata.ts',
+      'scripts/lib/discover-packages.ts',
+      'scripts/lib/docs-datasets.ts',
+      'scripts/lib/format-with-oxfmt.ts',
+      'scripts/lib/ts-package-helpers.ts',
+      'scripts/lib/workspace-packages.mjs',
+      'libs/schematics/collection.json',
+      ...rootNgPackageFiles,
+    ];
+
     const requiredDependenciesByTarget = {
       'generate-llms': [
         'scripts/generate-llms-txt.mjs',
@@ -285,13 +343,15 @@ describe('apps/web/project.json Nx cache inputs', () => {
         'libs/browser-web-apis/package.json',
         'libs/core/package.json',
       ],
+      'build-workers': [...webDocGeneratorDependencies],
       build: [
         'vite.config.ts',
         'scripts/generate-llms-txt.mjs',
         'scripts/generate-feeds.mjs',
         'scripts/lib/published-packages.mjs',
-        'scripts/lib/workspace-packages.mjs',
+        ...webDocGeneratorDependencies,
       ],
+      lint: [...webDocGeneratorDependencies],
     };
 
     for (const [targetName, requiredFiles] of Object.entries(requiredDependenciesByTarget)) {
@@ -336,5 +396,51 @@ describe('apps/web/project.json Nx cache inputs', () => {
         );
       }
     }
+  });
+
+  it('resolves every positive glob in nx.json webDocGeneratorInputs to at least one file on disk', () => {
+    const webDocGeneratorInputs = NX_NAMED_INPUTS.webDocGeneratorInputs;
+    assert.ok(
+      Array.isArray(webDocGeneratorInputs) && webDocGeneratorInputs.length > 0,
+      'Expected nx.json namedInputs.webDocGeneratorInputs to be a non-empty array.',
+    );
+
+    const emptyInputs = [];
+    for (const rawInput of webDocGeneratorInputs) {
+      const fileset = getInputFileset(rawInput);
+      if (!fileset || fileset.startsWith('!')) {
+        continue;
+      }
+
+      const repoPattern = resolveInputPattern(fileset);
+      if (!repoPattern) {
+        continue;
+      }
+
+      const matchedFiles = expandRepoPatternToFiles(repoPattern);
+      if (matchedFiles.length === 0) {
+        emptyInputs.push(`${fileset} (resolved to ${repoPattern})`);
+      }
+    }
+
+    assert.deepEqual(
+      emptyInputs,
+      [],
+      `Expected every positive glob in nx.json namedInputs.webDocGeneratorInputs to match at least one file on disk, but found unmatched inputs:\n${emptyInputs.join('\n')}`,
+    );
+  });
+
+  it('includes scripts/lib/schematics-require-validator.mjs in nx.json sharedGlobals', () => {
+    const sharedGlobals = NX_NAMED_INPUTS.sharedGlobals;
+    assert.ok(
+      Array.isArray(sharedGlobals) && sharedGlobals.length > 0,
+      'Expected nx.json namedInputs.sharedGlobals to be a non-empty array.',
+    );
+
+    const coveredFiles = collectCoveredFiles(sharedGlobals);
+    assert.ok(
+      coveredFiles.has('scripts/lib/schematics-require-validator.mjs'),
+      'Expected nx.json namedInputs.sharedGlobals to cover "scripts/lib/schematics-require-validator.mjs".',
+    );
   });
 });

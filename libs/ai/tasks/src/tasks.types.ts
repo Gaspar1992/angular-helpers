@@ -261,3 +261,55 @@ export interface AiRewriterHandle extends AiTextTaskHandle {
   rewrite(input: string, options?: AiTaskCallOptions): Promise<string>;
   rewriteStreaming(input: string, options?: AiTaskCallOptions): Promise<string>;
 }
+
+// ---------------------------------------------------------------------------
+// Proofreader
+// ---------------------------------------------------------------------------
+
+/** Correction category reported by the W3C Proofreader API. */
+export type AiProofreadCorrectionType =
+  | 'spelling'
+  | 'punctuation'
+  | 'capitalization'
+  | 'preposition'
+  | 'missing-words'
+  | 'grammar';
+
+/** Single correction span returned by the W3C Proofreader API. */
+export interface AiProofreadCorrection {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly correction: string;
+  readonly type?: AiProofreadCorrectionType | (string & {});
+  readonly explanation?: string;
+}
+
+/** Structured proofreading result returned by the W3C Proofreader API. */
+export interface AiProofreadResult {
+  readonly correctedInput: string;
+  readonly corrections: readonly AiProofreadCorrection[];
+}
+
+/** Options for `injectProofreader()`. */
+export interface AiProofreaderOptions extends AiTaskBaseOptions {
+  readonly expectedInputLanguages?: readonly string[];
+  readonly includeCorrectionTypes?: boolean;
+  readonly includeCorrectionExplanations?: boolean;
+  readonly correctionExplanationLanguage?: string;
+}
+
+/** Active proofreader session backed by `window.Proofreader`, a custom adapter, or prompt fallback. */
+export interface AiProofreaderSession extends AiTaskSession {
+  proofread(input: string, options?: { readonly signal?: AbortSignal }): Promise<AiProofreadResult>;
+}
+
+/** Custom DI adapter contract for `AI_PROOFREADER_ADAPTER`. */
+export type AiProofreaderAdapter = AiTaskAdapter<AiProofreaderOptions, AiProofreaderSession>;
+
+/** Signal-first handle returned by `injectProofreader()`. */
+export interface AiProofreaderHandle extends AiTaskHandleBase {
+  readonly result: Signal<AiProofreadResult | null>;
+  readonly correctedInput: Signal<string>;
+  readonly corrections: Signal<readonly AiProofreadCorrection[]>;
+  proofread(input: string): Promise<AiProofreadResult>;
+}

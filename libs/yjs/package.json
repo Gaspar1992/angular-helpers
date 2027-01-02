@@ -17,7 +17,9 @@
     "awareness",
     "broadcast-channel",
     "indexeddb",
-    "websocket"
+    "websocket",
+    "ssr",
+    "transfer-state"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",
@@ -36,6 +38,7 @@
     "./awareness": "./awareness/src/index.ts",
     "./broadcast-channel": "./broadcast-channel/src/index.ts",
     "./indexeddb": "./indexeddb/src/index.ts",
+    "./transfer-state": "./transfer-state/src/index.ts",
     "./websocket": "./websocket/src/index.ts"
   },
   "publishConfig": {

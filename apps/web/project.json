@@ -178,6 +178,7 @@
         "!{projectRoot}/src/app/docs/data/docs-source-map/**/*",
         "{projectRoot}/src/app/demo/worker-http-benchmark/services/benchmark-workload.ts",
         "{workspaceRoot}/libs/security/regex/src/workers/**/*",
+        "webDocGeneratorInputs",
         "^production",
         "!{projectRoot}/public/assets/workers/**/*"
       ],
@@ -209,6 +210,7 @@
       "inputs": [
         "production",
         "^production",
+        "webDocGeneratorInputs",
         "!{projectRoot}/public/llms.txt",
         "!{projectRoot}/public/llms-full.txt",
         "!{projectRoot}/public/sitemap.xml",
@@ -223,9 +225,6 @@
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",
         "{workspaceRoot}/scripts/lib/published-packages.mjs",
-        "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
-        "{workspaceRoot}/libs/*/package.json",
-        "{workspaceRoot}/libs/*/*/ng-package.json",
         "{workspaceRoot}/libs/*/README.md",
         "{workspaceRoot}/scripts/generate-feeds.mjs"
       ],
@@ -318,6 +317,7 @@
       ],
       "inputs": [
         "default",
+        "webDocGeneratorInputs",
         "{workspaceRoot}/eslint.config.js",
         "{workspaceRoot}/.oxlintrc.json",
         "!{projectRoot}/src/app/docs/data/docs-source-map.generated.ts",
