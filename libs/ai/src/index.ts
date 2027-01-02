@@ -232,3 +232,14 @@ export { injectStructuredObject } from './fns/inject-structured-object';
 export { aiResource } from './fns/ai-resource';
 export { injectAiAgent } from './fns/inject-ai-agent';
 export { exposeSignalAsTool, provideAiTools, registerAiTool } from './fns/tool-lifecycle';
+export {
+  fnv1aHex as ɵfnv1aHex,
+  injectAiSsrContext as ɵinjectAiSsrContext,
+  isPlainJsonSerializable as ɵisPlainJsonSerializable,
+  readTransferStateOnce as ɵreadTransferStateOnce,
+  resolveTransferStateKey as ɵresolveTransferStateKey,
+  runAiSsrTask as ɵrunAiSsrTask,
+  type AiSsrContext as ɵAiSsrContext,
+  type AiSsrContextOptions as ɵAiSsrContextOptions,
+  type RunAiSsrTaskOptions as ɵRunAiSsrTaskOptions,
+} from './utils/ai-ssr-helpers';

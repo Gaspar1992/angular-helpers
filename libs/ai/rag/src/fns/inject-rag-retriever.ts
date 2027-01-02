@@ -1,24 +1,23 @@
-import { isPlatformBrowser } from '@angular/common';
 import {
   DestroyRef,
   type EffectRef,
-  PLATFORM_ID,
-  PendingTasks,
   type StateKey,
-  TransferState,
+  type TransferState,
   assertInInjectionContext,
   computed,
   effect,
   inject,
-  makeStateKey,
   signal,
   untracked,
 } from '@angular/core';
 import {
-  AI_SSR_SUPPORT,
-  AI_SSR_TIMEOUT_MS,
   type AiEmbeddingOptions,
   type AiEmbeddingProvider,
+  ɵinjectAiSsrContext,
+  ɵisPlainJsonSerializable,
+  ɵreadTransferStateOnce,
+  ɵresolveTransferStateKey,
+  ɵrunAiSsrTask,
 } from '@angular-helpers/ai';
 import { resolveInjectedEmbeddingProvider } from '../providers/rag.providers';
 import type {
@@ -35,7 +34,6 @@ import { chunkText } from '../utils/chunk-text';
 import { formatRagContext, toRagCitations } from '../utils/format-rag-context';
 import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
 
-const DEFAULT_SSR_TIMEOUT_MS = 10_000;
 const TRANSFER_KEY_PREFIX = '@angular-helpers/ai:rag:';
 
 interface RagRetrieverTransferPayload<
@@ -43,57 +41,6 @@ interface RagRetrieverTransferPayload<
 > {
   readonly query: string;
   readonly results: readonly AiVectorSearchResult<TMetadata>[];
-}
-
-function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
-
-function isPlainJsonSerializable(value: unknown, seen = new Set<object>()): boolean {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-    return true;
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value);
-  }
-  if (typeof value !== 'object') {
-    return false;
-  }
-  if (seen.has(value)) {
-    return false;
-  }
-
-  if (Array.isArray(value)) {
-    seen.add(value);
-    for (const item of value) {
-      if (!isPlainJsonSerializable(item, seen)) {
-        seen.delete(value);
-        return false;
-      }
-    }
-    seen.delete(value);
-    return true;
-  }
-
-  const proto = Object.getPrototypeOf(value) as unknown;
-  if (proto !== Object.prototype && proto !== null) {
-    return false;
-  }
-
-  seen.add(value);
-  for (const propValue of Object.values(value)) {
-    if (propValue !== undefined && !isPlainJsonSerializable(propValue, seen)) {
-      seen.delete(value);
-      return false;
-    }
-  }
-  seen.delete(value);
-  return true;
 }
 
 function fingerprintFilter<TMetadata extends Record<string, unknown>>(
@@ -105,7 +52,7 @@ function fingerprintFilter<TMetadata extends Record<string, unknown>>(
   if (typeof filter === 'function') {
     return 'fn';
   }
-  if (!isPlainJsonSerializable(filter)) {
+  if (!ɵisPlainJsonSerializable(filter)) {
     return 'obj';
   }
   const keys = Object.keys(filter).sort();
@@ -116,23 +63,20 @@ function resolveRagTransferStateKey<TMetadata extends Record<string, unknown>>(
   options: InjectRagRetrieverOptions<TMetadata>,
   query: string,
 ): StateKey<RagRetrieverTransferPayload<TMetadata>> {
-  if (options.transferKey !== undefined && options.transferKey.length > 0) {
-    return makeStateKey<RagRetrieverTransferPayload<TMetadata>>(options.transferKey);
-  }
-
-  const canonical = [
-    options.embeddingOptions?.model ?? '',
-    options.embeddingOptions?.dimensions !== undefined
-      ? String(options.embeddingOptions.dimensions)
-      : '',
-    options.topK !== undefined ? String(options.topK) : '',
-    options.minScore !== undefined ? String(options.minScore) : '',
-    fingerprintFilter(options.filter),
-    options.hybrid ? 'hybrid' : '',
-    query,
-  ].join('\u001f');
-  return makeStateKey<RagRetrieverTransferPayload<TMetadata>>(
-    `${TRANSFER_KEY_PREFIX}${fnv1aHex(canonical)}`,
+  return ɵresolveTransferStateKey<RagRetrieverTransferPayload<TMetadata>>(
+    TRANSFER_KEY_PREFIX,
+    [
+      options.embeddingOptions?.model ?? '',
+      options.embeddingOptions?.dimensions !== undefined
+        ? String(options.embeddingOptions.dimensions)
+        : '',
+      options.topK !== undefined ? String(options.topK) : '',
+      options.minScore !== undefined ? String(options.minScore) : '',
+      fingerprintFilter(options.filter),
+      options.hybrid ? 'hybrid' : '',
+      query,
+    ],
+    options.transferKey,
   );
 }
 
@@ -160,7 +104,7 @@ function serializeSearchResultsForTransfer<TMetadata extends Record<string, unkn
 
     if (
       match.document.metadata !== undefined &&
-      !isPlainJsonSerializable(match.document.metadata)
+      !ɵisPlainJsonSerializable(match.document.metadata)
     ) {
       return null;
     }
@@ -221,15 +165,8 @@ export function injectRagRetriever<
   assertInInjectionContext(injectRagRetriever);
 
   const destroyRef = inject(DestroyRef);
-  const platformId = inject(PLATFORM_ID);
-  const isBrowser = isPlatformBrowser(platformId);
-  const globalSsrSupport = inject(AI_SSR_SUPPORT, { optional: true }) ?? false;
-  const globalSsrTimeoutMs = inject(AI_SSR_TIMEOUT_MS, { optional: true });
-  const transferState = inject(TransferState, { optional: true });
-  const pendingTasks = inject(PendingTasks, { optional: true });
-  const ssrEnabled = options.ssr ?? globalSsrSupport;
-  const effectiveSsrTimeoutMs =
-    options.ssrTimeoutMs ?? globalSsrTimeoutMs ?? DEFAULT_SSR_TIMEOUT_MS;
+  const { isBrowser, transferState, pendingTasks, ssrEnabled, effectiveSsrTimeoutMs } =
+    ɵinjectAiSsrContext(options);
 
   const provider: AiEmbeddingProvider | null = resolveInjectedEmbeddingProvider(options.provider);
   const formatContextFn =
@@ -260,14 +197,15 @@ export function injectRagRetriever<
     const initialQuery = untracked(() => options.query!());
     if (initialQuery !== undefined && initialQuery.trim().length > 0) {
       const transferKey = resolveRagTransferStateKey(options, initialQuery);
-      if (transferState.hasKey(transferKey)) {
-        const transferred = transferState.get(transferKey, null);
-        transferState.remove(transferKey);
-        if (isRagTransferPayload<TMetadata>(transferred)) {
-          results.set(transferred.results);
-          queryText.set(transferred.query);
-          hydratedInitialQuery = initialQuery;
-        }
+      const transferred = ɵreadTransferStateOnce(
+        transferState,
+        transferKey,
+        isRagTransferPayload<TMetadata>,
+      );
+      if (transferred) {
+        results.set(transferred.results);
+        queryText.set(transferred.query);
+        hydratedInitialQuery = initialQuery;
       }
     }
   }
@@ -412,44 +350,20 @@ export function injectRagRetriever<
           abortController.abort();
         });
 
-        const runSsrTask = async (): Promise<void> => {
-          let timeoutId: ReturnType<typeof setTimeout> | null = null;
-          const timeoutPromise =
-            effectiveSsrTimeoutMs > 0
-              ? new Promise<'timeout'>((resolve) => {
-                  timeoutId = setTimeout(() => {
-                    abortController.abort();
-                    runner.abort();
-                    resolve('timeout');
-                  }, effectiveSsrTimeoutMs);
-                })
-              : null;
-
-          const workPromise = untracked(async (): Promise<void> => {
+        ɵrunAiSsrTask({
+          pendingTasks,
+          timeoutMs: effectiveSsrTimeoutMs,
+          abortController,
+          onTimeout: () => {
+            runner.abort();
+          },
+          work: async () => {
             const matches = await retrieve(nextQuery, { signal: abortController.signal });
             if (!destroyed && !abortController.signal.aborted && transferState) {
               writeRagTransferState(transferState, options, nextQuery, matches);
             }
-          }).catch(() => undefined);
-
-          try {
-            if (timeoutPromise) {
-              await Promise.race([workPromise, timeoutPromise]);
-            } else {
-              await workPromise;
-            }
-          } finally {
-            if (timeoutId !== null) {
-              clearTimeout(timeoutId);
-            }
-          }
-        };
-
-        if (pendingTasks) {
-          pendingTasks.run(runSsrTask);
-        } else {
-          void runSsrTask();
-        }
+          },
+        });
         return;
       }
 
