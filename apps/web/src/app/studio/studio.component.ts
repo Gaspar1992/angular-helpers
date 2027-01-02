@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
 import { StudioAiPaneComponent } from './panes/studio-ai-pane.component';
 import { StudioDocPaneComponent } from './panes/studio-doc-pane.component';
 import { StudioListPaneComponent } from './panes/studio-list-pane.component';
@@ -12,7 +13,12 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
 @Component({
   selector: 'app-studio',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioDocPaneComponent, StudioListPaneComponent, StudioAiPaneComponent],
+  imports: [
+    ScrollableRegionDirective,
+    StudioDocPaneComponent,
+    StudioListPaneComponent,
+    StudioAiPaneComponent,
+  ],
   template: `
     <main
       id="main-content"
@@ -195,6 +201,7 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
               [attr.data-pane-id]="pane.id"
             >
               <div
+                appScrollableRegion
                 class="flex items-center gap-1 overflow-x-auto border-b border-base-300 bg-base-200 px-1.5 py-1"
                 role="tablist"
                 [attr.aria-label]="'Pane tabs ' + pane.id"

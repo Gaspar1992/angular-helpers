@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { injectProofreader, injectSummarizer, injectTranslator } from '@angular-helpers/ai/tasks';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 type DocViewMode = 'edit' | 'preview';
@@ -14,6 +15,7 @@ interface PreviewBlock {
 @Component({
   selector: 'app-studio-doc-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ScrollableRegionDirective],
   template: `
     @if (doc(); as current) {
       <div class="flex h-full flex-col bg-base-100 text-base-content">
@@ -90,7 +92,7 @@ interface PreviewBlock {
           }
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto p-3">
+        <div appScrollableRegion class="min-h-0 flex-1 overflow-y-auto p-3">
           @if (viewMode() === 'edit') {
             <label class="sr-only" [attr.for]="'doc-body-' + current.id">Document content</label>
             <textarea

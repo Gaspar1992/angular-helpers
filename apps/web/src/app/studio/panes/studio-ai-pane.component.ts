@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { injectAiAgent } from '@angular-helpers/ai';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { createStudioTools } from '../studio-tools';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 @Component({
   selector: 'app-studio-ai-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ScrollableRegionDirective],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
       <div
@@ -42,7 +44,11 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         }
       </div>
 
-      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+      <div
+        appScrollableRegion
+        class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+        aria-live="polite"
+      >
         @if (agent.messages().length === 0) {
           <div
             class="rounded-lg border border-base-300 bg-base-200 p-4 text-xs text-base-content/80"

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import type { StudioTaskPriority } from '../studio.models';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
@@ -7,6 +8,7 @@ type TaskFilter = 'all' | 'open' | 'done';
 @Component({
   selector: 'app-studio-list-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ScrollableRegionDirective],
   template: `
     @if (list(); as current) {
       <div class="flex h-full flex-col bg-base-100 text-base-content">
@@ -70,7 +72,7 @@ type TaskFilter = 'all' | 'open' | 'done';
           </button>
         </form>
 
-        <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div appScrollableRegion class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           @if (filteredItems().length === 0) {
             <p class="px-3 py-6 text-center text-xs text-base-content/75">
               No tasks match this filter yet.
