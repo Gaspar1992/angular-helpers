@@ -13,6 +13,8 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import type OLMap from 'ol/Map';
 import type Overlay from 'ol/Overlay';
+import type { PanIntoViewOptions } from 'ol/Overlay';
+import type { EventsKey } from 'ol/events';
 import { transform } from 'ol/proj';
 import {
   OL_FEATURE_ANCHOR,
@@ -459,6 +461,309 @@ describe('OlPopupComponent', () => {
       );
 
       anchored.componentRef.destroy();
+    });
+  });
+
+  describe('autoPan', () => {
+    it('calls overlay.panIntoView with undefined when autoPan is true on open, move, and toggle', () => {
+      harness.componentRef.setInput('position', [1, 2]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+
+      const overlay = (harness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
+      const panSpy = vi.spyOn(overlay, 'panIntoView');
+
+      // Enabling autoPan while visible triggers panIntoView(undefined)
+      harness.componentRef.setInput('autoPan', true);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(1);
+      expect(panSpy).toHaveBeenLastCalledWith(undefined);
+
+      // Moving position while autoPan is true triggers panIntoView(undefined)
+      harness.componentRef.setInput('position', [10, 20]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(2);
+      expect(panSpy).toHaveBeenLastCalledWith(undefined);
+
+      // Unrelated input changes do NOT re-trigger panIntoView
+      harness.componentRef.setInput('offset', [4, -4]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(2);
+
+      // Hiding does NOT call panIntoView; re-opening DOES call panIntoView
+      harness.componentRef.setInput('position', null);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(2);
+
+      harness.componentRef.setInput('position', [10, 20]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(3);
+      expect(panSpy).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('forwards PanIntoViewOptions objects to overlay.panIntoView', () => {
+      const options: PanIntoViewOptions = {
+        margin: 40,
+        animation: { duration: 250 },
+      };
+
+      harness.componentRef.setInput('position', [1, 2]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+
+      const overlay = (harness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
+      const panSpy = vi.spyOn(overlay, 'panIntoView');
+
+      harness.componentRef.setInput('autoPan', options);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(1);
+      expect(panSpy).toHaveBeenLastCalledWith(options);
+
+      const updatedOptions: PanIntoViewOptions = { margin: 80 };
+      harness.componentRef.setInput('autoPan', updatedOptions);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).toHaveBeenCalledTimes(2);
+      expect(panSpy).toHaveBeenLastCalledWith(updatedOptions);
+    });
+
+    it('skips overlay.panIntoView when autoPan is false or popup is hidden', () => {
+      harness.componentRef.setInput('position', [1, 2]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+
+      const overlay = (harness.stub.map as unknown as { overlays: Overlay[] }).overlays[0];
+      const panSpy = vi.spyOn(overlay, 'panIntoView');
+
+      // Moving with autoPan=false does not pan
+      harness.componentRef.setInput('position', [5, 6]);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).not.toHaveBeenCalled();
+
+      // Enabling autoPan while hidden does not pan
+      harness.componentRef.setInput('position', null);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      harness.componentRef.setInput('autoPan', true);
+      harness.componentRef.changeDetectorRef.detectChanges();
+      expect(panSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('closeOnMapClick', () => {
+    const createInteractiveMapStub = (viewProjection = 'EPSG:3857') => {
+      const listeners = new Map<string, Array<(event: unknown) => void>>();
+      const overlays: Overlay[] = [];
+      let stored: OLMap | null = null;
+      let onReadyCb: ((m: OLMap) => void) | null = null;
+
+      const map = {
+        overlays,
+        getView: () => ({
+          getProjection: () => ({ getCode: () => viewProjection }),
+        }),
+        addOverlay: vi.fn((o: Overlay) => {
+          overlays.push(o);
+        }),
+        removeOverlay: vi.fn((o: Overlay) => {
+          const idx = overlays.indexOf(o);
+          if (idx >= 0) overlays.splice(idx, 1);
+        }),
+        on: vi.fn((type: string, listener: (event: unknown) => void) => {
+          const list = listeners.get(type) ?? [];
+          list.push(listener);
+          listeners.set(type, list);
+          return { target: map, type, listener } as unknown as EventsKey;
+        }),
+        removeEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
+          const list = listeners.get(type);
+          if (!list) return;
+          const idx = list.indexOf(listener);
+          if (idx >= 0) list.splice(idx, 1);
+        }),
+      } as unknown as OLMap & { overlays: Overlay[] };
+
+      const mapService = {
+        getMap: () => stored,
+        onReady: (cb: (m: OLMap) => void) => {
+          if (stored) cb(stored);
+          else onReadyCb = cb;
+        },
+        setReady: (m: OLMap) => {
+          stored = m;
+          onReadyCb?.(m);
+        },
+      };
+
+      const emitMapEvent = (type: string, event: unknown) => {
+        const list = [...(listeners.get(type) ?? [])];
+        for (const fn of list) fn(event);
+      };
+
+      return { map, mapService, listeners, emitMapEvent };
+    };
+
+    const buildInteractiveHarness = async (anchor?: OlFeatureAnchor) => {
+      const stub = createInteractiveMapStub();
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [
+          { provide: OlMapService, useValue: stub.mapService },
+          { provide: OlZoneHelper, useValue: passthroughZone },
+          ...(anchor ? [{ provide: OL_FEATURE_ANCHOR, useValue: anchor }] : []),
+        ],
+        parent,
+      );
+      stub.mapService.setReady(stub.map);
+
+      const appRef = parent.get(ApplicationRef);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+
+      const componentRef = createComponent(OlPopupComponent, {
+        environmentInjector: env,
+        hostElement: host,
+      });
+      appRef.attachView(componentRef.hostView);
+      componentRef.changeDetectorRef.detectChanges();
+
+      return { stub, componentRef, host };
+    };
+
+    it('closes standalone popup on map singleclick when closeOnMapClick is true and ignores when false', async () => {
+      const interactive = await buildInteractiveHarness();
+      const onClose = vi.fn();
+      interactive.componentRef.instance.closed.subscribe(onClose);
+
+      interactive.componentRef.setInput('position', [1, 2]);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+
+      // Default closeOnMapClick is false -> no singleclick listener registered
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+      interactive.stub.emitMapEvent('singleclick', { originalEvent: new MouseEvent('click') });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Enable closeOnMapClick -> registers singleclick listener and emits closed on click
+      interactive.componentRef.setInput('closeOnMapClick', true);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(1);
+
+      interactive.stub.emitMapEvent('singleclick', { originalEvent: new MouseEvent('click') });
+      expect(onClose).toHaveBeenCalledOnce();
+
+      // Toggling closeOnMapClick back to false detaches the listener
+      interactive.componentRef.setInput('closeOnMapClick', false);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+
+      interactive.componentRef.destroy();
+      interactive.host.remove();
+    });
+
+    it('ignores map singleclick events originating inside the popup host element', async () => {
+      const interactive = await buildInteractiveHarness();
+      const onClose = vi.fn();
+      interactive.componentRef.instance.closed.subscribe(onClose);
+
+      const innerContent = document.createElement('button');
+      interactive.host.appendChild(innerContent);
+
+      interactive.componentRef.setInput('position', [1, 2]);
+      interactive.componentRef.setInput('closeOnMapClick', true);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+
+      // Click targeting a child inside the popup host should NOT dismiss
+      interactive.stub.emitMapEvent('singleclick', {
+        originalEvent: { target: innerContent } as unknown as Event,
+      });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Click targeting the host itself should NOT dismiss
+      interactive.stub.emitMapEvent('singleclick', {
+        originalEvent: { target: interactive.host } as unknown as Event,
+      });
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Click targeting outside the popup host SHOULD dismiss
+      const outside = document.createElement('canvas');
+      interactive.stub.emitMapEvent('singleclick', {
+        originalEvent: { target: outside } as unknown as Event,
+      });
+      expect(onClose).toHaveBeenCalledOnce();
+
+      interactive.componentRef.destroy();
+      interactive.host.remove();
+    });
+
+    it('closes anchored popup on map singleclick while ignoring the opening pointer interaction', async () => {
+      const anchorCoord = signal<Coordinate | null>([-3.7038, 40.4168]);
+      const anchorProj = signal<string>('EPSG:4326');
+      const click$ = new Subject<OlFeatureEvent>();
+      const setAnchorActive = vi.fn();
+
+      const interactive = await buildInteractiveHarness({
+        anchorCoordinate: anchorCoord.asReadonly(),
+        coordinateProjection: anchorProj.asReadonly(),
+        featureClick$: click$.asObservable(),
+        setAnchorActive,
+      });
+
+      const onClose = vi.fn();
+      interactive.componentRef.instance.closed.subscribe(onClose);
+      interactive.componentRef.setInput('closeOnMapClick', true);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+
+      // Listener is not attached while anchored popup is closed
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+
+      // Opening click from vector layer carries originalEvent
+      const openingPointerEvent = new MouseEvent('pointerup');
+      click$.next({
+        feature: { id: 'm1', geometry: { type: 'Point', coordinates: [-3.7038, 40.4168] } },
+        coordinate: [-3.7038, 40.4168],
+        pixel: [10, 10],
+        originalEvent: openingPointerEvent,
+      });
+      interactive.componentRef.changeDetectorRef.detectChanges();
+
+      expect(interactive.stub.map.overlays).toHaveLength(1);
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(1);
+
+      // Delayed OpenLayers singleclick for the same opening pointer event is ignored
+      interactive.stub.emitMapEvent('singleclick', { originalEvent: openingPointerEvent });
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.map.overlays).toHaveLength(1);
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Subsequent map singleclick closes the anchored popup and detaches the listener
+      interactive.stub.emitMapEvent('singleclick', {
+        originalEvent: new MouseEvent('pointerup'),
+      });
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.map.overlays).toHaveLength(0);
+      expect(setAnchorActive).toHaveBeenLastCalledWith(false);
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+
+      interactive.componentRef.destroy();
+      interactive.host.remove();
+    });
+
+    it('detaches the singleclick listener when hidden or destroyed', async () => {
+      const interactive = await buildInteractiveHarness();
+      interactive.componentRef.setInput('position', [1, 2]);
+      interactive.componentRef.setInput('closeOnMapClick', true);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(1);
+
+      // Detaches on hide
+      interactive.componentRef.setInput('position', null);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+
+      // Re-open, then destroy -> detaches on destroy
+      interactive.componentRef.setInput('position', [3, 4]);
+      interactive.componentRef.changeDetectorRef.detectChanges();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(1);
+
+      interactive.componentRef.destroy();
+      expect(interactive.stub.listeners.get('singleclick') ?? []).toHaveLength(0);
+      interactive.host.remove();
     });
   });
 });
