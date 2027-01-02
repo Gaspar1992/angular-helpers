@@ -174,4 +174,49 @@ describe('benchmark-workload', () => {
       expect(chunks).toEqual([]);
     });
   });
+
+  describe('simulateBenchmarkResponse (AbortSignal)', () => {
+    it('rejects immediately when signal is already aborted', async () => {
+      const controller = new AbortController();
+      controller.abort();
+
+      await expect(
+        simulateBenchmarkResponse(
+          { payloadBytes: 64, delayMs: 50, cpuBurnMs: 0 },
+          controller.signal,
+        ),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('aborts pending delayMs timer cleanly', async () => {
+      const controller = new AbortController();
+      const pending = simulateBenchmarkResponse(
+        { payloadBytes: 64, delayMs: 5000, cpuBurnMs: 0 },
+        controller.signal,
+      );
+
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('errors streaming response and clears chunk timers on abort', async () => {
+      const controller = new AbortController();
+      const totalBytes = CHUNK_SIZE * 4;
+      const response = await simulateBenchmarkResponse(
+        { payloadBytes: totalBytes, delayMs: 4000, cpuBurnMs: 0, streaming: true },
+        controller.signal,
+      );
+
+      const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(first.value?.byteLength).toBe(CHUNK_SIZE);
+
+      const nextRead = reader.read();
+      controller.abort();
+
+      await expect(nextRead).rejects.toMatchObject({ name: 'AbortError' });
+    });
+  });
 });

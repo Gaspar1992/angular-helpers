@@ -52,12 +52,34 @@ export function generatePayload(bytes: number): string {
   return chunk.repeat(repeats).slice(0, bytes);
 }
 
+function createAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason instanceof Error) {
+    return signal.reason;
+  }
+  const error = new Error(
+    signal?.reason !== undefined ? String(signal.reason) : 'Benchmark workload aborted',
+  );
+  error.name = 'AbortError';
+  return error;
+}
+
 /**
  * Simulates a deterministic backend response (CPU burn, optional delay, and
  * either a 256 KiB chunked ReadableStream or a string payload).
  */
-export async function simulateBenchmarkResponse(req: BenchmarkRequest): Promise<BenchmarkResponse> {
+export async function simulateBenchmarkResponse(
+  req: BenchmarkRequest,
+  signal?: AbortSignal,
+): Promise<BenchmarkResponse> {
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
+
   burnCpu(req.cpuBurnMs);
+
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
 
   if (req.streaming) {
     const encoder = new TextEncoder();
@@ -65,11 +87,50 @@ export async function simulateBenchmarkResponse(req: BenchmarkRequest): Promise<
     const chunkDelay =
       req.delayMs > 0 ? req.delayMs / Math.max(1, Math.ceil(totalBytes / STREAM_CHUNK_SIZE)) : 0;
 
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+    let onAbort: (() => void) | null = null;
+
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (onAbort) {
+        signal?.removeEventListener('abort', onAbort);
+        onAbort = null;
+      }
+    };
+
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         let sent = 0;
+
+        onAbort = () => {
+          if (cancelled) return;
+          cancelled = true;
+          cleanup();
+          try {
+            controller.error(createAbortError(signal));
+          } catch {
+            // Stream may already be closed or errored
+          }
+        };
+
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        signal?.addEventListener('abort', onAbort, { once: true });
+
         const sendNext = () => {
+          timer = null;
+          if (cancelled || signal?.aborted) {
+            cleanup();
+            return;
+          }
           if (sent >= totalBytes) {
+            cleanup();
             controller.close();
             return;
           }
@@ -79,12 +140,16 @@ export async function simulateBenchmarkResponse(req: BenchmarkRequest): Promise<
           sent += size;
 
           if (chunkDelay > 0) {
-            setTimeout(sendNext, chunkDelay);
+            timer = setTimeout(sendNext, chunkDelay);
           } else {
             sendNext();
           }
         };
         sendNext();
+      },
+      cancel() {
+        cancelled = true;
+        cleanup();
       },
     });
 
@@ -96,8 +161,27 @@ export async function simulateBenchmarkResponse(req: BenchmarkRequest): Promise<
   }
 
   if (req.delayMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, req.delayMs));
+    await new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(createAbortError(signal));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(createAbortError(signal));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, req.delayMs);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
+
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
+
   const payload = generatePayload(req.payloadBytes);
   return {
     generatedAt: Date.now(),

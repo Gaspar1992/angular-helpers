@@ -57,7 +57,11 @@ describe('WorkerHttpBenchmarkComponent', () => {
   });
 
   function setup(
-    runImpl: (scenario: BenchmarkScenario, mode: BenchmarkMode) => Promise<BenchmarkRunResult>,
+    runImpl: (
+      scenario: BenchmarkScenario,
+      mode: BenchmarkMode,
+      signal?: AbortSignal,
+    ) => Promise<BenchmarkRunResult>,
   ) {
     runnerMocks.run.mockImplementation(runImpl);
 
@@ -122,10 +126,12 @@ describe('WorkerHttpBenchmarkComponent', () => {
     vi.useFakeTimers();
 
     let resolveFirst!: (result: BenchmarkRunResult) => void;
+    let receivedSignal: AbortSignal | undefined;
     const { fixture } = setup(
-      (scenario, mode) =>
+      (scenario, mode, signal) =>
         new Promise<BenchmarkRunResult>((resolve) => {
           if (runnerMocks.run.mock.calls.length === 1) {
+            receivedSignal = signal;
             resolveFirst = resolve;
           } else {
             resolve(makeResult(scenario.id, mode));
@@ -137,6 +143,9 @@ describe('WorkerHttpBenchmarkComponent', () => {
     const runAllBtn = Array.from(el.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Run all scenarios'),
     ) as HTMLButtonElement;
+    const resetBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset results'),
+    ) as HTMLButtonElement;
     const cancelBtn = el.querySelector('[data-testid="benchmark-cancel-btn"]') as HTMLButtonElement;
 
     expect(cancelBtn.disabled).toBe(true);
@@ -146,11 +155,22 @@ describe('WorkerHttpBenchmarkComponent', () => {
 
     expect(cancelBtn.disabled).toBe(false);
     expect(runAllBtn.disabled).toBe(true);
+    expect(receivedSignal).toBeInstanceOf(AbortSignal);
+    expect(receivedSignal?.aborted).toBe(false);
     const progress = el.querySelector('[data-testid="benchmark-progress"]');
     expect(progress?.textContent).toContain('0 /');
 
     cancelBtn.click();
     fixture.detectChanges();
+
+    // AbortSignal is immediately aborted, and banner shows non-retryable cancelling status while settling
+    expect(receivedSignal?.aborted).toBe(true);
+    const settlingBanner = el.querySelector('[data-testid="benchmark-status-banner"]');
+    expect(settlingBanner?.textContent).toContain('Cancelling benchmark');
+    const settlingRetryBtn = Array.from(settlingBanner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    );
+    expect(settlingRetryBtn).toBeUndefined();
 
     resolveFirst(makeResult('first', 'main-thread'));
     await vi.runAllTimersAsync();
@@ -158,10 +178,62 @@ describe('WorkerHttpBenchmarkComponent', () => {
 
     expect(runnerMocks.run).toHaveBeenCalledTimes(1);
     expect(runAllBtn.disabled).toBe(false);
+    expect(resetBtn.disabled).toBe(false);
     expect(cancelBtn.disabled).toBe(true);
 
     const banner = el.querySelector('[data-testid="benchmark-status-banner"]');
     expect(banner?.textContent).toContain('Benchmark cancelled');
+    expect(banner?.textContent).toContain('Stopped after 0 /');
+    const retryBtn = Array.from(banner?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+    expect(retryBtn.disabled).toBe(false);
+
+    // Aborted run wrote zero results and zero errors
+    const firstTable = el.querySelector('table');
+    expect(firstTable?.querySelectorAll('tbody td[colspan="5"]').length).toBe(3);
+    expect(firstTable?.textContent).not.toContain('Failed:');
+  });
+
+  it('ignores abort rejections from runner.run() without writing errors or incrementing counters', async () => {
+    vi.useFakeTimers();
+
+    const { fixture } = setup(
+      (_scenario, _mode, signal) =>
+        new Promise<BenchmarkRunResult>((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => {
+              const abortErr = new Error('Worker request aborted');
+              abortErr.name = 'WorkerHttpAbortError';
+              reject(abortErr);
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    const el = fixture.nativeElement as HTMLElement;
+    const firstRunBtn = el.querySelector('section header button') as HTMLButtonElement;
+    const cancelBtn = el.querySelector('[data-testid="benchmark-cancel-btn"]') as HTMLButtonElement;
+
+    firstRunBtn.click();
+    fixture.detectChanges();
+
+    cancelBtn.click();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+
+    const banner = el.querySelector('[data-testid="benchmark-status-banner"]');
+    expect(banner?.textContent).toContain('Benchmark cancelled');
+    expect(banner?.textContent).toContain('Stopped after 0 / 3 runs.');
+    expect(banner?.textContent).not.toContain('error');
+    expect(firstRunBtn.disabled).toBe(false);
+
+    const firstTable = el.querySelector('table');
+    expect(firstTable?.querySelectorAll('tbody td[colspan="5"]').length).toBe(3);
+    expect(firstTable?.textContent).not.toContain('Failed:');
   });
 
   it('supports running a single scenario, retrying it, resetting results, and preserving window.__runBenchmark hooks', async () => {
@@ -223,6 +295,13 @@ describe('WorkerHttpBenchmarkComponent', () => {
     expect(el.querySelector('[data-testid="benchmark-status-banner"]')).toBeNull();
     fixture.destroy();
     expect(runnerMocks.dispose).toHaveBeenCalled();
+
+    // All five global Playwright benchmark hooks are removed on destroy
+    expect('__benchmarkMetrics' in window).toBe(false);
+    expect('__droppedFramesWorker' in window).toBe(false);
+    expect('__droppedFramesFetch' in window).toBe(false);
+    expect('__benchmarkComplete' in window).toBe(false);
+    expect('__runBenchmark' in window).toBe(false);
   });
 
   it('renders case-sensitive API names with docs-inline-code and Reset results as an outlined button', () => {
