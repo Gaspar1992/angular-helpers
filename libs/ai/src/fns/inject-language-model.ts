@@ -33,7 +33,7 @@ import {
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { createAbortErrorFromSignal, isAbortError } from '../utils/abort-utils';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
-import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '@angular-helpers/ai/utils';
 import { createAiSessionControllerFromDeps } from '../utils/ai-session-controller';
 import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 

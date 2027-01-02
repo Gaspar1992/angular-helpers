@@ -34,5 +34,11 @@
     "translateAdkEventToFrames",
     "validateAdkRequest"
   ],
-  "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"]
+  "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"],
+  "ai/utils": [
+    "isStandardSchema",
+    "resolveJsonSchemaConstraint",
+    "validateAiSchema",
+    "validateJsonSchema"
+  ]
 }

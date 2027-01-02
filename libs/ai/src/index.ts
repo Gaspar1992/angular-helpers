@@ -127,7 +127,7 @@ export type {
   StandardSchemaV1Result,
   StandardSchemaV1SuccessResult,
   StandardSchemaV1Types,
-} from './utils/ai-schema';
+} from '@angular-helpers/ai/utils';
 
 export {
   createAbortErrorFromReason,
@@ -141,7 +141,7 @@ export {
   resolveJsonSchemaConstraint,
   validateAiSchema,
   validateJsonSchema,
-} from './utils/ai-schema';
+} from '@angular-helpers/ai/utils';
 export {
   aiAvailabilityRank,
   buildAiProbeAvailabilityOptions,
