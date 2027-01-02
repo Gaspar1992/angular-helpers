@@ -222,4 +222,114 @@ export class EventWatcherComponent {
   readonly latestEvent = controlEventsSignal(this.control);
 }`,
   },
+  {
+    id: 'form-error-summary-signal',
+    name: 'formErrorSummarySignal',
+    symbolKind: 'function',
+    description:
+      'Recursively traverses an Angular `AbstractControl`, `FormGroup`, `FormArray`, or `FormRecord` tree through a single `control.events` subscription and emits a deterministic, WCAG 2.2 (3.3.1 & 3.3.3) compliant validation error summary with SSR-safe focus helpers.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'forms',
+    ssrSupport: 'ssr-safe',
+    related: ['control-events-signal', 'control-state-signal', 'unsaved-changes-guard'],
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Configure global error messages via provideFormErrorMessages (backed by FORM_ERROR_MESSAGES).',
+      'Supports visibility filtering (all, touched, dirty, submitted) as a static value or reactive Signal.',
+      'SSR-safe: focusControl() and focusFirstError() return false on the server.',
+    ],
+    methods: [
+      {
+        name: 'formErrorSummarySignal',
+        signature:
+          'formErrorSummarySignal(control: AbstractControl, options?: FormErrorSummaryOptions): FormErrorSummarySignal',
+        description:
+          'Returns a readonly signal bundle of active validation errors plus SSR-safe focus helpers.',
+        returns: 'FormErrorSummarySignal',
+      },
+      {
+        name: 'provideFormErrorMessages',
+        signature: 'provideFormErrorMessages(messages: FormErrorMessageMap): Provider',
+        description:
+          'Configures global validation error messages via FORM_ERROR_MESSAGES in the current injector.',
+        returns: 'Provider',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { formErrorSummarySignal } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-error-summary-demo',
+  template: \`
+    <p>Errors: {{ summary.count() }}</p>
+    <button type="button" (click)="summary.focusFirstError()">Focus first error</button>
+  \`,
+})
+export class ErrorSummaryDemoComponent {
+  readonly form = new FormGroup({
+    email: new FormControl('', [Validators.required, Validators.email]),
+  });
+  readonly summary = formErrorSummarySignal(this.form, { visibility: 'touched' });
+}`,
+  },
+  {
+    id: 'unsaved-changes-guard',
+    name: 'unsavedChangesGuard',
+    symbolKind: 'function',
+    description:
+      'Tracks unsaved changes from an `AbstractControl`, `Signal<boolean>`, or predicate function, registers an SSR-safe browser `beforeunload` listener with automatic `DestroyRef` cleanup, and pairs with `createUnsavedChangesCanDeactivateGuard` for Angular Router protection.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'forms',
+    ssrSupport: 'ssr-safe',
+    related: ['form-error-summary-signal', 'control-state-signal'],
+    notes: [
+      'Imported from @angular-helpers/core/forms.',
+      'Provides both unsavedChangesGuard() and createUnsavedChangesCanDeactivateGuard().',
+      'SSR-safe: skips beforeunload registration and returns true from default confirm when not in a browser.',
+    ],
+    methods: [
+      {
+        name: 'unsavedChangesGuard',
+        signature:
+          'unsavedChangesGuard(source: UnsavedChangesSource, options?: UnsavedChangesGuardOptions): UnsavedChangesGuard',
+        description:
+          'Creates a dirty-state guard handle with canDeactivate(), markSaved(), and bypassOnce().',
+        returns: 'UnsavedChangesGuard',
+      },
+      {
+        name: 'createUnsavedChangesCanDeactivateGuard',
+        signature:
+          'createUnsavedChangesCanDeactivateGuard<T extends HasUnsavedChangesGuard = HasUnsavedChangesGuard>(options?: UnsavedChangesCanDeactivateOptions<T>): CanDeactivateFn<T>',
+        description:
+          'Creates an Angular Router CanDeactivateFn backed by an UnsavedChangesGuard on the active component.',
+        returns: 'CanDeactivateFn<T>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl, FormGroup } from '@angular/forms';
+import { unsavedChangesGuard } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-editor',
+  template: \`
+    <p>Unsaved changes: {{ guard.dirty() }}</p>
+    <button type="button" (click)="guard.markSaved()">Mark saved</button>
+  \`,
+})
+export class EditorComponent {
+  readonly form = new FormGroup({
+    title: new FormControl(''),
+  });
+  readonly guard = unsavedChangesGuard(this.form, {
+    message: 'Leave without saving?',
+  });
+}`,
+  },
 ];
