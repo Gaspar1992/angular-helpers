@@ -147,7 +147,7 @@ describe('StudioWorkspaceService', () => {
     expect(service.paneSizes()).toEqual([50, 50]);
   });
 
-  it('switches sidebar view between explorer and chats and supports tab drag/move/split', () => {
+  it('switches sidebar view between explorer and chats and supports tab drag/move/split', async () => {
     const service = TestBed.inject(StudioWorkspaceService);
     expect(service.sidebarView()).toBe('explorer');
 
@@ -176,5 +176,65 @@ describe('StudioWorkspaceService', () => {
     const msg = service.moveTabByStep(service.panes()[2].id, firstTab, -1);
     expect(msg).toContain('pane');
     expect(service.panes().length).toBe(2);
+
+    // Move left out of bounds returns null
+    expect(
+      service.moveTabByStep(service.panes()[0].id, service.panes()[0].tabIds[0], -1),
+    ).toBeNull();
+    // Invalid moveTab / setSidebarView / splitTabToPane left
+    service.setSidebarView('chats');
+    expect(service.sidebarView()).toBe('chats');
+    service.moveTab('missing', 'tab', pane1.id);
+    service.splitTabToPane(
+      service.panes()[0].id,
+      service.panes()[0].tabIds[0],
+      service.panes()[0].id,
+      'left',
+    );
+    expect(service.panes().length).toBeGreaterThanOrEqual(2);
+
+    // Cover remaining studio-tools branches
+    const tools = createStudioTools(service);
+    const createDoc = tools.find((t) => t.name === 'create_document')!;
+    const created = (await createDoc.execute({ title: 'Tool Note', content: 'Body' })) as {
+      opened: boolean;
+    };
+    expect(created.opened).toBe(true);
+
+    const openPane = tools.find((t) => t.name === 'open_workspace_pane')!;
+    expect(((await openPane.execute({ kind: 'map' })) as { opened: boolean }).opened).toBe(true);
+    expect(((await openPane.execute({ kind: 'form' })) as { opened: boolean }).opened).toBe(true);
+    expect(
+      (
+        (await openPane.execute({ kind: 'doc', query: 'Tool Note', split: false })) as {
+          opened: boolean;
+        }
+      ).opened,
+    ).toBe(true);
+    expect(
+      ((await openPane.execute({ kind: 'doc', query: 'nonexistent-doc' })) as { opened: boolean })
+        .opened,
+    ).toBe(false);
+    expect(
+      (
+        (await openPane.execute({ kind: 'list', query: 'Release', split: false })) as {
+          opened: boolean;
+        }
+      ).opened,
+    ).toBe(true);
+    expect(
+      ((await openPane.execute({ kind: 'list', query: 'nonexistent-list' })) as { opened: boolean })
+        .opened,
+    ).toBe(false);
+
+    const toggleTask = tools.find((t) => t.name === 'toggle_task_item')!;
+    expect(((await toggleTask.execute({ query: 'nope' })) as { toggled: boolean }).toggled).toBe(
+      false,
+    );
+
+    const focusPin = tools.find((t) => t.name === 'focus_map_pin')!;
+    expect(((await focusPin.execute({ query: 'nope' })) as { focused: boolean }).focused).toBe(
+      false,
+    );
   });
 });

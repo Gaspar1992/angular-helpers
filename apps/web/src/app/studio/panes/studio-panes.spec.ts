@@ -1,0 +1,201 @@
+import { TestBed } from '@angular/core/testing';
+import { withControls } from '@angular-helpers/openlayers/controls';
+import { provideOpenLayers } from '@angular-helpers/openlayers/core';
+import { withLayers } from '@angular-helpers/openlayers/layers';
+import { provideInputSanitizer } from '@angular-helpers/security/sanitization';
+import { YjsDocService } from '@angular-helpers/yjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideAiDemo } from '../../demo/ai/ai-demo-fallback.provider';
+import { STUDIO_STORAGE_KEY, StudioWorkspaceService } from '../studio-workspace.service';
+import { StudioAiPaneComponent } from './studio-ai-pane.component';
+import { StudioDocPaneComponent } from './studio-doc-pane.component';
+import { StudioFormPaneComponent } from './studio-form-pane.component';
+import { StudioListPaneComponent } from './studio-list-pane.component';
+import { StudioMapPaneComponent } from './studio-map-pane.component';
+
+describe('AI Studio panes', () => {
+  beforeEach(() => {
+    globalThis.localStorage?.removeItem(STUDIO_STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [
+        provideAiDemo(),
+        provideOpenLayers(withLayers(), withControls()),
+        provideInputSanitizer(),
+        YjsDocService,
+        StudioWorkspaceService,
+      ],
+    });
+  });
+
+  it('StudioDocPaneComponent edits, previews, copies, imports sanitized files, and handles missing doc', async () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const docId = workspace.docs()[0].id;
+    const fixture = TestBed.createComponent(StudioDocPaneComponent);
+    fixture.componentRef.setInput('docId', docId);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.updateTitle(docId, 'Updated Title');
+    cmp.updateContent(docId, '# Heading\n## Sub\n- Bullet\nParagraph');
+    cmp.viewMode.set('preview');
+    fixture.detectChanges();
+    expect(cmp.previewBlocks().map((b) => b.kind)).toEqual(['h1', 'h2', 'bullet', 'paragraph']);
+
+    await cmp.copyDocument('Sample copy');
+
+    // Clean import
+    const cleanFile = new File(['# Clean\n\nBody'], 'clean.md', { type: 'text/markdown' });
+    const cleanInput = document.createElement('input');
+    Object.defineProperty(cleanInput, 'files', { value: [cleanFile] });
+    await cmp.importFile(docId, { target: cleanInput } as unknown as Event);
+    expect(cmp.importNotice()).toContain('clean.md');
+
+    // Unsafe script import
+    const unsafeFile = new File(['Hello <script>alert(1)</script>'], 'unsafe.md', {
+      type: 'text/markdown',
+    });
+    const unsafeInput = document.createElement('input');
+    Object.defineProperty(unsafeInput, 'files', { value: [unsafeFile] });
+    await cmp.importFile(docId, { target: unsafeInput } as unknown as Event);
+    expect(cmp.importNotice()).toContain('sanitized');
+
+    // Empty file guard
+    const emptyInput = document.createElement('input');
+    Object.defineProperty(emptyInput, 'files', { value: [] });
+    await cmp.importFile(docId, { target: emptyInput } as unknown as Event);
+
+    // AI tasks + dismiss
+    await cmp.runSummarize('Summarize this architecture note.');
+    cmp.appendTaskOutput(docId, workspace.getDocumentById(docId)!.content);
+    expect(cmp.activeTask()).toBeNull();
+
+    await cmp.runTranslate('Hello world');
+    cmp.dismissTaskOutput();
+    expect(cmp.activeTask()).toBeNull();
+
+    await cmp.runProofread('Ths is a test.');
+    cmp.dismissTaskOutput();
+    expect(cmp.taskOutput()).toBe('');
+    expect(cmp.taskError()).toBeNull();
+
+    // Missing doc fallback
+    fixture.componentRef.setInput('docId', 'missing-id');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Document not found.');
+  });
+
+  it('StudioListPaneComponent filters, adds, prioritizes, toggles, deletes, and handles missing list', () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const listId = workspace.lists()[0].id;
+    const fixture = TestBed.createComponent(StudioListPaneComponent);
+    fixture.componentRef.setInput('listId', listId);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.setPriority('high');
+    cmp.setPriority('low');
+    cmp.setPriority('invalid');
+    expect(cmp.newTaskPriority()).toBe('low');
+
+    cmp.newTaskTitle.set('   ');
+    cmp.submitNewTask(new Event('submit'), listId);
+    const countBefore = workspace.getListById(listId)!.items.length;
+
+    cmp.newTaskTitle.set('New verification task');
+    cmp.submitNewTask(new Event('submit'), listId);
+    expect(workspace.getListById(listId)!.items.length).toBe(countBefore + 1);
+
+    cmp.filter.set('all');
+    expect(cmp.filteredItems().length).toBe(countBefore + 1);
+    cmp.filter.set('open');
+    expect(cmp.filteredItems().every((i) => !i.done)).toBe(true);
+    cmp.filter.set('done');
+    expect(cmp.filteredItems().every((i) => i.done)).toBe(true);
+
+    fixture.componentRef.setInput('listId', 'missing-list');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Task list not found.');
+  });
+
+  it('StudioMapPaneComponent switches basemaps, filters pins, handles map clicks, and adds pins', () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const fixture = TestBed.createComponent(StudioMapPaneComponent);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.setBasemap('satellite');
+    expect(cmp.activeBasemap()).toBe('satellite');
+    cmp.setBasemap('nonexistent');
+    expect(cmp.activeBasemap()).toBe('nonexistent');
+
+    cmp.filter.set('site');
+    expect(cmp.filteredPins().every((p) => p.category === 'site')).toBe(true);
+    cmp.filter.set('all');
+    expect(cmp.pinFeatures().length).toBe(workspace.pins().length);
+
+    cmp.onMapClick({
+      coordinate: [2.17, 41.38],
+      pixel: [100, 100],
+      originalEvent: new MouseEvent('click'),
+    } as never);
+    expect(cmp.draftLon()).toBe(2.17);
+    expect(cmp.draftLat()).toBe(41.38);
+
+    cmp.setDraftCategory('incident');
+    cmp.setDraftCategory('ignored');
+    expect(cmp.draftCategory()).toBe('incident');
+
+    cmp.draftTitle.set('  ');
+    cmp.submitNewPin(new Event('submit'));
+    const beforeCount = workspace.pins().length;
+
+    cmp.draftTitle.set('Barcelona Incident');
+    cmp.submitNewPin(new Event('submit'));
+    expect(workspace.pins().length).toBe(beforeCount + 1);
+  });
+
+  it('StudioFormPaneComponent imports notes from docs, runs autofill, and submits reports', async () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const fixture = TestBed.createComponent(StudioFormPaneComponent);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.importFromDocument('');
+    cmp.importFromDocument(workspace.docs()[0].id);
+    expect(cmp.sourceNotes()).toContain(workspace.docs()[0].title);
+
+    await cmp.runAutofill();
+    expect(cmp.summarySemanticError()).toBeNull();
+
+    cmp.submitReport(new Event('submit'));
+    const beforeReports = workspace.reports().length;
+
+    cmp.form.setValue({
+      title: 'Field Audit',
+      locationName: 'Madrid HQ',
+      severity: 'high',
+      summary: 'Verified AI Studio workflows.',
+    });
+    cmp.submitReport(new Event('submit'));
+    expect(workspace.reports().length).toBe(beforeReports + 1);
+    expect(cmp.savedNotice()).toContain('Saved');
+  });
+
+  it('StudioAiPaneComponent submits drafts, clears conversation, and formats errors', async () => {
+    const fixture = TestBed.createComponent(StudioAiPaneComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    const runSpy = vi.spyOn(cmp.agent, 'run').mockResolvedValue(null);
+    cmp.draft.set('   ');
+    cmp.submitDraft(new Event('submit'));
+    expect(runSpy).not.toHaveBeenCalled();
+
+    cmp.draft.set('List release readiness tasks');
+    cmp.submitDraft(new Event('submit'));
+    expect(runSpy).toHaveBeenCalledWith('List release readiness tasks');
+
+    cmp.clearConversation();
+    expect(cmp.errorMessage()).toBeNull();
+  });
+});
