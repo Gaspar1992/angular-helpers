@@ -1,0 +1,92 @@
+import { TestBed } from '@angular/core/testing';
+import { YjsDocService } from '@angular-helpers/yjs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { provideAiDemo } from '../demo/ai/ai-demo-fallback.provider';
+import { createStudioTools } from './studio-tools';
+import {
+  STUDIO_AI_ITEM_ID,
+  STUDIO_MAX_PANES,
+  STUDIO_STORAGE_KEY,
+  StudioWorkspaceService,
+} from './studio-workspace.service';
+
+describe('StudioWorkspaceService', () => {
+  beforeEach(() => {
+    globalThis.localStorage?.removeItem(STUDIO_STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [provideAiDemo(), YjsDocService, StudioWorkspaceService],
+    });
+  });
+
+  it('seeds initial documents, task list, and opens 2 side-by-side panes by default', () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    expect(service.docs().length).toBe(2);
+    expect(service.lists().length).toBe(1);
+    expect(service.panes().length).toBe(2);
+    expect(service.splitDirection()).toBe('horizontal');
+  });
+
+  it('supports opening items in split panes up to STUDIO_MAX_PANES and closing empty panes', () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    service.openItem('ai', STUDIO_AI_ITEM_ID, { split: true });
+    expect(service.panes().length).toBe(STUDIO_MAX_PANES);
+
+    // Extra split should cap at STUDIO_MAX_PANES
+    service.openItem('ai', STUDIO_AI_ITEM_ID, { split: true });
+    expect(service.panes().length).toBe(STUDIO_MAX_PANES);
+
+    const lastPane = service.panes()[2];
+    service.closeTab(lastPane.id, lastPane.tabIds[0]);
+    expect(service.panes().length).toBe(2);
+  });
+
+  it('creates, updates, and deletes documents and task items via Yjs', () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    const createdDoc = service.createDocument('Scratchpad', '# Scratchpad\n\nHello studio');
+    expect(service.getDocumentById(createdDoc.id)?.title).toBe('Scratchpad');
+
+    service.updateDocument(createdDoc.id, { title: 'Updated Scratchpad' });
+    expect(service.getDocumentById(createdDoc.id)?.title).toBe('Updated Scratchpad');
+
+    const listId = service.lists()[0].id;
+    const task = service.addTask(listId, 'Verify split panes', 'high');
+    expect(task).not.toBeNull();
+    expect(service.toggleTask(listId, task!.id)).toBe(true);
+    expect(service.getListById(listId)?.items.find((i) => i.id === task!.id)?.done).toBe(true);
+
+    service.deleteTask(listId, task!.id);
+    expect(service.getListById(listId)?.items.some((i) => i.id === task!.id)).toBe(false);
+
+    service.deleteDocument(createdDoc.id);
+    expect(service.getDocumentById(createdDoc.id)).toBeUndefined();
+  });
+
+  it('exposes working RAG search and workspace AI tools', async () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const tools = createStudioTools(service);
+    const searchTool = tools.find((t) => t.name === 'search_workspace_docs')!;
+    const searchResult = (await searchTool.execute({ query: 'architecture RAG' })) as {
+      count: number;
+      hits: readonly { title: string }[];
+    };
+    expect(searchResult.count).toBeGreaterThan(0);
+
+    const addTaskTool = tools.find((t) => t.name === 'add_task_item')!;
+    const taskResult = (await addTaskTool.execute({
+      title: 'Added by tool',
+      priority: 'high',
+    })) as { added: boolean };
+    expect(taskResult.added).toBe(true);
+
+    const toggleTool = tools.find((t) => t.name === 'toggle_task_item')!;
+    const toggleResult = (await toggleTool.execute({ query: 'Added by tool' })) as {
+      toggled: boolean;
+      done: boolean;
+    };
+    expect(toggleResult.toggled).toBe(true);
+    expect(toggleResult.done).toBe(true);
+  });
+});
