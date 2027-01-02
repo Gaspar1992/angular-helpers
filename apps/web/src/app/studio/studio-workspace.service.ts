@@ -1,0 +1,612 @@
+import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  AI_EMBEDDING_PROVIDER,
+  chunkMarkdown,
+  createInMemoryVectorStore,
+} from '@angular-helpers/ai/rag';
+import { injectStorageSignal } from '@angular-helpers/storage';
+import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import type {
+  StudioDocument,
+  StudioItemKind,
+  StudioPane,
+  StudioSearchHit,
+  StudioTab,
+  StudioTaskItem,
+  StudioTaskList,
+  StudioTaskPriority,
+  StudioWorkbenchLayout,
+} from './studio.models';
+
+export const STUDIO_AI_ITEM_ID = 'copilot';
+export const STUDIO_STORAGE_KEY = 'angular-helpers:studio:layout:v1';
+export const STUDIO_YJS_CHANNEL = 'angular-helpers-studio-v1';
+export const STUDIO_MAX_PANES = 3;
+
+const SEED_DOC_1_ID = 'doc-v22-architecture';
+const SEED_DOC_2_ID = 'doc-release-brief';
+const SEED_LIST_1_ID = 'list-release-readiness';
+
+function createId(prefix: string): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function buildTabId(kind: StudioItemKind, itemId: string): string {
+  return `${kind}:${itemId}`;
+}
+
+export function parseTabId(tabId: string): { kind: StudioItemKind; itemId: string } | null {
+  const separator = tabId.indexOf(':');
+  if (separator === -1) {
+    return null;
+  }
+  const kind = tabId.slice(0, separator);
+  const itemId = tabId.slice(separator + 1);
+  if ((kind === 'doc' || kind === 'list' || kind === 'ai') && itemId.length > 0) {
+    return { kind, itemId };
+  }
+  return null;
+}
+
+const INITIAL_DOCS: readonly StudioDocument[] = [
+  {
+    id: SEED_DOC_1_ID,
+    title: 'Angular Helpers v22 Architecture',
+    tags: ['ai', 'architecture', 'signals'],
+    updatedAt: 1_735_824_000_000,
+    content: `# Angular Helpers v22 Architecture
+
+AI Studio dogfoods our Angular 20–22 libraries inside a single VS Code-style multi-pane workbench.
+
+## Core Layers
+- **@angular-helpers/ai**: Prompt API routing, tool-calling agents (\`injectAiAgent\`), streaming chat, and W3C task fallbacks.
+- **@angular-helpers/ai/rag**: Markdown chunking (\`chunkMarkdown\`) and cosine similarity retrieval (\`createInMemoryVectorStore\`).
+- **@angular-helpers/yjs**: CRDT document and list arrays synced across browser tabs via \`BroadcastChannel\`.
+- **@angular-helpers/storage**: Persisted workbench layout across reloads with SSR-safe signals.
+
+## Dogfooding Goals
+- Validate real DX ergonomics across all eleven AI entry points before promoting \`22.0.0\` stable.
+- Keep zero external runtime dependencies for browser-native workflows.`,
+  },
+  {
+    id: SEED_DOC_2_ID,
+    title: 'Field Release Checklist Brief',
+    tags: ['release', 'rc'],
+    updatedAt: 1_735_824_100_000,
+    content: `# Field Release Checklist Brief
+
+Before promoting \`@angular-helpers/ai\` from \`22.0.0-rc.0\` to \`22.0.0\`, verify every surface in a real multi-pane app.
+
+## Verification Highlights
+1. Multi-tab sync: open \`/studio\` in two tabs and toggle a task item.
+2. Offline resilience: reload the page and confirm pane layout is restored from storage.
+3. Local RAG retrieval: ask the AI Copilot to search workspace documents for architecture notes.
+4. W3C AI tasks: run Summarize, Translate (EN → ES), and Proofread directly from any document pane.`,
+  },
+];
+
+const INITIAL_LISTS: readonly StudioTaskList[] = [
+  {
+    id: SEED_LIST_1_ID,
+    title: 'Release Readiness',
+    items: [
+      {
+        id: 'task-rc-published',
+        title: 'Publish @angular-helpers/ai@22.0.0-rc.0 on npm --tag rc',
+        done: true,
+        priority: 'high',
+        docId: SEED_DOC_2_ID,
+      },
+      {
+        id: 'task-rag-verify',
+        title: 'Verify local RAG chunk search inside AI Studio',
+        done: false,
+        priority: 'high',
+        docId: SEED_DOC_1_ID,
+      },
+      {
+        id: 'task-yjs-sync',
+        title: 'Test cross-tab Yjs BroadcastChannel sync for docs & lists',
+        done: false,
+        priority: 'medium',
+        docId: SEED_DOC_2_ID,
+      },
+      {
+        id: 'task-phase-2',
+        title: 'Plan Phase 2 panes: OpenLayers map & AI Forms',
+        done: false,
+        priority: 'low',
+      },
+    ],
+  },
+];
+
+export const DEFAULT_STUDIO_LAYOUT: StudioWorkbenchLayout = {
+  panes: [
+    {
+      id: 'pane-1',
+      tabIds: [buildTabId('doc', SEED_DOC_1_ID), buildTabId('doc', SEED_DOC_2_ID)],
+      activeTabId: buildTabId('doc', SEED_DOC_1_ID),
+    },
+    {
+      id: 'pane-2',
+      tabIds: [buildTabId('list', SEED_LIST_1_ID), buildTabId('ai', STUDIO_AI_ITEM_ID)],
+      activeTabId: buildTabId('list', SEED_LIST_1_ID),
+    },
+  ],
+  activePaneId: 'pane-1',
+  splitDirection: 'horizontal',
+  sidebarOpen: true,
+};
+
+interface StudioChunkMetadata extends Record<string, unknown> {
+  readonly docId: string;
+  readonly title: string;
+}
+
+@Injectable()
+export class StudioWorkspaceService {
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly isBrowser = isPlatformBrowser(this.platformId);
+  private readonly yjsDocService = inject(YjsDocService);
+  private readonly embeddingProvider = inject(AI_EMBEDDING_PROVIDER, { optional: true });
+
+  private readonly docsArray = this.yjsDocService.getArray<StudioDocument>('studio-docs');
+  private readonly listsArray = this.yjsDocService.getArray<StudioTaskList>('studio-lists');
+  private readonly vectorStore = createInMemoryVectorStore<StudioChunkMetadata>();
+  private indexGeneration = 0;
+
+  readonly broadcastSync = injectYjsBroadcastChannel(STUDIO_YJS_CHANNEL, this.yjsDocService.doc);
+
+  readonly docs = yjsSignal<readonly StudioDocument[]>(this.docsArray, {
+    initialValue: INITIAL_DOCS,
+  });
+
+  readonly lists = yjsSignal<readonly StudioTaskList[]>(this.listsArray, {
+    initialValue: INITIAL_LISTS,
+  });
+
+  readonly layout = injectStorageSignal<StudioWorkbenchLayout>(
+    STUDIO_STORAGE_KEY,
+    DEFAULT_STUDIO_LAYOUT,
+  );
+
+  readonly indexedChunkCount = signal(0);
+  readonly isIndexing = signal(false);
+
+  readonly panes = computed(() => this.layout().panes);
+  readonly activePaneId = computed(() => this.layout().activePaneId);
+  readonly splitDirection = computed(() => this.layout().splitDirection);
+  readonly sidebarOpen = computed(() => this.layout().sidebarOpen);
+
+  readonly resolvedTabs = computed(() => {
+    const docsById = new Map(this.docs().map((d) => [d.id, d]));
+    const listsById = new Map(this.lists().map((l) => [l.id, l]));
+    const map = new Map<string, StudioTab>();
+
+    for (const pane of this.panes()) {
+      for (const tabId of pane.tabIds) {
+        const parsed = parseTabId(tabId);
+        if (!parsed) continue;
+        if (parsed.kind === 'ai') {
+          map.set(tabId, { id: tabId, kind: 'ai', itemId: STUDIO_AI_ITEM_ID, title: 'AI Copilot' });
+        } else if (parsed.kind === 'doc') {
+          const doc = docsById.get(parsed.itemId);
+          if (doc) {
+            map.set(tabId, { id: tabId, kind: 'doc', itemId: doc.id, title: doc.title });
+          }
+        } else {
+          const list = listsById.get(parsed.itemId);
+          if (list) {
+            map.set(tabId, { id: tabId, kind: 'list', itemId: list.id, title: list.title });
+          }
+        }
+      }
+    }
+
+    return map;
+  });
+
+  readonly syncStatusLabel = computed(() => {
+    if (!this.isBrowser) return 'SSR';
+    if (!this.broadcastSync.isSupported) return 'Local';
+    return this.broadcastSync.isConnected() ? 'Synced' : 'Offline';
+  });
+
+  constructor() {
+    this.seedYjsIfEmpty();
+
+    effect(() => {
+      const currentDocs = this.docs();
+      void this.reindexDocuments(currentDocs);
+    });
+  }
+
+  private seedYjsIfEmpty(): void {
+    this.yjsDocService.doc.transact(() => {
+      if (this.docsArray.length === 0) {
+        this.docsArray.insert(0, [...INITIAL_DOCS]);
+      }
+      if (this.listsArray.length === 0) {
+        this.listsArray.insert(0, [...INITIAL_LISTS]);
+      }
+    }, 'studio-seed');
+  }
+
+  private async reindexDocuments(docs: readonly StudioDocument[]): Promise<void> {
+    const generation = ++this.indexGeneration;
+    this.isIndexing.set(true);
+
+    try {
+      const chunks = docs.flatMap((doc) =>
+        chunkMarkdown(`# ${doc.title}\n\n${doc.content}`, { chunkSize: 360, overlap: 40 }).map(
+          (chunk) => ({
+            id: `${doc.id}#${chunk.index}`,
+            content: chunk.content,
+            metadata: { docId: doc.id, title: doc.title },
+          }),
+        ),
+      );
+
+      if (generation !== this.indexGeneration) {
+        return;
+      }
+
+      if (chunks.length === 0) {
+        await this.vectorStore.clear();
+        this.indexedChunkCount.set(0);
+        return;
+      }
+
+      const provider = this.embeddingProvider;
+      if (!provider) {
+        // Fallback lightweight lexical vector so search works even without an embedding provider
+        await this.vectorStore.clear();
+        for (const chunk of chunks) {
+          await this.vectorStore.upsert([
+            {
+              id: chunk.id,
+              content: chunk.content,
+              vector: this.computeFallbackVector(chunk.content),
+              metadata: chunk.metadata,
+            },
+          ]);
+        }
+        if (generation === this.indexGeneration) {
+          this.indexedChunkCount.set(chunks.length);
+        }
+        return;
+      }
+
+      const batch = await provider.embedBatch(chunks.map((c) => c.content));
+      if (generation !== this.indexGeneration) {
+        return;
+      }
+
+      await this.vectorStore.clear();
+      await this.vectorStore.upsert(
+        chunks.map((chunk, idx) => ({
+          id: chunk.id,
+          content: chunk.content,
+          vector: batch.vectors[idx] ?? [],
+          metadata: chunk.metadata,
+        })),
+      );
+      this.indexedChunkCount.set(chunks.length);
+    } catch {
+      // Keep studio usable even if embedding fails in a restricted runtime
+    } finally {
+      if (generation === this.indexGeneration) {
+        this.isIndexing.set(false);
+      }
+    }
+  }
+
+  private computeFallbackVector(text: string): number[] {
+    const dim = 32;
+    const vec = Array.from<number>({ length: dim }).fill(0);
+    const normalized = text.toLowerCase();
+    for (let i = 0; i < normalized.length; i += 1) {
+      vec[normalized.charCodeAt(i) % dim] += 1;
+    }
+    return vec;
+  }
+
+  async searchDocs(query: string, topK = 4): Promise<readonly StudioSearchHit[]> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return [];
+    }
+
+    const provider = this.embeddingProvider;
+    const vector = provider
+      ? (await provider.embed(trimmed)).vector
+      : this.computeFallbackVector(trimmed);
+
+    const results = await this.vectorStore.query(vector, {
+      topK,
+      queryText: trimmed,
+    });
+
+    return results.map((res) => ({
+      docId: String(res.document.metadata?.docId ?? ''),
+      title: String(res.document.metadata?.title ?? 'Untitled'),
+      snippet: res.document.content.slice(0, 220),
+      score: Math.round(res.score * 1000) / 1000,
+    }));
+  }
+
+  getDocumentById(id: string): StudioDocument | undefined {
+    return this.docs().find((d) => d.id === id);
+  }
+
+  getListById(id: string): StudioTaskList | undefined {
+    return this.lists().find((l) => l.id === id);
+  }
+
+  createDocument(title: string, content = ''): StudioDocument {
+    const doc: StudioDocument = {
+      id: createId('doc'),
+      title: title.trim() || 'Untitled Note',
+      content: content || `# ${title.trim() || 'Untitled Note'}\n\nStart writing…`,
+      tags: ['note'],
+      updatedAt: Date.now(),
+    };
+    this.docsArray.push([doc]);
+    this.openItem('doc', doc.id);
+    return doc;
+  }
+
+  updateDocument(
+    id: string,
+    patch: Partial<Pick<StudioDocument, 'title' | 'content' | 'tags'>>,
+  ): void {
+    const index = this.docsArray.toArray().findIndex((d) => d.id === id);
+    if (index === -1) return;
+    const current = this.docsArray.get(index);
+    const updated: StudioDocument = {
+      ...current,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    this.yjsDocService.doc.transact(() => {
+      this.docsArray.delete(index, 1);
+      this.docsArray.insert(index, [updated]);
+    }, 'studio-doc-update');
+  }
+
+  deleteDocument(id: string): void {
+    const index = this.docsArray.toArray().findIndex((d) => d.id === id);
+    if (index === -1) return;
+    this.docsArray.delete(index, 1);
+    const tabId = buildTabId('doc', id);
+    for (const pane of this.panes()) {
+      if (pane.tabIds.includes(tabId)) {
+        this.closeTab(pane.id, tabId);
+      }
+    }
+  }
+
+  createList(title: string): StudioTaskList {
+    const list: StudioTaskList = {
+      id: createId('list'),
+      title: title.trim() || 'New Checklist',
+      items: [],
+    };
+    this.listsArray.push([list]);
+    this.openItem('list', list.id);
+    return list;
+  }
+
+  addTask(
+    listId: string,
+    title: string,
+    priority: StudioTaskPriority = 'medium',
+    docId?: string,
+  ): StudioTaskItem | null {
+    const trimmed = title.trim();
+    if (!trimmed) return null;
+
+    const lists = this.listsArray.toArray();
+    const index = lists.findIndex((l) => l.id === listId);
+    const targetIndex = index !== -1 ? index : 0;
+    const target = lists[targetIndex];
+    if (!target) return null;
+
+    const newItem: StudioTaskItem = {
+      id: createId('task'),
+      title: trimmed,
+      done: false,
+      priority,
+      ...(docId ? { docId } : {}),
+    };
+    const updated: StudioTaskList = {
+      ...target,
+      items: [...target.items, newItem],
+    };
+    this.yjsDocService.doc.transact(() => {
+      this.listsArray.delete(targetIndex, 1);
+      this.listsArray.insert(targetIndex, [updated]);
+    }, 'studio-task-add');
+    return newItem;
+  }
+
+  toggleTask(listId: string, taskId: string): boolean {
+    const lists = this.listsArray.toArray();
+    const index = lists.findIndex((l) => l.id === listId);
+    if (index === -1) return false;
+    const target = lists[index];
+    let found = false;
+    const updatedItems = target.items.map((item) => {
+      if (item.id === taskId) {
+        found = true;
+        return { ...item, done: !item.done };
+      }
+      return item;
+    });
+    if (!found) return false;
+
+    this.yjsDocService.doc.transact(() => {
+      this.listsArray.delete(index, 1);
+      this.listsArray.insert(index, [{ ...target, items: updatedItems }]);
+    }, 'studio-task-toggle');
+    return true;
+  }
+
+  toggleTaskByQuery(query: string): { listTitle: string; taskTitle: string; done: boolean } | null {
+    const lower = query.trim().toLowerCase();
+    if (!lower) return null;
+    const lists = this.listsArray.toArray();
+    for (let i = 0; i < lists.length; i += 1) {
+      const list = lists[i];
+      const match = list.items.find(
+        (item) => item.id === query || item.title.toLowerCase().includes(lower),
+      );
+      if (match) {
+        this.toggleTask(list.id, match.id);
+        return { listTitle: list.title, taskTitle: match.title, done: !match.done };
+      }
+    }
+    return null;
+  }
+
+  deleteTask(listId: string, taskId: string): void {
+    const lists = this.listsArray.toArray();
+    const index = lists.findIndex((l) => l.id === listId);
+    if (index === -1) return;
+    const target = lists[index];
+    const updated: StudioTaskList = {
+      ...target,
+      items: target.items.filter((item) => item.id !== taskId),
+    };
+    this.yjsDocService.doc.transact(() => {
+      this.listsArray.delete(index, 1);
+      this.listsArray.insert(index, [updated]);
+    }, 'studio-task-delete');
+  }
+
+  openItem(kind: StudioItemKind, itemId: string, options?: { readonly split?: boolean }): void {
+    const tabId = buildTabId(kind, itemId);
+    this.layout.update((current) => {
+      const existingPaneWithTab = current.panes.find((p) => p.tabIds.includes(tabId));
+      if (!options?.split && existingPaneWithTab) {
+        return {
+          ...current,
+          activePaneId: existingPaneWithTab.id,
+          panes: current.panes.map((p) =>
+            p.id === existingPaneWithTab.id ? { ...p, activeTabId: tabId } : p,
+          ),
+        };
+      }
+
+      if (options?.split && current.panes.length < STUDIO_MAX_PANES) {
+        const newPaneId = createId('pane');
+        const newPane: StudioPane = {
+          id: newPaneId,
+          tabIds: [tabId],
+          activeTabId: tabId,
+        };
+        return {
+          ...current,
+          activePaneId: newPaneId,
+          panes: [...current.panes, newPane],
+        };
+      }
+
+      const targetPaneId =
+        current.panes.find((p) => p.id === current.activePaneId)?.id ?? current.panes[0]?.id;
+      if (!targetPaneId) {
+        const newPane: StudioPane = { id: 'pane-1', tabIds: [tabId], activeTabId: tabId };
+        return { ...current, activePaneId: 'pane-1', panes: [newPane] };
+      }
+
+      return {
+        ...current,
+        activePaneId: targetPaneId,
+        panes: current.panes.map((p) => {
+          if (p.id !== targetPaneId) return p;
+          return {
+            ...p,
+            tabIds: p.tabIds.includes(tabId) ? p.tabIds : [...p.tabIds, tabId],
+            activeTabId: tabId,
+          };
+        }),
+      };
+    });
+  }
+
+  selectTab(paneId: string, tabId: string): void {
+    this.layout.update((current) => ({
+      ...current,
+      activePaneId: paneId,
+      panes: current.panes.map((p) => (p.id === paneId ? { ...p, activeTabId: tabId } : p)),
+    }));
+  }
+
+  focusPane(paneId: string): void {
+    this.layout.update((current) => ({
+      ...current,
+      activePaneId: paneId,
+    }));
+  }
+
+  closeTab(paneId: string, tabId: string): void {
+    this.layout.update((current) => {
+      const nextPanes: StudioPane[] = [];
+      for (const pane of current.panes) {
+        if (pane.id !== paneId) {
+          nextPanes.push(pane);
+          continue;
+        }
+        const remaining = pane.tabIds.filter((id) => id !== tabId);
+        if (remaining.length === 0 && current.panes.length > 1) {
+          continue;
+        }
+        const nextActive =
+          pane.activeTabId === tabId ? (remaining[remaining.length - 1] ?? null) : pane.activeTabId;
+        nextPanes.push({ ...pane, tabIds: remaining, activeTabId: nextActive });
+      }
+
+      const activeStillExists = nextPanes.some((p) => p.id === current.activePaneId);
+      return {
+        ...current,
+        panes: nextPanes,
+        activePaneId: activeStillExists ? current.activePaneId : (nextPanes[0]?.id ?? 'pane-1'),
+      };
+    });
+  }
+
+  splitActivePane(): void {
+    const current = this.layout();
+    if (current.panes.length >= STUDIO_MAX_PANES) {
+      return;
+    }
+    const activePane = current.panes.find((p) => p.id === current.activePaneId) ?? current.panes[0];
+    const seedTab = activePane?.activeTabId ?? buildTabId('ai', STUDIO_AI_ITEM_ID);
+    const parsed = parseTabId(seedTab) ?? { kind: 'ai' as const, itemId: STUDIO_AI_ITEM_ID };
+    this.openItem(parsed.kind, parsed.itemId, { split: true });
+  }
+
+  toggleSplitDirection(): void {
+    this.layout.update((current) => ({
+      ...current,
+      splitDirection: current.splitDirection === 'horizontal' ? 'vertical' : 'horizontal',
+    }));
+  }
+
+  toggleSidebar(): void {
+    this.layout.update((current) => ({
+      ...current,
+      sidebarOpen: !current.sidebarOpen,
+    }));
+  }
+
+  resetLayout(): void {
+    this.layout.set(DEFAULT_STUDIO_LAYOUT);
+  }
+}

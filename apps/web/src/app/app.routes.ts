@@ -28,6 +28,10 @@ export const routes: Routes = [
     loadChildren: () => import('./blog/blog.routes').then((m) => m.BLOG_ROUTES),
   },
   {
+    path: 'studio',
+    loadChildren: () => import('./studio/studio.routes').then((m) => m.STUDIO_ROUTES),
+  },
+  {
     path: '404',
     loadComponent: () =>
       import('./shared/components/not-found/not-found.component').then((m) => m.NotFoundComponent),

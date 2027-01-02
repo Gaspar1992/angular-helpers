@@ -133,6 +133,10 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
+    path: 'studio',
+    renderMode: RenderMode.Prerender,
+  },
+  {
     path: '404',
     renderMode: RenderMode.Prerender,
   },

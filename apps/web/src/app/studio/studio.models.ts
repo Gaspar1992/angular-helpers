@@ -1,0 +1,54 @@
+export type StudioItemKind = 'doc' | 'list' | 'ai';
+
+export interface StudioDocument {
+  readonly id: string;
+  readonly title: string;
+  readonly content: string;
+  readonly tags: readonly string[];
+  readonly updatedAt: number;
+}
+
+export type StudioTaskPriority = 'low' | 'medium' | 'high';
+
+export interface StudioTaskItem {
+  readonly id: string;
+  readonly title: string;
+  readonly done: boolean;
+  readonly priority: StudioTaskPriority;
+  readonly docId?: string;
+}
+
+export interface StudioTaskList {
+  readonly id: string;
+  readonly title: string;
+  readonly items: readonly StudioTaskItem[];
+}
+
+export interface StudioTab {
+  readonly id: string;
+  readonly kind: StudioItemKind;
+  readonly itemId: string;
+  readonly title: string;
+}
+
+export interface StudioPane {
+  readonly id: string;
+  readonly tabIds: readonly string[];
+  readonly activeTabId: string | null;
+}
+
+export type StudioSplitDirection = 'horizontal' | 'vertical';
+
+export interface StudioWorkbenchLayout {
+  readonly panes: readonly StudioPane[];
+  readonly activePaneId: string;
+  readonly splitDirection: StudioSplitDirection;
+  readonly sidebarOpen: boolean;
+}
+
+export interface StudioSearchHit {
+  readonly docId: string;
+  readonly title: string;
+  readonly snippet: string;
+  readonly score: number;
+}
