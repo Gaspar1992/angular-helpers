@@ -8,6 +8,7 @@ import {
   PLATFORM_ID,
   afterNextRender,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
@@ -18,6 +19,7 @@ import { SearchModalComponent } from './shared/components/search-modal/search-mo
 import { GlobalBannerCoordinatorService } from './core/services/global-banner-coordinator.service';
 import { SearchService } from './core/services/search.service';
 import { LocaleService } from './core/services/locale.service';
+import { PAGE_RELOAD_FN, reloadDocument } from './shared/utils/page-reload';
 import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
@@ -40,9 +42,31 @@ export class App {
   private readonly document = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly pageReload = inject(PAGE_RELOAD_FN, { optional: true });
+
+  protected readonly searchRetryAttempt = signal(0);
 
   private readonly appNavRef = viewChild('appNav', { read: ElementRef });
   private readonly bannerSlotRef = viewChild('bannerSlot', { read: ElementRef });
+
+  protected retrySearchLoad(): void {
+    this.searchRetryAttempt.update((n) => n + 1);
+  }
+
+  protected closeSearchFallback(): void {
+    this.search.close();
+    this.searchRetryAttempt.update((n) => n + 1);
+  }
+
+  protected onSearchFallbackBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.closeSearchFallback();
+    }
+  }
+
+  protected reloadPage(): void {
+    reloadDocument(this.document, this.pageReload);
+  }
 
   protected skipToMain(event: Event): void {
     const main = this.document.getElementById('main-content');
@@ -64,6 +88,16 @@ export class App {
         this.search.toggle();
       },
       { dedupe: true },
+    );
+    injectKeyStroke(
+      (event) => event.key === 'Escape' && this.search.isOpen(),
+      () => {
+        if (this.document.querySelector('[data-testid="search-modal-error-dialog"]')) {
+          this.closeSearchFallback();
+        } else {
+          this.search.close();
+        }
+      },
     );
 
     if (isPlatformBrowser(this.platformId)) {

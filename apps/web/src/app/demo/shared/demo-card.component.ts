@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { resolveReleaseChannel, type ReleaseChannel } from '../../core/config/release-channel';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoDeepLinkService } from './demo-deep-link.service';
 import { StackBlitzService, type DemoProviderConfig } from './stackblitz.service';
@@ -43,7 +44,7 @@ let nextCardInstanceId = 0;
 @Component({
   selector: 'app-demo-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CodeBlockComponent, RovingFocusDirective],
+  imports: [RouterLink, CodeBlockComponent, WidgetErrorFallbackComponent, RovingFocusDirective],
   template: `
     <article
       [class]="'demo-viewer-card flex flex-col ' + cardClass()"
@@ -277,26 +278,35 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('ts')"
           class="flex-1"
         >
-          @defer (when activeTab() === 'ts') {
-            <app-code-block
-              [code]="demo().tsCode"
-              language="typescript"
-              [filename]="tsFilename()"
-            />
-          } @loading {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading TypeScript source…
-            </div>
-          } @placeholder {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
-            >
-              Loading TypeScript source…
-            </div>
+          @for (attempt of [tsRetryAttempt()]; track attempt) {
+            @defer (when activeTab() === 'ts') {
+              <app-code-block
+                [code]="demo().tsCode"
+                language="typescript"
+                [filename]="tsFilename()"
+              />
+            } @loading {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading TypeScript source…
+              </div>
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+              >
+                Loading TypeScript source…
+              </div>
+            } @error {
+              <app-widget-error-fallback
+                preset="chunk-load"
+                widgetName="TypeScript Source"
+                [compact]="true"
+                (retry)="retryCodeTab('ts')"
+              />
+            }
           }
         </div>
       }
@@ -309,22 +319,35 @@ let nextCardInstanceId = 0;
           [attr.aria-labelledby]="tabId('html')"
           class="flex-1"
         >
-          @defer (when activeTab() === 'html') {
-            <app-code-block [code]="demo().htmlCode" language="html" [filename]="htmlFilename()" />
-          } @loading {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading HTML template…
-            </div>
-          } @placeholder {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
-            >
-              Loading HTML template…
-            </div>
+          @for (attempt of [htmlRetryAttempt()]; track attempt) {
+            @defer (when activeTab() === 'html') {
+              <app-code-block
+                [code]="demo().htmlCode"
+                language="html"
+                [filename]="htmlFilename()"
+              />
+            } @loading {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading HTML template…
+              </div>
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60"
+              >
+                Loading HTML template…
+              </div>
+            } @error {
+              <app-widget-error-fallback
+                preset="chunk-load"
+                widgetName="HTML Template"
+                [compact]="true"
+                (retry)="retryCodeTab('html')"
+              />
+            }
           }
         </div>
       }
@@ -390,6 +413,8 @@ export class DemoCardComponent {
   );
 
   protected readonly activeTab = signal<DemoCardTab>('preview');
+  protected readonly tsRetryAttempt = signal(0);
+  protected readonly htmlRetryAttempt = signal(0);
   protected readonly tabs: ReadonlyArray<{ id: DemoCardTab; label: string }> = [
     { id: 'preview', label: 'Preview' },
     { id: 'ts', label: 'TypeScript' },
@@ -451,6 +476,14 @@ export class DemoCardComponent {
 
   protected setTab(tab: DemoCardTab): void {
     this.activeTab.set(tab);
+  }
+
+  protected retryCodeTab(tab: 'ts' | 'html'): void {
+    if (tab === 'ts') {
+      this.tsRetryAttempt.update((n) => n + 1);
+    } else {
+      this.htmlRetryAttempt.update((n) => n + 1);
+    }
   }
 
   protected selectTabByIndex(index: number): void {

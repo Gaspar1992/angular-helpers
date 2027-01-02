@@ -118,4 +118,41 @@ describe('DemoApiCodeExampleComponent', () => {
 
     fixture.destroy();
   });
+
+  it('renders accessible @loading and @error fallbacks and remounts @defer on Retry', async () => {
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const [initialDefer] = await fixture.getDeferBlocks();
+    expect(initialDefer).toBeTruthy();
+
+    await initialDefer.render(DeferBlockState.Loading);
+    const status = el.querySelector('[role="status"][aria-live="polite"]');
+    expect(status?.textContent).toContain('Loading code example');
+
+    await initialDefer.render(DeferBlockState.Error);
+    const alert = el.querySelector('[role="alert"]');
+    expect(alert).toBeTruthy();
+    expect(alert?.textContent).toContain('Unable to load this section');
+    expect(alert?.textContent).toContain('Reload Page');
+
+    const retryBtn = alert?.querySelector('button') as HTMLButtonElement;
+    retryBtn.click();
+    fixture.detectChanges();
+
+    const remountedBlocks = await fixture.getDeferBlocks();
+    expect(remountedBlocks).toHaveLength(1);
+    await remountedBlocks[0].render(DeferBlockState.Complete);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(fixture.debugElement.query(By.directive(CodeBlockComponent))).not.toBeNull();
+
+    fixture.destroy();
+  });
 });

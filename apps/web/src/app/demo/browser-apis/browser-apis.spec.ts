@@ -1,5 +1,5 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -298,5 +298,59 @@ describe('BrowserApisComponent', () => {
     expect(host.textContent).not.toContain('18 native Web APIs');
     expect(fixture.componentInstance.activeTab()).toBe('media');
     expect(host.querySelector('#panel-media')).toBeTruthy();
+  });
+
+  it('renders @defer @error fallback with remount retry when a deferred tab chunk fails', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      imports: [BrowserApisComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: queryParamMap$.asObservable(),
+          },
+        },
+      ],
+    }).overrideComponent(BrowserApisComponent, {
+      set: {
+        imports: [
+          RouterLink,
+          DemoHeroComponent,
+          DemoTabStripComponent,
+          WidgetErrorFallbackComponent,
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      },
+    });
+
+    const fixture = TestBed.createComponent(BrowserApisComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#tab-media')!.click();
+    fixture.detectChanges();
+
+    const [mediaDefer] = await fixture.getDeferBlocks();
+    await mediaDefer.render(DeferBlockState.Error);
+
+    const panel = host.querySelector('#panel-media')!;
+    const alert = panel.querySelector('[role="alert"]');
+    expect(alert).toBeTruthy();
+    expect(alert?.textContent).toContain('Media Demos');
+    expect(alert?.textContent).toContain('Unable to load this section');
+    expect(alert?.textContent).toContain('Reload Page');
+
+    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+
+    const [retriedDefer] = await fixture.getDeferBlocks();
+    await retriedDefer.render(DeferBlockState.Complete);
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+    expect(panel.querySelector('app-camera-demo')).toBeTruthy();
+
+    fixture.destroy();
   });
 });
