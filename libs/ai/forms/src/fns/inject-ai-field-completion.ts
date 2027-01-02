@@ -11,6 +11,7 @@ import {
 import { aiResource } from '@angular-helpers/ai';
 import type { AiFieldCompletionHandle, AiFieldCompletionOptions } from '../forms.types';
 import {
+  isFieldControlDisabled,
   isReactiveControl,
   readFieldControlValue,
   writeFieldControlValue,
@@ -57,6 +58,9 @@ export function injectAiFieldCompletion<T = string>(
   const resource = aiResource({
     ...resourceOptions,
     request: () => {
+      if (isFieldControlDisabled(control)) {
+        return undefined;
+      }
       const val = debouncedValue();
       if (val === undefined) {
         return undefined;
@@ -86,6 +90,12 @@ export function injectAiFieldCompletion<T = string>(
 
     clearDebounceTimer();
 
+    if (isFieldControlDisabled(control)) {
+      resource.stop();
+      debouncedValue.set(undefined);
+      return;
+    }
+
     if (lastAcceptedValue !== NO_ACCEPTED_VALUE && Object.is(value, lastAcceptedValue)) {
       lastAcceptedValue = NO_ACCEPTED_VALUE;
       return;
@@ -108,7 +118,7 @@ export function injectAiFieldCompletion<T = string>(
 
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      if (!destroyed) {
+      if (!destroyed && !isFieldControlDisabled(control)) {
         debouncedValue.set(value);
       }
     }, debounceMs);
@@ -119,18 +129,37 @@ export function injectAiFieldCompletion<T = string>(
 
   if (isReactiveControl(control)) {
     valueSubscription = control.valueChanges.subscribe((nextValue) => {
+      if (isFieldControlDisabled(control)) {
+        clearDebounceTimer();
+        resource.stop();
+        debouncedValue.set(undefined);
+        return;
+      }
       scheduleForValue(nextValue as T);
     });
   } else {
     let initialized = false;
+    let previousValue: T | undefined;
     signalWatchEffect = effect(() => {
       const current = readFieldControlValue(control);
+      const disabled = isFieldControlDisabled(control);
       if (!initialized) {
         initialized = true;
+        previousValue = current;
         return;
       }
+      const valueChanged = !Object.is(current, previousValue);
+      previousValue = current;
       untracked(() => {
-        scheduleForValue(current);
+        if (disabled) {
+          clearDebounceTimer();
+          resource.stop();
+          debouncedValue.set(undefined);
+          return;
+        }
+        if (valueChanged) {
+          scheduleForValue(current);
+        }
       });
     });
   }
@@ -180,7 +209,7 @@ export function injectAiFieldCompletion<T = string>(
   }
 
   async function trigger(): Promise<string | undefined> {
-    if (destroyed) {
+    if (destroyed || isFieldControlDisabled(control)) {
       return undefined;
     }
     clearDebounceTimer();

@@ -161,9 +161,7 @@ function isFunctionSymbol(symbol: ts.Symbol): boolean {
   return (symbol.flags & ts.SymbolFlags.Function) !== 0;
 }
 
-export function buildPackageMetadata(
-  rootDir = path.resolve(import.meta.dirname, '..'),
-): PackageMetadata {
+function buildPackageMetadata(rootDir = path.resolve(import.meta.dirname, '..')): PackageMetadata {
   const libsDir = path.join(rootDir, 'libs');
   const browserWebApisDir = path.join(libsDir, 'browser-web-apis');
 
