@@ -13,7 +13,9 @@ import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../../docs/services/docs-demo-registry';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
 import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
+import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { StudioIconComponent } from '../studio-icon.component';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
@@ -46,20 +48,27 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
 @Component({
   selector: 'app-studio-docs-viewer-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollableRegionDirective, CodeBlockComponent],
+  imports: [
+    ScrollableRegionDirective,
+    CodeBlockComponent,
+    PackageIconComponent,
+    StudioIconComponent,
+  ],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
       <div
         class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
       >
         <div class="flex items-center gap-2 min-w-0">
+          <app-package-icon [pkg]="parsed().section" [size]="16" />
           @if (parsed().slug) {
             <button
               type="button"
-              class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+              class="btn btn-xs btn-ghost gap-1 focus-visible:outline-2 focus-visible:outline-primary"
               (click)="openOverview()"
             >
-              ← {{ navLib()?.label || parsed().section }}
+              <app-studio-icon name="back" [size]="12" />
+              <span>{{ navLib()?.label || parsed().section }}</span>
             </button>
           } @else {
             <span class="badge badge-xs badge-primary font-mono">DOCS</span>
@@ -74,10 +83,11 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
             @if (linkedDemo()) {
               <button
                 type="button"
-                class="btn btn-xs btn-primary focus-visible:outline-2 focus-visible:outline-primary"
+                class="btn btn-xs btn-primary gap-1 focus-visible:outline-2 focus-visible:outline-primary"
                 (click)="openLinkedDemo()"
               >
-                ▶ Live Demo
+                <app-studio-icon name="play" [size]="11" />
+                <span>Live Demo</span>
               </button>
             }
             <button
@@ -97,12 +107,13 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
             </button>
           }
           <a
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost gap-1 focus-visible:outline-2 focus-visible:outline-primary"
             [href]="docRoute()"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open full page ↗
+            <span>Open full page</span>
+            <app-studio-icon name="external" [size]="12" />
           </a>
         </div>
       </div>

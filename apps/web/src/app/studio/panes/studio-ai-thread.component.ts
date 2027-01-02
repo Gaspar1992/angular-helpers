@@ -4,7 +4,6 @@ import {
   Component,
   ElementRef,
   PLATFORM_ID,
-  SecurityContext,
   computed,
   effect,
   inject,
@@ -13,86 +12,38 @@ import {
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { injectAiAgent } from '@angular-helpers/ai';
-import { marked } from 'marked';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { injectClipboardCopy } from '../../shared/utils/clipboard-copy';
+import { StudioIconComponent, type StudioIconName } from '../studio-icon.component';
+import { renderStudioMarkdown } from '../studio-markdown';
 import { createStudioTools } from '../studio-tools';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 @Component({
   selector: 'app-studio-ai-thread',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollableRegionDirective],
-  styles: `
-    :host ::ng-deep .studio-markdown :where(p) {
-      margin: 0 0 0.5rem;
-    }
-    :host ::ng-deep .studio-markdown :where(p:last-child) {
-      margin-bottom: 0;
-    }
-    :host ::ng-deep .studio-markdown :where(h1, h2, h3, h4) {
-      font-weight: 700;
-      margin: 0.75rem 0 0.35rem;
-      line-height: 1.3;
-    }
-    :host ::ng-deep .studio-markdown :where(ul, ol) {
-      margin: 0.25rem 0 0.5rem;
-      padding-left: 1.25rem;
-    }
-    :host ::ng-deep .studio-markdown :where(ul) {
-      list-style-type: disc;
-    }
-    :host ::ng-deep .studio-markdown :where(ol) {
-      list-style-type: decimal;
-    }
-    :host ::ng-deep .studio-markdown :where(li) {
-      margin-bottom: 0.2rem;
-    }
-    :host ::ng-deep .studio-markdown :where(blockquote) {
-      border-left: 3px solid var(--color-primary);
-      margin: 0.5rem 0;
-      padding: 0.25rem 0.75rem;
-      background: var(--color-base-300);
-      border-radius: 0.25rem;
-    }
-    :host ::ng-deep .studio-markdown :where(code) {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.8em;
-      padding: 0.1rem 0.3rem;
-      border-radius: 0.25rem;
-      background: var(--color-base-300);
-    }
-    :host ::ng-deep .studio-markdown :where(pre) {
-      overflow-x: auto;
-      margin: 0.5rem 0;
-      padding: 0.65rem 0.75rem;
-      border-radius: 0.5rem;
-      background: var(--color-base-300);
-      border: 1px solid var(--color-base-300);
-    }
-    :host ::ng-deep .studio-markdown :where(pre code) {
-      padding: 0;
-      background: none;
-    }
-    :host ::ng-deep .studio-markdown :where(strong) {
-      font-weight: 700;
-    }
-    :host ::ng-deep .studio-markdown :where(a) {
-      color: var(--color-primary);
-      text-decoration: underline;
-    }
-  `,
+  imports: [ScrollableRegionDirective, StudioIconComponent],
+  styleUrls: ['../studio-markdown.css'],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
       <div
         class="flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
       >
-        <div class="min-w-0">
+        <div class="min-w-0 flex items-center gap-2">
           <h2 class="text-xs font-semibold m-0 truncate">AI Copilot</h2>
-          <p class="text-[11px] text-base-content/75 m-0">
-            Status: {{ agent.status() }} · {{ agent.steps().length }} step(s)
-          </p>
+          <span
+            class="badge badge-xs shrink-0 font-mono"
+            [class.badge-warning]="isSimulatedMode()"
+            [class.badge-success]="!isSimulatedMode()"
+            data-testid="ai-provider-pill"
+          >
+            {{ isSimulatedMode() ? 'Simulated' : 'Prompt API' }}
+          </span>
         </div>
-        <div class="flex items-center gap-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-[11px] font-mono text-base-content/75">
+            {{ agent.steps().length }} step(s)
+          </span>
           @if (isBusy()) {
             <button type="button" class="btn btn-xs btn-outline" (click)="agent.stop()">
               Stop
@@ -115,19 +66,6 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         </div>
       }
 
-      <div class="flex flex-wrap gap-1.5 border-b border-base-300 bg-base-200 px-3 py-2">
-        @for (preset of quickPrompts; track preset.label) {
-          <button
-            type="button"
-            class="btn btn-xs btn-outline"
-            [disabled]="isBusy()"
-            (click)="runPrompt(preset.prompt)"
-          >
-            {{ preset.label }}
-          </button>
-        }
-      </div>
-
       <div
         #messageFeed
         appScrollableRegion
@@ -136,46 +74,94 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         (scroll)="onFeedScroll()"
       >
         @if (agent.messages().length === 0) {
-          <div
-            class="rounded-lg border border-base-300 bg-base-200 p-3 text-xs text-base-content/80"
-          >
-            <p class="font-semibold m-0 mb-1">Workspace &amp; docs tools ready:</p>
-            <ul class="m-0 pl-4 space-y-0.5">
-              <li><code>search_angular_helpers_docs</code> — real Angular Helpers docs RAG</li>
-              <li><code>open_angular_helpers_doc</code> — open any doc page in a pane</li>
-              <li><code>search_workspace_docs</code> — search workspace notes</li>
-              <li><code>create_document</code> — add a Markdown note</li>
-              <li>
-                <code>add_task_item</code> / <code>toggle_task_item</code> — manage checklists
-              </li>
-              <li><code>open_workspace_pane</code> — arrange split panes</li>
-              <li><code>add_map_pin</code> / <code>focus_map_pin</code> — OpenLayers Field Map</li>
-              <li><code>open_field_report_form</code> — AI Field Report form</li>
-            </ul>
+          <div class="space-y-3" data-testid="studio-ai-welcome">
+            <div class="rounded-xl border border-base-300 bg-base-200 p-3 text-xs space-y-2">
+              <p class="m-0 font-semibold text-base-content">
+                Ask Angular Helpers docs or automate the workbench
+              </p>
+              <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                @for (preset of starterPrompts; track preset.label) {
+                  <button
+                    type="button"
+                    class="flex items-start gap-2.5 justify-start rounded-lg border border-base-300 bg-base-100 p-2.5 text-left text-xs font-normal transition-colors hover:border-primary hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
+                    [disabled]="isBusy()"
+                    (click)="runPrompt(preset.prompt)"
+                  >
+                    <app-studio-icon [name]="preset.icon" [size]="15" class="mt-0.5 text-primary" />
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold text-[12.5px] text-base-content">
+                        {{ preset.label }}
+                      </div>
+                      <div class="mt-0.5 text-[11.5px] text-base-content/75">
+                        {{ preset.description }}
+                      </div>
+                    </div>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <details class="rounded-lg border border-base-300 bg-base-200 px-3 py-2 text-xs">
+              <summary class="cursor-pointer font-semibold text-base-content/85">
+                Available agent tools (11)
+              </summary>
+              <ul class="mt-2 mb-0 pl-4 space-y-0.5 text-base-content/80">
+                <li><code>search_angular_helpers_docs</code> — real Angular Helpers docs RAG</li>
+                <li><code>open_angular_helpers_doc</code> — open any doc page in a pane</li>
+                <li><code>open_angular_helpers_demo</code> — launch any live demo in a pane</li>
+                <li><code>search_workspace_docs</code> — search workspace notes</li>
+                <li><code>create_document</code> — add a Markdown note</li>
+                <li>
+                  <code>add_task_item</code> / <code>toggle_task_item</code> — manage checklists
+                </li>
+                <li><code>open_workspace_pane</code> — arrange split panes</li>
+                <li>
+                  <code>add_map_pin</code> / <code>focus_map_pin</code> — OpenLayers Field Map
+                </li>
+                <li><code>open_field_report_form</code> — AI Field Report form</li>
+              </ul>
+            </details>
           </div>
         }
 
         @for (msg of visibleMessages(); track msg.id) {
-          <article
-            class="rounded-lg border border-base-300 px-3 py-2 text-sm"
-            [class.bg-base-200]="msg.role !== 'user'"
-            [class.bg-primary/10]="msg.role === 'user'"
-          >
-            <header
-              class="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-base-content/75"
+          @if (msg.role === 'user') {
+            <article
+              class="ml-6 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-sm"
             >
-              <span>{{ msg.role }}</span>
-            </header>
-            @if (msg.role === 'user') {
+              <header
+                class="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-base-content/75"
+              >
+                <span>You</span>
+              </header>
               <p class="m-0 whitespace-pre-wrap break-words">{{ msg.content }}</p>
-            } @else {
+            </article>
+          } @else {
+            <article class="rounded-xl border border-base-300 bg-base-200 px-3 py-2.5 text-sm">
+              <header
+                class="mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-base-content/75"
+              >
+                <span>Assistant</span>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost gap-1 normal-case font-normal focus-visible:outline-2 focus-visible:outline-primary"
+                  [attr.aria-label]="'Copy assistant response'"
+                  (click)="copyMessage(msg.id, msg.content)"
+                >
+                  <app-studio-icon
+                    [name]="copiedMessageId() === msg.id ? 'check' : 'copy'"
+                    [size]="12"
+                  />
+                  <span>{{ copiedMessageId() === msg.id ? 'Copied' : 'Copy' }}</span>
+                </button>
+              </header>
               <div
-                class="studio-markdown text-sm leading-relaxed break-words"
+                class="studio-markdown text-[13.5px] leading-relaxed break-words"
                 data-testid="studio-ai-markdown"
                 [innerHTML]="msg.renderedHtml"
               ></div>
-            }
-          </article>
+            </article>
+          }
         }
 
         @if (agent.streamingReasoning()) {
@@ -259,26 +245,40 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         </div>
       }
 
-      <form
-        class="flex items-center gap-2 border-t border-base-300 bg-base-200 p-2.5"
-        (submit)="submitDraft($event)"
-      >
-        <label class="sr-only" [attr.for]="'studio-ai-input-' + threadId">Ask AI Copilot</label>
-        <input
-          [id]="'studio-ai-input-' + threadId"
-          type="text"
-          class="input input-sm input-bordered min-w-0 flex-1 bg-base-100"
-          placeholder="Ask Angular Helpers docs, create a note, or manage tasks…"
-          [value]="draft()"
-          (input)="draft.set($any($event.target).value)"
-        />
-        <button
-          type="submit"
-          class="btn btn-sm btn-primary"
-          [disabled]="!draft().trim() || isBusy()"
+      <form class="border-t border-base-300 bg-base-200 p-2.5" (submit)="submitDraft($event)">
+        <div
+          class="rounded-xl border border-base-300 bg-base-100 p-2 transition-colors focus-within:border-primary"
         >
-          Send
-        </button>
+          <label class="sr-only" [attr.for]="'studio-ai-input-' + threadId">Ask AI Copilot</label>
+          <textarea
+            [id]="'studio-ai-input-' + threadId"
+            rows="2"
+            class="w-full resize-none border-0 bg-base-100 p-1 text-[13px] leading-snug text-base-content focus:outline-none"
+            placeholder="Ask Angular Helpers docs, launch a live demo, or manage workspace items…"
+            [value]="draft()"
+            (input)="draft.set($any($event.target).value)"
+            (keydown)="onComposerKeydown($event)"
+          ></textarea>
+          <div class="mt-1 flex items-center justify-between gap-2 px-1">
+            <span class="text-[11px] text-base-content/75">
+              Enter to send · Shift+Enter for newline
+            </span>
+            @if (isBusy()) {
+              <button type="button" class="btn btn-xs btn-outline" (click)="agent.stop()">
+                Stop
+              </button>
+            } @else {
+              <button
+                type="submit"
+                class="btn btn-xs btn-circle btn-primary"
+                aria-label="Send message"
+                [disabled]="!draft().trim()"
+              >
+                <app-studio-icon name="send" [size]="13" />
+              </button>
+            }
+          </div>
+        </div>
       </form>
     </div>
   `,
@@ -290,21 +290,42 @@ export class StudioAiThreadComponent {
   private readonly messageFeedRef = viewChild<ElementRef<HTMLElement>>('messageFeed');
   readonly threadId = this.workspace.activeChatThreadId();
 
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
+  readonly copiedMessageId = this.clipboardCopy.copiedKey;
   readonly draft = signal('');
   readonly fallbackNotice = signal<string | null>(null);
   readonly isPinnedToBottom = signal(true);
 
-  readonly quickPrompts: readonly { label: string; prompt: string }[] = [
+  readonly starterPrompts: readonly {
+    icon: StudioIconName;
+    label: string;
+    description: string;
+    prompt: string;
+  }[] = [
     {
-      label: 'Angular Helpers Docs',
+      icon: 'docs',
+      label: 'Search Angular Helpers Docs',
+      description: 'RAG search over official package docs & routes',
       prompt: 'Search Angular Helpers docs for @angular-helpers/ai RAG and chat threads.',
     },
-    { label: 'Clipboard live demo', prompt: 'Open Clipboard live demo' },
-    { label: 'Search notes (RAG)', prompt: 'Search workspace docs for architecture and RAG.' },
-    { label: 'Release status', prompt: 'Summarize the release checklist status.' },
-    { label: 'Add task', prompt: 'Add a task to test multi-pane layout persistence.' },
-    { label: 'Focus Madrid pin', prompt: 'Focus the Field Map on Madrid HQ.' },
-    { label: 'Open Field Map', prompt: 'Open the Field Map in a split pane.' },
+    {
+      icon: 'demo',
+      label: 'Run Clipboard Live Demo',
+      description: 'Open an interactive demo right inside a split pane',
+      prompt: 'Open Clipboard live demo',
+    },
+    {
+      icon: 'list',
+      label: 'Summarize Release Checklist',
+      description: 'Check open tasks in the collaborative Yjs list',
+      prompt: 'Summarize the release checklist status.',
+    },
+    {
+      icon: 'map',
+      label: 'Open Field Map',
+      description: 'Launch the OpenLayers map in a side pane',
+      prompt: 'Open the Field Map in a split pane.',
+    },
   ];
 
   readonly agent = injectAiAgent({
@@ -343,12 +364,7 @@ export class StudioAiThreadComponent {
   );
 
   renderMarkdown(content: string): string {
-    const rawHtml = marked.parse(content, {
-      async: false,
-      gfm: true,
-      breaks: true,
-    }) as string;
-    return this.domSanitizer.sanitize(SecurityContext.HTML, rawHtml) ?? '';
+    return renderStudioMarkdown(content, this.domSanitizer);
   }
 
   constructor() {
@@ -391,6 +407,17 @@ export class StudioAiThreadComponent {
     } else {
       apply();
     }
+  }
+
+  onComposerKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      this.submitDraft(event);
+    }
+  }
+
+  async copyMessage(messageId: string, content: string): Promise<void> {
+    await this.clipboardCopy.copy({ text: content, key: messageId });
   }
 
   submitDraft(event: Event): void {

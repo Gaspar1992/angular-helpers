@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { injectProofreader, injectSummarizer, injectTranslator } from '@angular-helpers/ai/tasks';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import {
@@ -6,6 +7,7 @@ import {
   containsScriptInjection,
 } from '@angular-helpers/security/sanitization';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { renderStudioMarkdown } from '../studio-markdown';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 type DocViewMode = 'edit' | 'preview';
@@ -21,6 +23,7 @@ interface PreviewBlock {
   selector: 'app-studio-doc-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
+  styleUrls: ['../studio-markdown.css'],
   template: `
     @if (doc(); as current) {
       <div class="flex h-full flex-col bg-base-100 text-base-content">
@@ -136,28 +139,11 @@ interface PreviewBlock {
               (input)="updateContent(current.id, $any($event.target).value)"
             ></textarea>
           } @else {
-            <article class="space-y-2 text-sm leading-relaxed">
-              @for (block of previewBlocks(); track block.id) {
-                @switch (block.kind) {
-                  @case ('h1') {
-                    <h1 class="text-lg font-bold m-0">{{ block.text }}</h1>
-                  }
-                  @case ('h2') {
-                    <h2
-                      class="text-sm font-bold uppercase tracking-wide m-0 mt-3 text-base-content/85"
-                    >
-                      {{ block.text }}
-                    </h2>
-                  }
-                  @case ('bullet') {
-                    <p class="m-0 pl-3 text-sm">• {{ block.text }}</p>
-                  }
-                  @default {
-                    <p class="m-0 text-sm text-base-content/85">{{ block.text }}</p>
-                  }
-                }
-              }
-            </article>
+            <article
+              class="studio-markdown mx-auto max-w-3xl px-2 py-1 text-[13.5px]"
+              data-testid="studio-doc-markdown"
+              [innerHTML]="previewHtml()"
+            ></article>
           }
         </div>
 
@@ -203,6 +189,7 @@ interface PreviewBlock {
 })
 export class StudioDocPaneComponent {
   private readonly workspace = inject(StudioWorkspaceService);
+  private readonly domSanitizer = inject(DomSanitizer);
   readonly clipboard = injectClipboard();
   private readonly sanitizer = inject(InputSanitizerService, { optional: true });
   readonly docId = input.required<string>();
@@ -216,6 +203,10 @@ export class StudioDocPaneComponent {
   readonly proofreader = injectProofreader({ includeCorrectionTypes: true });
 
   readonly doc = computed(() => this.workspace.getDocumentById(this.docId()));
+
+  readonly previewHtml = computed(() =>
+    renderStudioMarkdown(this.doc()?.content ?? '', this.domSanitizer),
+  );
 
   readonly previewBlocks = computed<readonly PreviewBlock[]>(() => {
     const content = this.doc()?.content ?? '';

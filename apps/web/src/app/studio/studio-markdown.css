@@ -1,0 +1,138 @@
+:host ::ng-deep .studio-markdown {
+  line-height: 1.65;
+  color: var(--color-base-content);
+}
+
+:host ::ng-deep .studio-markdown :where(p) {
+  margin: 0 0 0.65rem;
+}
+
+:host ::ng-deep .studio-markdown :where(p:last-child) {
+  margin-bottom: 0;
+}
+
+:host ::ng-deep .studio-markdown :where(h1, h2, h3, h4) {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--color-base-content);
+}
+
+:host ::ng-deep .studio-markdown :where(h1) {
+  font-size: 1.3rem;
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--ah-border-subtle);
+}
+
+:host ::ng-deep .studio-markdown :where(h2) {
+  font-size: 1.05rem;
+  margin: 1.15rem 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--ah-border-subtle);
+}
+
+:host ::ng-deep .studio-markdown :where(h3) {
+  font-size: 0.95rem;
+  margin: 0.95rem 0 0.4rem;
+}
+
+:host ::ng-deep .studio-markdown :where(h4) {
+  font-size: 0.875rem;
+  margin: 0.8rem 0 0.3rem;
+}
+
+:host ::ng-deep .studio-markdown :where(ul, ol) {
+  margin: 0.35rem 0 0.7rem;
+  padding-left: 1.35rem;
+}
+
+:host ::ng-deep .studio-markdown :where(ul) {
+  list-style-type: disc;
+}
+
+:host ::ng-deep .studio-markdown :where(ol) {
+  list-style-type: decimal;
+}
+
+:host ::ng-deep .studio-markdown :where(li) {
+  margin-bottom: 0.28rem;
+}
+
+:host ::ng-deep .studio-markdown :where(li)::marker {
+  color: var(--color-primary);
+}
+
+:host ::ng-deep .studio-markdown :where(blockquote) {
+  border-left: 3px solid var(--color-primary);
+  margin: 0.7rem 0;
+  padding: 0.45rem 0.85rem;
+  background: var(--color-base-200);
+  border-radius: 0 0.45rem 0.45rem 0;
+}
+
+:host ::ng-deep .studio-markdown :where(blockquote p:last-child) {
+  margin-bottom: 0;
+}
+
+:host ::ng-deep .studio-markdown :where(code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.35rem;
+  background: var(--color-base-300);
+  border: 1px solid var(--ah-border-subtle);
+}
+
+:host ::ng-deep .studio-markdown :where(pre) {
+  overflow-x: auto;
+  margin: 0.7rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--ah-border-subtle);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+:host ::ng-deep .studio-markdown :where(pre code) {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+:host ::ng-deep .studio-markdown :where(strong) {
+  font-weight: 700;
+}
+
+:host ::ng-deep .studio-markdown :where(a) {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:host ::ng-deep .studio-markdown :where(hr) {
+  border: 0;
+  border-top: 1px solid var(--ah-border-subtle);
+  margin: 1rem 0;
+}
+
+:host ::ng-deep .studio-markdown :where(table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.7rem 0;
+  font-size: 0.85em;
+}
+
+:host ::ng-deep .studio-markdown :where(th, td) {
+  border: 1px solid var(--ah-border-subtle);
+  padding: 0.4rem 0.65rem;
+  text-align: left;
+}
+
+:host ::ng-deep .studio-markdown :where(th) {
+  font-weight: 600;
+  background: var(--color-base-200);
+}

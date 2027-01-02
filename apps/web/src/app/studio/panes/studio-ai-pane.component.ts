@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { injectChatThreads } from '@angular-helpers/ai';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { StudioIconComponent } from '../studio-icon.component';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 import { StudioAiThreadComponent } from './studio-ai-thread.component';
 
 @Component({
   selector: 'app-studio-ai-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollableRegionDirective, StudioAiThreadComponent],
+  imports: [ScrollableRegionDirective, StudioIconComponent, StudioAiThreadComponent],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
       <div class="border-b border-base-300 bg-base-200 px-3 py-2">
@@ -18,10 +19,11 @@ import { StudioAiThreadComponent } from './studio-ai-thread.component';
           <button
             type="button"
             data-testid="new-chat-thread"
-            class="btn btn-xs btn-primary focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-primary gap-1 font-medium focus-visible:outline-2 focus-visible:outline-primary"
             (click)="createThread()"
           >
-            + New Chat
+            <app-studio-icon name="plus" [size]="12" />
+            <span>New Chat</span>
           </button>
         </div>
 
@@ -41,7 +43,7 @@ import { StudioAiThreadComponent } from './studio-ai-thread.component';
             >
               <button
                 type="button"
-                class="max-w-36 truncate px-2 py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                class="max-w-36 truncate px-2.5 py-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-primary"
                 [attr.aria-current]="workspace.activeChatThreadId() === thread.id ? 'true' : null"
                 (click)="workspace.selectChatThread(thread.id)"
               >
@@ -54,7 +56,7 @@ import { StudioAiThreadComponent } from './studio-ai-thread.component';
                   [attr.aria-label]="'Delete thread ' + thread.title"
                   (click)="deleteThread(thread.id)"
                 >
-                  ✕
+                  <app-studio-icon name="close" [size]="12" />
                 </button>
               }
             </div>
