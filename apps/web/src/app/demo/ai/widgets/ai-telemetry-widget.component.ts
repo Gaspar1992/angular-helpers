@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   type AiProviderMiddleware,
   type AiTelemetryAttributeValue,
@@ -202,6 +209,7 @@ const SUMMARY_SCHEMA = {
 })
 export class AiTelemetryWidgetComponent {
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly demo = AI_SNIPPETS.telemetry;
   protected readonly events = signal<readonly TelemetryLogEntry[]>([]);
   protected readonly lastOutput = signal<string>('');
@@ -209,6 +217,8 @@ export class AiTelemetryWidgetComponent {
   protected readonly redactionCount = signal<number>(0);
 
   private seq = 0;
+  private userInteractionSeq = 0;
+  private destroyed = false;
 
   protected readonly avgDurationMs = computed(() => {
     const finished = this.events().filter(
@@ -274,6 +284,41 @@ export class AiTelemetryWidgetComponent {
     { providerId: 'demo-instrumented-provider' },
   );
 
+  private readonly seedProvider = wrapAiProvider(
+    createSimulatedAiProvider({ tokenDelayMs: 0, structuredDelayMs: 0 }),
+    [this.redactionMiddleware, this.telemetryMiddleware],
+    { providerId: 'demo-instrumented-provider' },
+  );
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+    });
+    void this.seedInitialStructuredCall();
+  }
+
+  private async seedInitialStructuredCall(): Promise<void> {
+    const startSeq = this.userInteractionSeq;
+    let session: Awaited<ReturnType<typeof this.seedProvider.createSession>> | null = null;
+    try {
+      session = await this.seedProvider.createSession({});
+      if (this.destroyed || this.userInteractionSeq !== startSeq) {
+        return;
+      }
+      const result = await session.promptStructured(
+        'Summarize Angular Signals and zoneless change detection',
+        SUMMARY_SCHEMA,
+      );
+      if (!this.destroyed && this.userInteractionSeq === startSeq) {
+        this.lastOutput.set(JSON.stringify(result, null, 2));
+      }
+    } catch {
+      // Ignore seed failures if destroyed early.
+    } finally {
+      session?.destroy();
+    }
+  }
+
   private appendEvent(entry: TelemetryLogEntry): void {
     this.events.update((list) => [entry, ...list].slice(0, 20));
   }
@@ -283,6 +328,7 @@ export class AiTelemetryWidgetComponent {
       event?.preventDefault();
       return;
     }
+    this.userInteractionSeq += 1;
     this.isRunning.set(true);
     this.lastOutput.set('');
     try {
@@ -308,6 +354,7 @@ export class AiTelemetryWidgetComponent {
       event?.preventDefault();
       return;
     }
+    this.userInteractionSeq += 1;
     this.isRunning.set(true);
     try {
       const session = await this.wrappedProvider.createSession({});
@@ -330,6 +377,7 @@ export class AiTelemetryWidgetComponent {
       event?.preventDefault();
       return;
     }
+    this.userInteractionSeq += 1;
     this.isRunning.set(true);
     try {
       const session = await this.wrappedProvider.createSession({});
@@ -347,6 +395,7 @@ export class AiTelemetryWidgetComponent {
   }
 
   protected clearLogs(): void {
+    this.userInteractionSeq += 1;
     this.events.set([]);
     this.lastOutput.set('');
     this.redactionCount.set(0);

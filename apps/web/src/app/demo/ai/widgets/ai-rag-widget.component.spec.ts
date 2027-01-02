@@ -95,4 +95,39 @@ describe('AiRagWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('auto-seeds initial ranked matches and grounded context silently and wraps diagnostics header', async () => {
+    const announce = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [AiRagWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 }),
+        { provide: LiveAnnouncerService, useValue: { announce } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiRagWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const diagnosticsHeader = host.querySelector<HTMLElement>(
+      '[data-testid="ai-rag-ssr-diagnostics"] > div',
+    );
+    expect(diagnosticsHeader?.classList.contains('flex-wrap')).toBe(true);
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelectorAll('[data-testid="ai-rag-result-item"]').length).toBeGreaterThan(0);
+      const contextText =
+        host.querySelector('[data-testid="ai-rag-context-preview"]')?.textContent ?? '';
+      expect(contextText).not.toContain('appear here');
+      expect(contextText.trim().length).toBeGreaterThan(0);
+    });
+
+    expect(announce).not.toHaveBeenCalled();
+
+    fixture.destroy();
+  });
 });

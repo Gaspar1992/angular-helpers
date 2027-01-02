@@ -414,6 +414,18 @@ export class AiFormsWidgetComponent {
       val.trim().length >= 3 ? `Suggest a concise continuation for this bio: ${val}` : undefined,
   });
 
+  constructor() {
+    void this.seedInitialPreview();
+  }
+
+  private async seedInitialPreview(): Promise<void> {
+    try {
+      await this.autofill.autofill(this.notes());
+    } catch {
+      // Handled reactively by autofill.error()
+    }
+  }
+
   protected onNotesInput(event: Event): void {
     this.notes.set((event.target as HTMLTextAreaElement).value);
   }

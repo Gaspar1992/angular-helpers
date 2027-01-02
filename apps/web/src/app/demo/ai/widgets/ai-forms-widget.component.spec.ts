@@ -202,4 +202,32 @@ describe('AiFormsWidgetComponent', () => {
       host.remove();
     }
   });
+
+  it('auto-seeds staged autofill preview on mount while keeping form controls empty and pristine', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiFormsWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiFormsWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const nameInput = host.querySelector<HTMLInputElement>('[data-testid="ai-forms-name-input"]')!;
+    const bioInput = host.querySelector<HTMLTextAreaElement>('[data-testid="ai-forms-bio-input"]')!;
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const previewText =
+        host.querySelector('[data-testid="ai-forms-staged-preview"]')?.textContent ?? '';
+      expect(previewText).toContain('Elena Vance');
+      expect(previewText).toContain('Angular');
+    });
+
+    expect(nameInput.value).toBe('');
+    expect(bioInput.value).toBe('');
+    expect(host.querySelector('[data-testid="ai-forms-name-dirty-badge"]')).toBeNull();
+
+    fixture.destroy();
+  });
 });
