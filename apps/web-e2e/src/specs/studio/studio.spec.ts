@@ -21,11 +21,19 @@ test.describe('AI Studio (/studio)', () => {
     await sidebarResizer.press('ArrowRight');
     await expect(sidebarResizer).toHaveAttribute('aria-valuenow', String(before + 16));
 
-    // Switch Activity Bar from Explorer to AI Chats, create a second thread, and switch back
+    // Switch Activity Bar: Chats -> Docs -> Items
     await page.getByTestId('activity-chats').click();
     await expect(page.locator('#studio-explorer-sidebar app-studio-ai-pane')).toBeVisible();
     await page.getByTestId('new-chat-thread').click();
     await expect(page.getByRole('button', { name: 'Chat 2', exact: true })).toBeVisible();
+
+    await page.getByTestId('activity-docs').click();
+    await expect(page.locator('#studio-docs-filter')).toBeVisible();
+    await page.locator('#studio-docs-filter').fill('ai');
+    await expect(page.locator('#studio-explorer-sidebar [data-doc-section]').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Overview', exact: true }).first().click();
+    await expect(page.locator('app-studio-docs-viewer-pane')).toBeVisible();
+
     await page.getByTestId('activity-explorer').click();
     await expect(page.getByRole('button', { name: /Field Map/i }).first()).toBeVisible();
 

@@ -135,16 +135,17 @@ export function createStudioTools(
 
   const openWorkspacePane = defineAiTool({
     name: 'open_workspace_pane',
-    description: 'Open a document, task list, field map, or AI report form in a split pane.',
+    description:
+      'Open a document, task list, field map, AI report form, or Angular Helpers doc in a split pane.',
     inputSchema: {
       type: 'object',
       properties: {
         kind: {
           type: 'string',
-          enum: ['doc', 'list', 'map', 'form'],
+          enum: ['doc', 'list', 'map', 'form', 'docs'],
           description: 'Item kind to open.',
         },
-        query: { type: 'string', description: 'Title substring or ID of the document or list.' },
+        query: { type: 'string', description: 'Title substring, route, or ID of the item.' },
         split: { type: 'boolean', description: 'Open in a new split pane when true.' },
       },
       required: ['kind'],
@@ -157,6 +158,15 @@ export function createStudioTools(
       if (kind === 'form') {
         workspace.openItem('form', STUDIO_FORM_ITEM_ID, { split: split !== false });
         return { opened: true, kind: 'form', id: STUDIO_FORM_ITEM_ID, title: 'AI Field Report' };
+      }
+      if (kind === 'docs') {
+        const resolved = workspace.resolveDocRoute(
+          typeof query === 'string' && query.trim() ? query : 'ai',
+        );
+        const route = resolved?.route ?? '/docs/ai';
+        const title = resolved?.title ?? 'AI Utilities';
+        workspace.openItem('docs', route, { split: split !== false });
+        return { opened: true, kind: 'docs', id: route, title };
       }
 
       const lower = (typeof query === 'string' ? query : '').toLowerCase();
@@ -306,8 +316,44 @@ export function createStudioTools(
     },
   });
 
+  const openAngularHelpersDoc = defineAiTool({
+    name: 'open_angular_helpers_doc',
+    description:
+      'Open an Angular Helpers package overview or API documentation page directly inside a Studio pane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'Package name, API symbol, or /docs/* route (e.g. ai, openlayers, injectChatThreads).',
+        },
+        q: { type: 'string', description: 'Optional alias for query.' },
+        topic: { type: 'string', description: 'Optional alias for query.' },
+        split: { type: 'boolean', description: 'Open in a new split pane when true.' },
+      },
+    } as const,
+    execute: ({ query, q, topic, split }) => {
+      const resolvedQuery =
+        [query, q, topic].find((v) => typeof v === 'string' && v.trim().length > 0)?.trim() || 'ai';
+      const resolved = workspace.resolveDocRoute(resolvedQuery);
+      if (!resolved) {
+        return {
+          opened: false,
+          error: `No Angular Helpers doc matched "${resolvedQuery}".`,
+          availablePackages: workspace.resolveDocRoute('ai')
+            ? ['/docs/ai', '/docs/openlayers', '/docs/yjs', '/docs/storage', '/docs/core']
+            : [],
+        };
+      }
+      workspace.openItem('docs', resolved.route, { split: split !== false });
+      return { opened: true, kind: 'docs', route: resolved.route, title: resolved.title };
+    },
+  });
+
   return [
     searchAngularHelpersDocs,
+    openAngularHelpersDoc,
     searchWorkspaceDocs,
     createDocument,
     addTaskItem,

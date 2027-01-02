@@ -10,6 +10,7 @@ import { STUDIO_STORAGE_KEY, StudioWorkspaceService } from '../studio-workspace.
 import { StudioAiPaneComponent } from './studio-ai-pane.component';
 import { StudioAiThreadComponent } from './studio-ai-thread.component';
 import { StudioDocPaneComponent } from './studio-doc-pane.component';
+import { StudioDocsViewerPaneComponent } from './studio-docs-viewer-pane.component';
 import { StudioFormPaneComponent } from './studio-form-pane.component';
 import { StudioListPaneComponent } from './studio-list-pane.component';
 import { StudioMapPaneComponent } from './studio-map-pane.component';
@@ -266,5 +267,56 @@ describe('AI Studio panes', () => {
     expect(html).toContain('<strong>Bold</strong>');
     expect(html).toContain('<code>code</code>');
     expect(html).not.toContain('<script');
+  });
+
+  it('StudioDocsViewerPaneComponent renders package overview, copies install, and saves doc notes', async () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const fixture = TestBed.createComponent(StudioDocsViewerPaneComponent);
+    fixture.componentRef.setInput('docRoute', '/docs/ai');
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    expect(cmp.pkg()?.npmPackage).toBe('@angular-helpers/ai');
+    expect(fixture.nativeElement.textContent).toContain('@angular-helpers/ai');
+    expect(
+      fixture.nativeElement.querySelector('app-code-block code.hljs.language-bash'),
+    ).not.toBeNull();
+
+    await cmp.copyText('ng add @angular-helpers/ai');
+    cmp.openOverview();
+
+    const beforeDocs = workspace.docs().length;
+    cmp.saveDocAsNote({
+      id: 'inject-chat-threads',
+      name: 'injectChatThreads',
+      description: 'Tracks persisted thread IDs.',
+      importPath: '@angular-helpers/ai',
+      example: 'const threads = injectChatThreads();',
+    } as never);
+    expect(workspace.docs().length).toBe(beforeDocs + 1);
+
+    fixture.componentRef.setInput('docRoute', '/docs/ai/inject-chat-threads');
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cmp.parsed().section).toBe('ai');
+    expect(cmp.parsed().slug).toBe('inject-chat-threads');
+
+    // Verify TypeScript example renders inside CodeBlockComponent with syntax highlighting
+    cmp.detailDoc.set({
+      id: 'inject-chat-threads',
+      name: 'injectChatThreads',
+      description: 'Tracks persisted thread IDs.',
+      importPath: '@angular-helpers/ai',
+      example: 'const threads = injectChatThreads();',
+    } as never);
+    cmp.isLoading.set(false);
+    fixture.detectChanges();
+    const tsCode = fixture.nativeElement.querySelector(
+      'app-code-block code.hljs.language-typescript',
+    ) as HTMLElement | null;
+    expect(tsCode).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    fixture.detectChanges();
+    expect(tsCode?.innerHTML).toContain('hljs-keyword');
   });
 });
