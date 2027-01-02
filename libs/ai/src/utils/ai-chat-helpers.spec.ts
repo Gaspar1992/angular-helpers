@@ -7,6 +7,7 @@ import {
   createStreamingMessageUpdater,
   createStreamingTextUpdater,
   invokeLifecycleCallback,
+  mergeUniqueCitations,
   replaceMessageById,
   resolveInitialPrompts,
   toPromptMessages,
@@ -277,6 +278,60 @@ describe('ai-chat-helpers', () => {
       metrics.syncContextMetrics(null);
       expect(metrics.lastTurnUsage()).toBeNull();
       expect(metrics.cumulativeUsage()).toBeNull();
+    });
+
+    it('restores lastTurnUsage and cumulativeUsage snapshots via restoreUsageMetrics()', () => {
+      const metrics = createContextMetrics();
+
+      metrics.restoreUsageMetrics({
+        lastTurnUsage: { inputTokens: 12, outputTokens: 8, totalTokens: 20, durationMs: 45 },
+        cumulativeUsage: { inputTokens: 12, outputTokens: 8, totalTokens: 20, turnCount: 1 },
+      });
+
+      expect(metrics.lastTurnUsage()).toEqual({
+        inputTokens: 12,
+        outputTokens: 8,
+        totalTokens: 20,
+        durationMs: 45,
+      });
+      expect(metrics.cumulativeUsage()).toEqual({
+        inputTokens: 12,
+        outputTokens: 8,
+        totalTokens: 20,
+        turnCount: 1,
+      });
+    });
+  });
+
+  describe('mergeUniqueCitations', () => {
+    it('preserves distinct startIndex/endIndex spans sharing the same citation id while deduplicating exact spans', () => {
+      const span1 = {
+        id: 'grounding-0',
+        title: 'Angular Signals',
+        url: 'https://angular.dev/guide/signals',
+        snippet: 'First supported sentence.',
+        startIndex: 0,
+        endIndex: 25,
+      };
+      const span2 = {
+        id: 'grounding-0',
+        title: 'Angular Signals',
+        url: 'https://angular.dev/guide/signals',
+        snippet: 'Second supported sentence.',
+        startIndex: 30,
+        endIndex: 56,
+      };
+      const noSpan = {
+        id: 'grounding-1',
+        title: 'Overview',
+        url: 'https://angular.dev/overview',
+      };
+
+      const merged = mergeUniqueCitations([], [span1, { ...span1 }, span2, noSpan, { ...noSpan }]);
+      expect(merged).toEqual([span1, span2, noSpan]);
+
+      // Merging already-seen entries returns the same array reference
+      expect(mergeUniqueCitations(merged, [{ ...span2 }, { ...noSpan }])).toBe(merged);
     });
   });
 

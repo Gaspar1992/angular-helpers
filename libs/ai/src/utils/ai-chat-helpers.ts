@@ -15,6 +15,10 @@ export interface AiContextMetrics {
   readonly lastTurnUsage: Signal<AiTurnUsage | null>;
   readonly cumulativeUsage: Signal<AiCumulativeUsage | null>;
   syncContextMetrics(session: AiSession | null): void;
+  restoreUsageMetrics(snapshot: {
+    readonly lastTurnUsage?: AiTurnUsage | null;
+    readonly cumulativeUsage?: AiCumulativeUsage | null;
+  }): void;
 }
 
 export interface StreamingMessageUpdaterOptions {
@@ -347,7 +351,10 @@ export function resolveInitialPrompts(
 
 function getChatCitationKey(citation: AiCitation): string {
   if (typeof citation.id === 'string' && citation.id.length > 0) {
-    return `id:${citation.id}`;
+    const hasSpan = citation.startIndex !== undefined || citation.endIndex !== undefined;
+    return hasSpan
+      ? `id:${citation.id}|${citation.startIndex ?? ''}|${citation.endIndex ?? ''}`
+      : `id:${citation.id}`;
   }
   return [
     citation.url ?? '',
@@ -421,6 +428,18 @@ export function createContextMetrics(): AiContextMetrics {
     cumulativeUsage.set(session.cumulativeUsage ? { ...session.cumulativeUsage } : null);
   }
 
+  function restoreUsageMetrics(snapshot: {
+    readonly lastTurnUsage?: AiTurnUsage | null;
+    readonly cumulativeUsage?: AiCumulativeUsage | null;
+  }): void {
+    if (snapshot.lastTurnUsage !== undefined) {
+      lastTurnUsage.set(snapshot.lastTurnUsage ? { ...snapshot.lastTurnUsage } : null);
+    }
+    if (snapshot.cumulativeUsage !== undefined) {
+      cumulativeUsage.set(snapshot.cumulativeUsage ? { ...snapshot.cumulativeUsage } : null);
+    }
+  }
+
   return {
     contextUsage: contextUsage.asReadonly(),
     contextWindow: contextWindow.asReadonly(),
@@ -428,5 +447,6 @@ export function createContextMetrics(): AiContextMetrics {
     lastTurnUsage: lastTurnUsage.asReadonly(),
     cumulativeUsage: cumulativeUsage.asReadonly(),
     syncContextMetrics,
+    restoreUsageMetrics,
   };
 }
