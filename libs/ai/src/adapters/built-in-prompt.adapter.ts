@@ -17,7 +17,7 @@ import type {
   DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
+import { resolveJsonSchemaConstraint, validateAiSchema } from '@angular-helpers/ai/utils';
 import { wrapValidatedToolExecutor } from '../utils/ai-tool-execution';
 import { createPartialJsonStreamParser } from '../utils/parse-partial-json';
 

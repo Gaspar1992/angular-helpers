@@ -46,7 +46,8 @@ interface SwitcherOption {
         [attr.aria-activedescendant]="isOpen() ? activeDescendantId() : null"
         (click)="toggleDropdown()"
         (keydown)="onKeydown($event)"
-        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-base-200/70 hover:bg-base-200 border border-border-subtle hover:border-border transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-base-200/70 hover:bg-base-200 border border-border-control hover:border-border-control-primary transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        [class.border-border-control-primary]="isOpen()"
       >
         <span class="flex items-center gap-2.5 min-w-0">
           <app-package-icon [pkg]="activeOption().iconPkg" [size]="18" />

@@ -9,6 +9,7 @@ export {
 } from '@angular-helpers/storage/transports';
 export * from './fns/inject-storage-signal';
 export * from './fns/inject-storage-resource';
+export * from './fns/inject-storage-quota';
 export * from './fns/storage-resource';
 export {
   createStorageNamespace,

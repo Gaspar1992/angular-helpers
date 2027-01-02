@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 import type { AiFeature } from '@angular-helpers/ai';
 import type {
   AiLanguageDetectorAdapter,
+  AiProofreaderAdapter,
   AiRewriterAdapter,
   AiSummarizerAdapter,
   AiTranslatorAdapter,
@@ -28,6 +29,11 @@ export const AI_WRITER_ADAPTER = new InjectionToken<AiWriterAdapter>('AI_WRITER_
 
 /** DI token for a custom rewriter adapter used when `window.Rewriter` is unavailable. */
 export const AI_REWRITER_ADAPTER = new InjectionToken<AiRewriterAdapter>('AI_REWRITER_ADAPTER');
+
+/** DI token for a custom proofreader adapter used when `window.Proofreader` is unavailable. */
+export const AI_PROOFREADER_ADAPTER = new InjectionToken<AiProofreaderAdapter>(
+  'AI_PROOFREADER_ADAPTER',
+);
 
 /**
  * DI token enabling opt-in prompt-based fallback for all `@angular-helpers/ai/tasks` primitives

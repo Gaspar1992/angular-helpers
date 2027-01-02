@@ -5,6 +5,7 @@ export { OlTooltipDirective } from './features/tooltip.directive';
 export { OlPopupService } from './services/popup.service';
 export { withOverlays, provideOverlays, provideMapOverlays } from './config/providers';
 export type {
+  OverlayAutoPan,
   OverlayConfig,
   OverlayPositioning,
   PopupComponentOptions,

@@ -2,7 +2,14 @@
 
 import type { Binding, ComponentRef, Injector, Type } from '@angular/core';
 import type Overlay from 'ol/Overlay';
+import type { PanIntoViewOptions } from 'ol/Overlay';
 import type { Coordinate } from '@angular-helpers/openlayers/core';
+
+/**
+ * Auto-pan behavior for an overlay when positioned.
+ * Accepts a boolean or OpenLayers `PanIntoViewOptions` (`margin`, `animation`).
+ */
+export type OverlayAutoPan = boolean | PanIntoViewOptions;
 
 /**
  * Anchor of the overlay element relative to its `position` coordinate.
@@ -26,7 +33,17 @@ export interface OverlayConfig {
   positioning?: OverlayPositioning;
   offset?: [number, number];
   className?: string;
-  autoPan?: boolean;
+  autoPan?: OverlayAutoPan;
+  /** Accessible label for the popup dialog when `ariaLabelledBy` is not provided. Defaults to `'Map popup'`. */
+  ariaLabel?: string;
+  /** Optional element id that labels the popup dialog. Takes precedence over `ariaLabel`. */
+  ariaLabelledBy?: string | null;
+  /** Whether pressing `Escape` dismisses the popup. Defaults to `true`. */
+  closeOnEscape?: boolean;
+  /** Whether opening the popup moves focus into it. Defaults to `true`. */
+  autoFocus?: boolean;
+  /** Whether closing the popup restores focus to the previously focused element. Defaults to `true`. */
+  restoreFocus?: boolean;
 }
 
 /**
@@ -82,8 +99,12 @@ export interface PopupHandle {
 export interface ManagedPopup {
   readonly id: string;
   readonly overlay: Overlay;
+  readonly element: HTMLElement;
   /** Set only for popups created via `openComponent()`. */
   readonly componentRef?: ComponentRef<unknown>;
+  closeOnEscape: boolean;
+  restoreFocus: boolean;
+  previousActiveElement: HTMLElement | null;
   /** Cleanup function — idempotent, callable on `close()` or service destroy. */
   readonly dispose: () => void;
 }

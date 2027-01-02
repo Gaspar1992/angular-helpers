@@ -54,7 +54,7 @@ const REGEX_PRESETS: readonly RegexPreset[] = [
             @for (preset of regexPresets; track preset.id) {
               <button
                 type="button"
-                class="btn btn-sm btn-outline border-base-content/20 hover:border-primary/50 font-bold"
+                class="btn btn-sm btn-outline border-border-control hover:border-border-control-primary font-bold"
                 [attr.data-testid]="preset.testId"
                 (click)="applyRegexPreset(preset)"
               >

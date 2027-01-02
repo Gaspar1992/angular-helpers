@@ -16,6 +16,7 @@ import {
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import { YJS_SNIPPETS } from '../yjs.snippets';
 
 export interface YjsUserPresence {
@@ -36,7 +37,7 @@ const AVATAR_COLOR_HEXES = [
 @Component({
   selector: 'app-yjs-awareness-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, FocusHandoffDirective],
   host: { class: 'block' },
   template: `
     <app-demo-card [demo]="demo">
@@ -77,6 +78,7 @@ const AVATAR_COLOR_HEXES = [
           <button
             type="button"
             class="btn btn-xs btn-primary gap-1 font-mono"
+            data-testid="yjs-simulate-join-btn"
             (click)="simulateRemoteUserJoin()"
           >
             <span>+</span> Simulate Join
@@ -121,6 +123,8 @@ const AVATAR_COLOR_HEXES = [
                 <button
                   type="button"
                   class="btn btn-ghost btn-xs text-error btn-circle"
+                  data-testid="yjs-disconnect-peer-btn"
+                  [appFocusHandoff]="disconnectFocusTargets"
                   (click)="removeSimulatedUser(user.clientID)"
                   title="Disconnect simulated user"
                   [attr.aria-label]="'Disconnect ' + user.state.name"
@@ -138,6 +142,10 @@ const AVATAR_COLOR_HEXES = [
 export class YjsAwarenessWidgetComponent {
   protected readonly demo = YJS_SNIPPETS.awarenessPresence;
   protected readonly fallbackColor = AVATAR_COLOR_HEXES[0];
+  protected readonly disconnectFocusTargets: readonly string[] = [
+    '[data-testid="yjs-disconnect-peer-btn"]',
+    '[data-testid="yjs-simulate-join-btn"]',
+  ];
 
   protected readonly yjs = inject(YjsDocService);
   private readonly destroyRef = inject(DestroyRef);
@@ -184,9 +192,11 @@ export class YjsAwarenessWidgetComponent {
     }
 
     applyAwarenessUpdate(this.awarenessInstance, update, 'simulated');
+    this.presence.flush();
   }
 
   removeSimulatedUser(clientID: number): void {
     removeAwarenessStates(this.awarenessInstance, [clientID], 'simulated');
+    this.presence.flush();
   }
 }

@@ -4,6 +4,7 @@ import {
   ApplicationRef,
   createComponent,
   DestroyRef,
+  DOCUMENT,
   EnvironmentInjector,
   Injectable,
   inject,
@@ -20,6 +21,11 @@ import type {
   PopupHandle,
   PopupOpenOptions,
 } from '../models/overlay.types';
+import {
+  applyDialogAttributes,
+  focusPopupElement,
+  restoreFocusElement,
+} from '../utils/popup-accessibility';
 
 /** Internal queued call awaiting `OlMapService.onReady`. */
 interface PendingCall {
@@ -44,10 +50,20 @@ export class OlPopupService {
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly envInjector = inject(EnvironmentInjector);
   private readonly appRef = inject(ApplicationRef);
+  private readonly document = inject(DOCUMENT, { optional: true });
 
   private readonly popups = new Map<string, ManagedPopup>();
   private readonly pending: PendingCall[] = [];
   private flushSubscribed = false;
+  private escapeListenerAttached = false;
+
+  private readonly escapeHandler = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    const target = this.findEscapeDismissTarget();
+    if (!target) return;
+    event.stopPropagation();
+    this.zoneHelper.runInsideAngular(() => this.close(target.id));
+  };
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.closeAll());
@@ -96,19 +112,17 @@ export class OlPopupService {
 
   /** Close and dispose a single popup by id. No-op when the id is unknown. */
   close(id: string): void {
-    const managed = this.popups.get(id);
-    if (!managed) return;
-    managed.dispose();
-    this.popups.delete(id);
+    this.disposePopup(id, true);
   }
 
   /** Close every managed popup. */
   closeAll(): void {
-    const ids = [...this.popups.keys()];
+    const ids = [...this.popups.keys()].reverse();
     for (const id of ids) {
       this.close(id);
     }
     this.pending.length = 0;
+    this.syncEscapeListener();
   }
 
   // ---------------------------------------------------------------------------
@@ -143,23 +157,36 @@ export class OlPopupService {
   }
 
   private createOrUpdate(id: string, options: PopupOpenOptions, map: OLMap): void {
+    const doc = this.document;
+    if (!doc) return;
+
     const existing = this.popups.get(id);
     if (existing && !existing.componentRef) {
-      // Update position / element of an existing string/HTMLElement popup in place.
+      // Update position / element of an existing string/HTMLElement popup in place
+      // without resetting previousActiveElement or stealing focus.
       this.zoneHelper.runOutsideAngular(() => {
         existing.overlay.setPosition(options.position as OLCoordinate);
-        replaceElementContent(existing.overlay.getElement() as HTMLElement, options.content);
+        replaceElementContent(existing.element, options.content);
         applyOverlayConfig(existing.overlay, options);
+        applyDialogAttributes(existing.element, options);
       });
+      existing.closeOnEscape = options.closeOnEscape ?? true;
+      existing.restoreFocus = options.restoreFocus ?? true;
+      this.syncEscapeListener();
       return;
     }
+
+    let preservedPrevious: HTMLElement | null = null;
     if (existing) {
-      // Type changed (was a component popup) — dispose and recreate.
-      this.close(id);
+      // Type changed (was a component popup) — dispose without restoring focus and preserve trigger.
+      preservedPrevious = existing.previousActiveElement;
+      this.disposePopup(id, false);
     }
 
+    const previousActiveElement = preservedPrevious ?? this.getActiveElement();
+
     this.zoneHelper.runOutsideAngular(() => {
-      const element = buildContentElement(options.content, options.className);
+      const element = buildContentElement(doc, options);
       const overlay = new Overlay({
         element,
         position: options.position as OLCoordinate,
@@ -174,7 +201,21 @@ export class OlPopupService {
           map.removeOverlay(overlay);
         });
       };
-      this.popups.set(id, { id, overlay, dispose });
+
+      this.popups.set(id, {
+        id,
+        overlay,
+        element,
+        closeOnEscape: options.closeOnEscape ?? true,
+        restoreFocus: options.restoreFocus ?? true,
+        previousActiveElement,
+        dispose,
+      });
+      this.syncEscapeListener();
+
+      if (options.autoFocus ?? true) {
+        focusPopupElement(element);
+      }
     });
   }
 
@@ -183,24 +224,29 @@ export class OlPopupService {
     options: PopupComponentOptions<C>,
     map: OLMap,
   ): void {
+    const doc = this.document;
+    if (!doc) return;
+
     // Always recreate component popups on a second call — simpler and safer than
-    // trying to re-bind inputs on an already-created ref.
-    if (this.popups.has(id)) {
-      this.close(id);
+    // trying to re-bind inputs on an already-created ref — while preserving the original
+    // trigger so closing still returns focus to the initial active element.
+    const existing = this.popups.get(id);
+    const preservedPrevious = existing?.previousActiveElement ?? null;
+    if (existing) {
+      this.disposePopup(id, false);
     }
 
+    const previousActiveElement = preservedPrevious ?? this.getActiveElement();
+
     this.zoneHelper.runOutsideAngular(() => {
-      const doc = typeof document !== 'undefined' ? document : undefined;
-      if (!doc) return;
       const hostElement = doc.createElement('div');
       if (options.className) hostElement.className = options.className;
+      applyDialogAttributes(hostElement, options);
 
       const ref: ComponentRef<C> = createComponent(options.component, {
         environmentInjector: this.envInjector,
         elementInjector: options.injector,
         hostElement,
-        // Actually, let's see if createComponent supports bindings. If it does, we pass it.
-        // Wait, the original code passed bindings! I will revert to the exact original code for createComponent options!
         bindings: options.bindings,
         directives: options.directives?.map((d) =>
           typeof d === 'function' ? d : { type: d.type, bindings: d.bindings ?? [] },
@@ -224,8 +270,87 @@ export class OlPopupService {
           ref.destroy();
         });
       };
-      this.popups.set(id, { id, overlay, componentRef: ref, dispose });
+
+      this.popups.set(id, {
+        id,
+        overlay,
+        element: hostElement,
+        componentRef: ref,
+        closeOnEscape: options.closeOnEscape ?? true,
+        restoreFocus: options.restoreFocus ?? true,
+        previousActiveElement,
+        dispose,
+      });
+      this.syncEscapeListener();
+
+      ref.changeDetectorRef.detectChanges();
+      if (options.autoFocus ?? true) {
+        focusPopupElement(hostElement);
+      }
     });
+  }
+
+  private disposePopup(id: string, shouldRestoreFocus: boolean): void {
+    const managed = this.popups.get(id);
+    if (!managed) return;
+    this.popups.delete(id);
+
+    const previous = managed.previousActiveElement;
+    managed.previousActiveElement = null;
+
+    managed.dispose();
+    this.syncEscapeListener();
+
+    if (shouldRestoreFocus && managed.restoreFocus) {
+      restoreFocusElement(previous, managed.element, this.document);
+    }
+  }
+
+  private getActiveElement(): HTMLElement | null {
+    const active = this.document?.activeElement;
+    return active instanceof HTMLElement ? active : null;
+  }
+
+  private findEscapeDismissTarget(): ManagedPopup | undefined {
+    const dismissible: ManagedPopup[] = [];
+    for (const managed of this.popups.values()) {
+      if (managed.closeOnEscape) {
+        dismissible.push(managed);
+      }
+    }
+    if (dismissible.length === 0) return undefined;
+
+    const active = this.document?.activeElement ?? null;
+    if (active) {
+      for (let i = dismissible.length - 1; i >= 0; i--) {
+        if (dismissible[i].element.contains(active)) {
+          return dismissible[i];
+        }
+      }
+    }
+
+    return dismissible[dismissible.length - 1];
+  }
+
+  private syncEscapeListener(): void {
+    const doc = this.document;
+    if (!doc) return;
+
+    let hasDismissible = false;
+    for (const managed of this.popups.values()) {
+      if (managed.closeOnEscape) {
+        hasDismissible = true;
+        break;
+      }
+    }
+
+    if (hasDismissible && !this.escapeListenerAttached) {
+      doc.addEventListener('keydown', this.escapeHandler);
+      this.escapeListenerAttached = true;
+    } else if (!hasDismissible && this.escapeListenerAttached) {
+      doc.removeEventListener('keydown', this.escapeHandler);
+      this.escapeListenerAttached = false;
+    }
   }
 }
 
@@ -237,14 +362,11 @@ function generateId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function buildContentElement(content: string | HTMLElement, className?: string): HTMLElement {
-  const doc = typeof document !== 'undefined' ? document : undefined;
-  if (!doc) {
-    throw new Error('OlPopupService requires a browser DOM document.');
-  }
+function buildContentElement(doc: Document, options: PopupOpenOptions): HTMLElement {
   const wrapper = doc.createElement('div');
-  if (className) wrapper.className = className;
-  replaceElementContent(wrapper, content);
+  if (options.className) wrapper.className = options.className;
+  applyDialogAttributes(wrapper, options);
+  replaceElementContent(wrapper, options.content);
   return wrapper;
 }
 

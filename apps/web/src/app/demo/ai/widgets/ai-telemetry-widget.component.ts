@@ -85,8 +85,8 @@ const SUMMARY_SCHEMA = {
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
-                  [disabled]="isRunning()"
-                  (click)="runStreamPrompt()"
+                  [attr.aria-disabled]="isRunning() ? 'true' : null"
+                  (click)="runStreamPrompt($event)"
                   data-testid="ai-telemetry-stream-btn"
                 >
                   Run Streaming Prompt
@@ -94,8 +94,8 @@ const SUMMARY_SCHEMA = {
                 <button
                   type="button"
                   class="btn btn-sm btn-secondary"
-                  [disabled]="isRunning()"
-                  (click)="runStructuredPrompt()"
+                  [attr.aria-disabled]="isRunning() ? 'true' : null"
+                  (click)="runStructuredPrompt($event)"
                   data-testid="ai-telemetry-structured-btn"
                 >
                   Run Structured Output
@@ -103,8 +103,8 @@ const SUMMARY_SCHEMA = {
                 <button
                   type="button"
                   class="btn btn-sm btn-outline"
-                  [disabled]="isRunning()"
-                  (click)="runRedactedPrompt()"
+                  [attr.aria-disabled]="isRunning() ? 'true' : null"
+                  (click)="runRedactedPrompt($event)"
                   data-testid="ai-telemetry-redact-btn"
                 >
                   Test PII Redaction Middleware
@@ -278,7 +278,11 @@ export class AiTelemetryWidgetComponent {
     this.events.update((list) => [entry, ...list].slice(0, 20));
   }
 
-  protected async runStreamPrompt(): Promise<void> {
+  protected async runStreamPrompt(event?: Event): Promise<void> {
+    if (this.isRunning()) {
+      event?.preventDefault();
+      return;
+    }
     this.isRunning.set(true);
     this.lastOutput.set('');
     try {
@@ -299,7 +303,11 @@ export class AiTelemetryWidgetComponent {
     }
   }
 
-  protected async runStructuredPrompt(): Promise<void> {
+  protected async runStructuredPrompt(event?: Event): Promise<void> {
+    if (this.isRunning()) {
+      event?.preventDefault();
+      return;
+    }
     this.isRunning.set(true);
     try {
       const session = await this.wrappedProvider.createSession({});
@@ -317,7 +325,11 @@ export class AiTelemetryWidgetComponent {
     }
   }
 
-  protected async runRedactedPrompt(): Promise<void> {
+  protected async runRedactedPrompt(event?: Event): Promise<void> {
+    if (this.isRunning()) {
+      event?.preventDefault();
+      return;
+    }
     this.isRunning.set(true);
     try {
       const session = await this.wrappedProvider.createSession({});

@@ -54,23 +54,13 @@ interface W3CSanitizerConfig {
   attributes: string[];
 }
 
-interface LegacySanitizerConfig {
-  allowElements: string[];
-  allowAttributes: Record<string, string[]>;
-}
-
-interface LegacySanitizer {
-  sanitizeToString?(input: string): string;
-}
-
 interface ElementWithSetHTML extends Omit<HTMLElement, 'setHTML'> {
   setHTML(input: string, options?: { sanitizer?: W3CSanitizerConfig }): void;
 }
 
-interface WindowWithSanitizerApis extends Omit<Window, 'trustedTypes' | 'Sanitizer'> {
+interface WindowWithSanitizerApis extends Omit<Window, 'trustedTypes'> {
   trustedTypes?: TrustedTypePolicyFactory;
   __ttPolicies?: Map<string, TrustedTypePolicy>;
-  Sanitizer?: new (config: LegacySanitizerConfig) => LegacySanitizer;
 }
 
 export const SANITIZER_CONFIG = new InjectionToken<SanitizerConfig>('SANITIZER_CONFIG');
@@ -102,9 +92,6 @@ export class InputSanitizerService {
   private readonly allowedScriptOrigins: ReadonlySet<string>;
   private readonly trustedTypesPolicy?: TrustedTypePolicy;
   private nativeSanitizerConfig?: W3CSanitizerConfig;
-  private legacySanitizerConfig?: LegacySanitizerConfig;
-  private legacySanitizer?: LegacySanitizer;
-  private legacySanitizerCtor?: WindowWithSanitizerApis['Sanitizer'];
   private scratchDiv?: HTMLElement;
 
   constructor() {
@@ -206,31 +193,9 @@ export class InputSanitizerService {
           }
         }
       }
-
-      // 2. Try older Sanitizer API spec draft (implemented in some legacy Chrome versions)
-      const win =
-        typeof window !== 'undefined' ? (window as unknown as WindowWithSanitizerApis) : undefined;
-      if (win?.Sanitizer !== undefined) {
-        let tempDiv: HTMLElement | undefined;
-        try {
-          const sanitizer = this.getLegacySanitizer(win.Sanitizer);
-          if (typeof sanitizer.sanitizeToString === 'function') {
-            tempDiv = this.getScratchDiv();
-            tempDiv.innerHTML = sanitizer.sanitizeToString(input);
-            sanitizeUrlAttributesInSubtree(tempDiv, this.document ?? undefined);
-            return tempDiv.innerHTML;
-          }
-        } catch {
-          // Fallback on error
-        } finally {
-          if (tempDiv) {
-            tempDiv.innerHTML = '';
-          }
-        }
-      }
     }
 
-    // 3. Fallback to DOMParser or injected Document allowlist sanitizer
+    // 2. Fallback to DOMParser or injected Document allowlist sanitizer
     return sanitizeHtmlString(input, {
       allowedTags: this.allowedTags,
       allowedAttributes: this.allowedAttributes,
@@ -253,24 +218,6 @@ export class InputSanitizerService {
     return this.nativeSanitizerConfig;
   }
 
-  private getLegacySanitizerConfig(): LegacySanitizerConfig {
-    if (!this.legacySanitizerConfig) {
-      this.legacySanitizerConfig = this.buildLegacySanitizerConfig();
-    }
-    return this.legacySanitizerConfig;
-  }
-
-  private getLegacySanitizer(
-    SanitizerCtor: NonNullable<WindowWithSanitizerApis['Sanitizer']>,
-  ): LegacySanitizer {
-    if (!this.legacySanitizer || this.legacySanitizerCtor !== SanitizerCtor) {
-      const config = this.getLegacySanitizerConfig();
-      this.legacySanitizer = new SanitizerCtor(config);
-      this.legacySanitizerCtor = SanitizerCtor;
-    }
-    return this.legacySanitizer;
-  }
-
   private buildNativeSanitizerConfig(): W3CSanitizerConfig {
     const seen = new Set<string>();
     const elements: W3CSanitizerElement[] = [];
@@ -291,31 +238,6 @@ export class InputSanitizerService {
     return {
       elements,
       attributes: [],
-    };
-  }
-
-  private buildLegacySanitizerConfig(): LegacySanitizerConfig {
-    const allowElements = Array.from(new Set(this.allowedTags.map((tag) => tag.toLowerCase())));
-    const allowedTagSet = new Set(allowElements);
-    const allowAttributes: Record<string, string[]> = {};
-
-    for (const [tag, attrs] of Object.entries(this.allowedAttributes)) {
-      const tagName = tag.toLowerCase();
-      if (!allowedTagSet.has(tagName)) continue;
-
-      for (const attr of attrs) {
-        if (!allowAttributes[attr]) {
-          allowAttributes[attr] = [];
-        }
-        if (!allowAttributes[attr].includes(tagName)) {
-          allowAttributes[attr].push(tagName);
-        }
-      }
-    }
-
-    return {
-      allowElements,
-      allowAttributes,
     };
   }
 

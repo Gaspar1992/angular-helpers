@@ -47,14 +47,14 @@ expect(emissions).toEqual(${emissionsJson});`;
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm border border-base-content/15"
+            class="btn btn-ghost btn-sm border border-border-control"
             (click)="emitDelta(-1)"
           >
             Emit -1
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm border border-base-content/15"
+            class="btn btn-ghost btn-sm border border-border-control"
             data-testid="testing-emit-batch"
             (click)="emitSequence([5, 10, 15])"
           >
@@ -62,7 +62,7 @@ expect(emissions).toEqual(${emissionsJson});`;
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm text-base-content border border-base-content/15"
+            class="btn btn-ghost btn-sm text-base-content border border-border-control"
             (click)="resetSignalStream()"
           >
             Reset

@@ -2,6 +2,16 @@ import { Component, signal, viewChildren } from '@angular/core';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import OLMap from 'ol/Map';
+import Interaction from 'ol/interaction/Interaction';
+import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
+import DragPan from 'ol/interaction/DragPan';
+import DragRotate from 'ol/interaction/DragRotate';
+import DragZoom from 'ol/interaction/DragZoom';
+import KeyboardPan from 'ol/interaction/KeyboardPan';
+import KeyboardZoom from 'ol/interaction/KeyboardZoom';
+import MouseWheelZoom from 'ol/interaction/MouseWheelZoom';
+import PinchRotate from 'ol/interaction/PinchRotate';
+import PinchZoom from 'ol/interaction/PinchZoom';
 import { transform, transformExtent } from 'ol/proj';
 import { render } from '@angular-helpers/testing';
 import { OlMapComponent, type MapClickEvent, type MapPointerEvent } from './map.component';
@@ -1290,6 +1300,249 @@ describe('OlMapComponent', () => {
 
       viewport.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
       expect(events).toHaveLength(1);
+    });
+  });
+
+  describe('interactions configuration input', () => {
+    it('keeps all default OpenLayers navigation interactions active when [interactions] is omitted', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const interactions = map.getInteractions().getArray();
+
+      expect(interactions.some((i) => i instanceof MouseWheelZoom)).toBe(true);
+      expect(interactions.some((i) => i instanceof DragPan)).toBe(true);
+      expect(interactions.some((i) => i instanceof DoubleClickZoom)).toBe(true);
+      expect(interactions.some((i) => i instanceof PinchZoom)).toBe(true);
+      expect(interactions.some((i) => i instanceof PinchRotate)).toBe(true);
+      expect(interactions.some((i) => i instanceof DragRotate)).toBe(true);
+      expect(interactions.some((i) => i instanceof DragZoom)).toBe(true);
+      expect(interactions.some((i) => i instanceof KeyboardPan)).toBe(true);
+      expect(interactions.some((i) => i instanceof KeyboardZoom)).toBe(true);
+      expect(interactions.every((i) => i.getActive())).toBe(true);
+    });
+
+    it('deactivates all default navigation interactions on initialization when [interactions]="false"', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          interactions: false,
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const interactions = map.getInteractions().getArray();
+
+      expect(interactions.length).toBeGreaterThan(0);
+      expect(interactions.every((i) => !i.getActive())).toBe(true);
+    });
+
+    it('deactivates only MouseWheelZoom while keeping DragPan and other omitted defaults active', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          interactions: { mouseWheelZoom: false, dragPan: true },
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const interactions = map.getInteractions().getArray();
+
+      const wheel = interactions.find((i) => i instanceof MouseWheelZoom)!;
+      const dragPan = interactions.find((i) => i instanceof DragPan)!;
+      const dblClick = interactions.find((i) => i instanceof DoubleClickZoom)!;
+      const keyboardPan = interactions.find((i) => i instanceof KeyboardPan)!;
+
+      expect(wheel.getActive()).toBe(false);
+      expect(dragPan.getActive()).toBe(true);
+      expect(dblClick.getActive()).toBe(true);
+      expect(keyboardPan.getActive()).toBe(true);
+    });
+
+    it('toggles getActive() on tracked default interactions at runtime without recreating OLMap or modifying custom interactions', async () => {
+      const zoneHelper = {
+        runOutsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+        runInsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+      };
+
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: zoneHelper }],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          interactions: true,
+        },
+      });
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const initialMap = mapService.getMap()!;
+      const customInteraction = new Interaction({
+        handleEvent: () => true,
+      });
+      initialMap.addInteraction(customInteraction);
+      expect(customInteraction.getActive()).toBe(true);
+
+      const initialWheel = initialMap
+        .getInteractions()
+        .getArray()
+        .find((i) => i instanceof MouseWheelZoom)!;
+      const initialDragPan = initialMap
+        .getInteractions()
+        .getArray()
+        .find((i) => i instanceof DragPan)!;
+
+      zoneHelper.runOutsideAngular.mockClear();
+
+      // Disable all default interactions at runtime
+      fixture.componentRef.setInput('interactions', false);
+      fixture.detectChanges();
+
+      expect(mapService.getMap()).toBe(initialMap);
+      expect(zoneHelper.runOutsideAngular).toHaveBeenCalledTimes(1);
+      expect(initialWheel.getActive()).toBe(false);
+      expect(initialDragPan.getActive()).toBe(false);
+      // Custom interaction added via map.addInteraction(...) remains untouched
+      expect(initialMap.getInteractions().getArray()).toContain(customInteraction);
+      expect(customInteraction.getActive()).toBe(true);
+
+      // Re-enable selectively at runtime
+      fixture.componentRef.setInput('interactions', {
+        mouseWheelZoom: false,
+        dragPan: true,
+        keyboard: false,
+      });
+      fixture.detectChanges();
+
+      expect(mapService.getMap()).toBe(initialMap);
+      expect(initialWheel.getActive()).toBe(false);
+      expect(initialDragPan.getActive()).toBe(true);
+      const keyboardInteractions = initialMap
+        .getInteractions()
+        .getArray()
+        .filter((i) => i instanceof KeyboardPan || i instanceof KeyboardZoom);
+      expect(keyboardInteractions).toHaveLength(2);
+      expect(keyboardInteractions.every((i) => !i.getActive())).toBe(true);
+      expect(customInteraction.getActive()).toBe(true);
+
+      // Binding a new inline object literal with identical normalized values is a no-op
+      const setActiveSpy = vi.spyOn(initialDragPan, 'setActive');
+      zoneHelper.runOutsideAngular.mockClear();
+      fixture.componentRef.setInput('interactions', {
+        mouseWheelZoom: false,
+        dragPan: true,
+        keyboard: false,
+      });
+      fixture.detectChanges();
+
+      expect(setActiveSpy).not.toHaveBeenCalled();
+      expect(zoneHelper.runOutsideAngular).not.toHaveBeenCalled();
+    });
+
+    it('keeps rotation interactions inactive when enableRotation is false', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          enableRotation: false,
+          interactions: { altShiftDragRotate: true, pinchRotate: true },
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const interactions = map.getInteractions().getArray();
+      const dragRotate = interactions.find((i) => i instanceof DragRotate)!;
+      const pinchRotate = interactions.find((i) => i instanceof PinchRotate)!;
+      const dragPan = interactions.find((i) => i instanceof DragPan)!;
+
+      expect(dragRotate.getActive()).toBe(false);
+      expect(pinchRotate.getActive()).toBe(false);
+      expect(dragPan.getActive()).toBe(true);
+
+      // Enabling rotation at runtime activates rotation interactions when allowed by interactions config
+      fixture.componentRef.setInput('enableRotation', true);
+      fixture.detectChanges();
+
+      expect(dragRotate.getActive()).toBe(true);
+      expect(pinchRotate.getActive()).toBe(true);
+    });
+
+    it('forwards onFocusOnly: true to OpenLayers default interactions and supports runtime toggling without disturbing custom interactions', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          interactions: { onFocusOnly: true },
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const container = fixture.nativeElement.querySelector('.ol-map-container') as HTMLDivElement;
+
+      const getMouseWheel = () =>
+        map
+          .getInteractions()
+          .getArray()
+          .find((i) => i instanceof MouseWheelZoom)! as MouseWheelZoom & {
+          condition_: (event: { map: OLMap }) => boolean;
+        };
+      const getDragPan = () =>
+        map
+          .getInteractions()
+          .getArray()
+          .find((i) => i instanceof DragPan)! as DragPan & {
+          condition_: (event: {
+            map: OLMap;
+            originalEvent: { pointerId: number; isPrimary: boolean; button: number };
+          }) => boolean;
+        };
+
+      // When map container is NOT focused, onFocusOnly: true blocks wheel/drag conditions
+      container.blur();
+      expect(getMouseWheel().condition_({ map })).toBe(false);
+      expect(
+        getDragPan().condition_({
+          map,
+          originalEvent: { pointerId: 1, isPrimary: true, button: 0 },
+        }),
+      ).toBe(false);
+
+      // When map container HAS focus, onFocusOnly: true allows wheel/drag conditions
+      container.focus();
+      expect(getMouseWheel().condition_({ map })).toBe(true);
+      expect(
+        getDragPan().condition_({
+          map,
+          originalEvent: { pointerId: 1, isPrimary: true, button: 0 },
+        }),
+      ).toBe(true);
+
+      // Add a custom interaction and toggle onFocusOnly to false at runtime
+      const customInteraction = new Interaction({ handleEvent: () => true });
+      map.addInteraction(customInteraction);
+      const prevWheel = getMouseWheel();
+
+      fixture.componentRef.setInput('interactions', { onFocusOnly: false });
+      fixture.detectChanges();
+
+      const nextWheel = getMouseWheel();
+      expect(nextWheel).not.toBe(prevWheel);
+      container.blur();
+      expect(nextWheel.condition_({ map })).toBe(true);
+      // Custom interaction remains intact
+      expect(map.getInteractions().getArray()).toContain(customInteraction);
+      expect(customInteraction.getActive()).toBe(true);
     });
   });
 });

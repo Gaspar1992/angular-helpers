@@ -36,7 +36,7 @@ import { CORE_SNIPPETS } from '../core.snippets';
               [class.border-primary]="delayMs() === ms"
               [class.bg-base-200]="delayMs() !== ms"
               [class.text-base-content]="delayMs() !== ms"
-              [class.border-base-content/15]="delayMs() !== ms"
+              [class.border-border-control]="delayMs() !== ms"
               (click)="delayMs.set(ms)"
             >
               {{ ms }}ms
@@ -49,7 +49,7 @@ import { CORE_SNIPPETS } from '../core.snippets';
           @for (preset of queryPresets; track preset) {
             <button
               type="button"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-base-200 hover:bg-base-300 border border-base-content/15 text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-base-200 hover:bg-base-300 border border-border-control text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
               (click)="applyPreset(preset)"
             >
               {{ preset }}

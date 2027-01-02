@@ -21,7 +21,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Observable, of } from 'rxjs';
 import * as workerInterceptors from '@angular-helpers/worker-http/interceptors';
 
-import { workerHttpInfiniteResource } from './worker-http-infinite-resource';
+import {
+  workerHttpInfiniteResource,
+  type WorkerHttpInfiniteData,
+} from './worker-http-infinite-resource';
+import { keepPreviousData } from './worker-http-resource';
 import { workerHttpMutation } from './worker-http-mutation';
 import { WorkerHttpBackend } from './worker-http-backend';
 import type { WorkerHttpCacheInvalidationEvent } from './worker-http-backend.types';
@@ -1268,5 +1272,483 @@ describe('workerHttpInfiniteResource — cacheInvalidations$ & WORKER_HTTP_RESOU
     await appRef.whenStable();
     expect(requestedUrls).toEqual(['/api/scoped-feed']);
     expect(feed.status()).toBe('resolved');
+  });
+});
+
+describe('workerHttpInfiniteResource — placeholderData and directional page-error flags', () => {
+  let httpTesting: HttpTestingController;
+  let appRef: ApplicationRef;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    httpTesting = TestBed.inject(HttpTestingController);
+    appRef = TestBed.inject(ApplicationRef);
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('reports isPlaceholderData, isFetchNextPageError, and isFetchPreviousPageError as false by default', async () => {
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        (cursor) => (cursor ? `/api/feed?cursor=${cursor}` : '/api/feed'),
+        {
+          initialPageParam: null,
+          getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    expect(feed.status()).toBe('loading');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+
+    httpTesting.expectOne('/api/feed').flush({ items: ['a'], nextCursor: null });
+    await appRef.whenStable();
+
+    expect(feed.status()).toBe('resolved');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+  });
+
+  it('retains previous pages and pageParams with placeholderData: keepPreviousData during reactive filter changes', async () => {
+    const query = signal<string | undefined>('angular');
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        (cursor) => {
+          const q = query();
+          if (!q) {
+            return undefined;
+          }
+          return cursor ? `/api/feed?q=${q}&cursor=${cursor}` : `/api/feed?q=${q}`;
+        },
+        {
+          initialPageParam: null,
+          getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+          placeholderData: keepPreviousData,
+        },
+      ),
+    );
+
+    // Initial load has no previous data
+    TestBed.tick();
+    expect(feed.status()).toBe('loading');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([]);
+    expect(feed.pageParams()).toEqual([]);
+
+    httpTesting.expectOne('/api/feed?q=angular').flush({ items: ['ng-1'], nextCursor: 'c2' });
+    await appRef.whenStable();
+
+    // Load a second page so multi-page snapshot is retained on filter change
+    const nextP = feed.fetchNextPage();
+    httpTesting
+      .expectOne('/api/feed?q=angular&cursor=c2')
+      .flush({ items: ['ng-2'], nextCursor: 'c3' });
+    await nextP;
+
+    expect(feed.pages()).toEqual([
+      { items: ['ng-1'], nextCursor: 'c2' },
+      { items: ['ng-2'], nextCursor: 'c3' },
+    ]);
+    expect(feed.pageParams()).toEqual([null, 'c2']);
+    expect(feed.isPlaceholderData()).toBe(false);
+
+    // Filter change keeps previous 2 pages visible while loading
+    query.set('signals');
+    TestBed.tick();
+
+    expect(feed.status()).toBe('loading');
+    expect(feed.isLoading()).toBe(true);
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.pages()).toEqual([
+      { items: ['ng-1'], nextCursor: 'c2' },
+      { items: ['ng-2'], nextCursor: 'c3' },
+    ]);
+    expect(feed.pageParams()).toEqual([null, 'c2']);
+
+    // Rapid second filter change while still loading keeps previous snapshot without flashing empty
+    const reqSignals = httpTesting.expectOne('/api/feed?q=signals');
+    query.set('workers');
+    TestBed.tick();
+    expect(reqSignals.cancelled).toBe(true);
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.pages()).toEqual([
+      { items: ['ng-1'], nextCursor: 'c2' },
+      { items: ['ng-2'], nextCursor: 'c3' },
+    ]);
+
+    // Resolving updates pages atomically and clears isPlaceholderData
+    httpTesting.expectOne('/api/feed?q=workers').flush({ items: ['w-1'], nextCursor: null });
+    await appRef.whenStable();
+
+    expect(feed.status()).toBe('resolved');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([{ items: ['w-1'], nextCursor: null }]);
+    expect(feed.pageParams()).toEqual([null]);
+
+    // Transitioning to idle clears placeholder state and previous data
+    query.set('next-filter');
+    TestBed.tick();
+    const reqNext = httpTesting.expectOne('/api/feed?q=next-filter');
+    expect(feed.isPlaceholderData()).toBe(true);
+
+    query.set(undefined);
+    TestBed.tick();
+    expect(reqNext.cancelled).toBe(true);
+    expect(feed.status()).toBe('idle');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([]);
+    expect(feed.pageParams()).toEqual([]);
+  });
+
+  it('clears placeholder state when loadInitialPage errors or reset() is called', async () => {
+    const query = signal('first');
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(() => `/api/feed?q=${query()}`, {
+        initialPageParam: null,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        placeholderData: keepPreviousData,
+      }),
+    );
+
+    TestBed.tick();
+    httpTesting.expectOne('/api/feed?q=first').flush({ items: ['f1'], nextCursor: null });
+    await appRef.whenStable();
+
+    // Trigger filter change -> error clears placeholder and leaves directional flags false
+    query.set('broken');
+    TestBed.tick();
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.pages()).toEqual([{ items: ['f1'], nextCursor: null }]);
+
+    httpTesting
+      .expectOne('/api/feed?q=broken')
+      .flush('boom', { status: 500, statusText: 'Server Error' });
+    await appRef.whenStable();
+
+    expect(feed.status()).toBe('error');
+    expect(feed.error()).toBeDefined();
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    expect(feed.pages()).toEqual([]);
+    expect(feed.pageParams()).toEqual([]);
+
+    // Recover, trigger another filter change, then reset() while placeholder is active
+    query.set('recovered');
+    TestBed.tick();
+    httpTesting.expectOne('/api/feed?q=recovered').flush({ items: ['r1'], nextCursor: null });
+    await appRef.whenStable();
+
+    query.set('pending');
+    TestBed.tick();
+    const pendingReq = httpTesting.expectOne('/api/feed?q=pending');
+    expect(feed.isPlaceholderData()).toBe(true);
+
+    feed.reset();
+    expect(pendingReq.cancelled).toBe(true);
+    expect(feed.status()).toBe('idle');
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([]);
+    expect(feed.pageParams()).toEqual([]);
+  });
+
+  it('supports static placeholderData snapshots, selector callbacks, and 1:1 pages/pageParams sync', async () => {
+    const query = signal('a');
+    const seenPrevious: Array<WorkerHttpInfiniteData<CursorPage, string | null> | undefined> = [];
+
+    const initialPlaceholder: WorkerHttpInfiniteData<CursorPage, string | null> = {
+      pages: [
+        { items: ['skeleton-1'], nextCursor: 's2' },
+        { items: ['skeleton-2'], nextCursor: null },
+      ],
+      // Intentionally shorter pageParams to verify 1:1 synchronization guard
+      pageParams: [null],
+    };
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(() => `/api/feed?q=${query()}`, {
+        initialPageParam: null,
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        placeholderData: (previousData) => {
+          seenPrevious.push(previousData);
+          return previousData ?? initialPlaceholder;
+        },
+      }),
+    );
+
+    TestBed.tick();
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.pages()).toEqual([{ items: ['skeleton-1'], nextCursor: 's2' }]);
+    expect(feed.pageParams()).toEqual([null]);
+    expect(feed.pages().length).toBe(feed.pageParams().length);
+    expect(seenPrevious).toEqual([undefined]);
+
+    httpTesting.expectOne('/api/feed?q=a').flush({ items: ['real-a'], nextCursor: null });
+    await appRef.whenStable();
+    expect(feed.isPlaceholderData()).toBe(false);
+
+    query.set('b');
+    TestBed.tick();
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.pages()).toEqual([{ items: ['real-a'], nextCursor: null }]);
+    expect(feed.pageParams()).toEqual([null]);
+    expect(seenPrevious[1]).toEqual({
+      pages: [{ items: ['real-a'], nextCursor: null }],
+      pageParams: [null],
+    });
+
+    httpTesting.expectOne('/api/feed?q=b').flush({ items: ['real-b'], nextCursor: null });
+    await appRef.whenStable();
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([{ items: ['real-b'], nextCursor: null }]);
+
+    // Static object placeholderData
+    const staticSnapshot: WorkerHttpInfiniteData<CursorPage, string | null> = {
+      pages: [{ items: ['static'], nextCursor: null }],
+      pageParams: [null],
+    };
+    const staticFeed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(() => '/api/static-feed', {
+        initialPageParam: null,
+        getNextPageParam: () => undefined,
+        placeholderData: staticSnapshot,
+      }),
+    );
+
+    TestBed.tick();
+    expect(staticFeed.isPlaceholderData()).toBe(true);
+    expect(staticFeed.pages()).toEqual(staticSnapshot.pages);
+    expect(staticFeed.pageParams()).toEqual(staticSnapshot.pageParams);
+
+    httpTesting.expectOne('/api/static-feed').flush({ items: ['loaded'], nextCursor: null });
+    await appRef.whenStable();
+    expect(staticFeed.isPlaceholderData()).toBe(false);
+    expect(staticFeed.pages()).toEqual([{ items: ['loaded'], nextCursor: null }]);
+  });
+
+  it('blocks fetchNextPage() and fetchPreviousPage() while isPlaceholderData() is true', async () => {
+    const query = signal('first');
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<OffsetPage, number>(
+        (page) => `/api/items?q=${query()}&page=${page}`,
+        {
+          initialPageParam: 2,
+          getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.offset + 1 : undefined),
+          getPreviousPageParam: (firstPage) =>
+            firstPage.offset > 1 ? firstPage.offset - 1 : undefined,
+          placeholderData: keepPreviousData,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    httpTesting
+      .expectOne('/api/items?q=first&page=2')
+      .flush({ items: [20], offset: 2, hasMore: true });
+    await appRef.whenStable();
+
+    query.set('second');
+    TestBed.tick();
+    expect(feed.isPlaceholderData()).toBe(true);
+    expect(feed.hasNextPage()).toBe(true);
+    expect(feed.hasPreviousPage()).toBe(true);
+
+    // Calling pagination methods while placeholder is active must perform no HTTP requests
+    await feed.fetchNextPage();
+    await feed.fetchPreviousPage();
+    httpTesting.expectNone('/api/items?q=second&page=3');
+    httpTesting.expectNone('/api/items?q=second&page=1');
+
+    httpTesting
+      .expectOne('/api/items?q=second&page=2')
+      .flush({ items: [200], offset: 2, hasMore: true });
+    await appRef.whenStable();
+
+    expect(feed.isPlaceholderData()).toBe(false);
+    expect(feed.pages()).toEqual([{ items: [200], offset: 2, hasMore: true }]);
+  });
+
+  it('applies keepPreviousData from withWorkerResourceDefaults unless opted out with placeholderData: undefined', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ...withWorkerResourceDefaults({ keepPreviousData: true }).providers,
+      ],
+    });
+    httpTesting = TestBed.inject(HttpTestingController);
+    appRef = TestBed.inject(ApplicationRef);
+
+    const query = signal('v1');
+
+    const inheritedFeed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(() => `/api/inherited?q=${query()}`, {
+        initialPageParam: null,
+        getNextPageParam: () => undefined,
+      }),
+    );
+
+    const optOutFeed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(() => `/api/opt-out?q=${query()}`, {
+        initialPageParam: null,
+        getNextPageParam: () => undefined,
+        placeholderData: undefined,
+      }),
+    );
+
+    TestBed.tick();
+    httpTesting.expectOne('/api/inherited?q=v1').flush({ items: ['i-1'], nextCursor: null });
+    httpTesting.expectOne('/api/opt-out?q=v1').flush({ items: ['o-1'], nextCursor: null });
+    await appRef.whenStable();
+
+    query.set('v2');
+    TestBed.tick();
+
+    expect(inheritedFeed.isPlaceholderData()).toBe(true);
+    expect(inheritedFeed.pages()).toEqual([{ items: ['i-1'], nextCursor: null }]);
+    expect(inheritedFeed.pageParams()).toEqual([null]);
+
+    expect(optOutFeed.isPlaceholderData()).toBe(false);
+    expect(optOutFeed.pages()).toEqual([]);
+    expect(optOutFeed.pageParams()).toEqual([]);
+
+    httpTesting.expectOne('/api/inherited?q=v2').flush({ items: ['i-2'], nextCursor: null });
+    httpTesting.expectOne('/api/opt-out?q=v2').flush({ items: ['o-2'], nextCursor: null });
+    await appRef.whenStable();
+
+    expect(inheritedFeed.isPlaceholderData()).toBe(false);
+    expect(inheritedFeed.pages()).toEqual([{ items: ['i-2'], nextCursor: null }]);
+    expect(optOutFeed.pages()).toEqual([{ items: ['o-2'], nextCursor: null }]);
+  });
+
+  it('tracks isFetchNextPageError and isFetchPreviousPageError independently and clears them on retry, filter change, or reset', async () => {
+    const filter = signal('all');
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<OffsetPage, number>(
+        (page) => `/api/items?filter=${filter()}&page=${page}`,
+        {
+          initialPageParam: 2,
+          getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.offset + 1 : undefined),
+          getPreviousPageParam: (firstPage) =>
+            firstPage.offset > 1 ? firstPage.offset - 1 : undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    httpTesting
+      .expectOne('/api/items?filter=all&page=2')
+      .flush({ items: [20], offset: 2, hasMore: true });
+    await appRef.whenStable();
+
+    // 1. fetchNextPage failure sets isFetchNextPageError only
+    const nextFailP = feed.fetchNextPage();
+    httpTesting
+      .expectOne('/api/items?filter=all&page=3')
+      .flush('next-err', { status: 503, statusText: 'Unavailable' });
+    await nextFailP;
+
+    expect(feed.status()).toBe('error');
+    expect(feed.error()).toBeDefined();
+    expect(feed.isFetchNextPageError()).toBe(true);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    expect(feed.pages()).toEqual([{ items: [20], offset: 2, hasMore: true }]);
+
+    // 2. Retrying fetchNextPage clears isFetchNextPageError immediately while in flight
+    const nextRetryP = feed.fetchNextPage();
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    httpTesting
+      .expectOne('/api/items?filter=all&page=3')
+      .flush({ items: [30], offset: 3, hasMore: true });
+    await nextRetryP;
+
+    expect(feed.status()).toBe('resolved');
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    expect(feed.pages()).toEqual([
+      { items: [20], offset: 2, hasMore: true },
+      { items: [30], offset: 3, hasMore: true },
+    ]);
+
+    // 3. fetchPreviousPage failure sets isFetchPreviousPageError only
+    const prevFailP = feed.fetchPreviousPage();
+    httpTesting
+      .expectOne('/api/items?filter=all&page=1')
+      .flush('prev-err', { status: 500, statusText: 'Server Error' });
+    await prevFailP;
+
+    expect(feed.status()).toBe('error');
+    expect(feed.error()).toBeDefined();
+    expect(feed.isFetchPreviousPageError()).toBe(true);
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.pages()).toEqual([
+      { items: [20], offset: 2, hasMore: true },
+      { items: [30], offset: 3, hasMore: true },
+    ]);
+
+    // 4. Retrying fetchPreviousPage clears isFetchPreviousPageError immediately
+    const prevRetryP = feed.fetchPreviousPage();
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    httpTesting
+      .expectOne('/api/items?filter=all&page=1')
+      .flush({ items: [10], offset: 1, hasMore: true });
+    await prevRetryP;
+    expect(feed.status()).toBe('resolved');
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+
+    // 5. reload() failure keeps both directional error flags false
+    const reloadFailP = feed.reload();
+    httpTesting
+      .expectOne('/api/items?filter=all&page=1')
+      .flush('reload-err', { status: 502, statusText: 'Bad Gateway' });
+    await reloadFailP;
+    expect(feed.status()).toBe('error');
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+
+    // 6. Changing filter clears directional error flags immediately
+    const nextFail2P = feed.fetchNextPage();
+    httpTesting
+      .expectOne('/api/items?filter=all&page=4')
+      .flush('next-err-2', { status: 500, statusText: 'Server Error' });
+    await nextFail2P;
+    expect(feed.isFetchNextPageError()).toBe(true);
+
+    filter.set('featured');
+    TestBed.tick();
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
+    httpTesting
+      .expectOne('/api/items?filter=featured&page=2')
+      .flush({ items: [200], offset: 2, hasMore: true });
+    await appRef.whenStable();
+
+    // 7. reset() clears directional error flags immediately
+    const nextFail3P = feed.fetchNextPage();
+    httpTesting
+      .expectOne('/api/items?filter=featured&page=3')
+      .flush('next-err-3', { status: 500, statusText: 'Server Error' });
+    await nextFail3P;
+    expect(feed.isFetchNextPageError()).toBe(true);
+
+    feed.reset();
+    expect(feed.status()).toBe('idle');
+    expect(feed.isFetchNextPageError()).toBe(false);
+    expect(feed.isFetchPreviousPageError()).toBe(false);
   });
 });

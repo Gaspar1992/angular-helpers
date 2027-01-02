@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
+import { disabled, form as signalForm } from '@angular/forms/signals';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideAi, withFallbackProvider } from '@angular-helpers/ai';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
@@ -265,5 +266,86 @@ describe('injectAiFieldCompletion', () => {
     expect(host.completion.suggestion()).toBeUndefined();
     host.completion.stop();
     host.completion.destroy();
+  });
+
+  it('suppresses value-change scheduling and trigger() execution when a Reactive control or Signal Form field is disabled', async () => {
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      yield 'Suggested text';
+    });
+    const session = createMockAiSession({
+      promptStreaming: promptStreamingSpy,
+    });
+    const fallback = createMockAiProvider({ session });
+
+    @Component({
+      selector: 'test-disabled-completion',
+      template: '',
+    })
+    class DisabledCompletionHost {
+      readonly reactiveControl = new FormControl(
+        { value: 'Initial text', disabled: true },
+        { nonNullable: true },
+      );
+      readonly reactiveCompletion = injectAiFieldCompletion({
+        control: this.reactiveControl,
+        debounceMs: 10,
+        buildPrompt: (val) => `Complete: ${val}`,
+      });
+
+      readonly isFieldDisabled = signal(true);
+      readonly model = signal({ summary: 'Initial summary' });
+      readonly profileForm = signalForm(this.model, (path) => {
+        disabled(path.summary, () => this.isFieldDisabled());
+      });
+      readonly signalCompletion = injectAiFieldCompletion({
+        control: this.profileForm.summary,
+        debounceMs: 10,
+        buildPrompt: (val) => `Complete: ${val}`,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const fixture = TestBed.createComponent(DisabledCompletionHost);
+    const host = fixture.componentInstance;
+
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    // 1. Disabled Reactive FormControl ignores value changes and trigger()
+    host.reactiveControl.setValue('Updated while disabled');
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+    expect(await host.reactiveCompletion.trigger()).toBeUndefined();
+    expect(promptStreamingSpy).not.toHaveBeenCalled();
+
+    // 2. Disabled Signal Form field ignores value changes and trigger()
+    host.model.set({ summary: 'Updated signal while disabled' });
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+    expect(await host.signalCompletion.trigger()).toBeUndefined();
+    expect(promptStreamingSpy).not.toHaveBeenCalled();
+
+    // 3. Disabling mid-debounce cancels the scheduled completion
+    host.reactiveControl.enable({ emitEvent: false });
+    host.reactiveControl.setValue('Typed before disable');
+    host.reactiveControl.disable({ emitEvent: false });
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+    expect(promptStreamingSpy).not.toHaveBeenCalled();
+
+    // 4. Re-enabling without changing value does not spuriously fire; explicit trigger() works when enabled
+    host.isFieldDisabled.set(false);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 25));
+    fixture.detectChanges();
+    expect(promptStreamingSpy).not.toHaveBeenCalled();
+
+    await host.signalCompletion.trigger();
+    expect(promptStreamingSpy).toHaveBeenCalledTimes(1);
+    expect(host.signalCompletion.suggestion()).toBe('Suggested text');
   });
 });

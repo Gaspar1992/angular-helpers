@@ -220,7 +220,11 @@ describe('GettingStartedComponent', () => {
     const v22ApisGrid = el.querySelector<HTMLElement>('[data-testid="v22-apis-grid"]');
     expect(v22ApisGrid?.textContent).toContain('injectYjsBroadcastChannel');
     expect(v22ApisGrid?.textContent).not.toContain('YjsDocService');
-    expect(v22ApisGrid?.textContent).not.toContain('Testing');
+    const v22GroupLabels = Array.from(
+      v22ApisGrid?.querySelectorAll<HTMLElement>('span.font-bold.text-base-content') ?? [],
+    ).map((node) => node.textContent?.trim());
+    expect(v22GroupLabels).toContain('Worker HTTP');
+    expect(v22GroupLabels).not.toContain('Testing');
 
     const migrationLink = noteEl()?.querySelector<HTMLAnchorElement>('a');
     expect(migrationLink?.getAttribute('href')).toContain('#migration');
