@@ -26,14 +26,18 @@ import { WORKER_HTTP_INTERFACES } from '../apps/web/src/app/docs/data/worker-htt
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
 import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
+import { discoverPublishablePackages } from './lib/discover-packages.ts';
 import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { loadDocsExportAllowlists } from './lib/docs-export-allowlists.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
+  ROOT_BARREL_IMPORT_PATH_ALLOWLIST,
   checkBilingualBlogCoverage,
   checkBlogFrontmatterParity,
+  checkDomainImportPathUsage,
   checkLibraryExportCoverage,
   checkTypeMemberCoverage,
+  type DomainImportPathPackageSpec,
   type LibraryDocsRegistration,
   type TrackedTypeMemberSpec,
 } from './lib/docs-consistency-coverage.ts';
@@ -454,6 +458,68 @@ if (exportCoverage.skippedAllowlistedEntryPoints > 0) {
   );
 }
 console.log();
+
+// 6b. Check domain secondary entry-point importPath usage for browser-web-apis and security
+console.log(
+  '🌲 Checking domain secondary entry-point importPaths for browser-web-apis and security...',
+);
+{
+  const DOMAIN_ENTRY_POINT_PACKAGES = new Set(['browser-web-apis', 'security']);
+  const discoveredDomainPkgs = discoverPublishablePackages().filter((pkg) =>
+    DOMAIN_ENTRY_POINT_PACKAGES.has(pkg.id),
+  );
+  const domainSpecs: DomainImportPathPackageSpec[] = [];
+
+  for (const pkg of discoveredDomainPkgs) {
+    const dataset = DOCS_BY_LIBRARY[pkg.id];
+    if (!dataset) continue;
+
+    const symbolToDomainEntryPoint = new Map<string, string>();
+    for (const ep of pkg.entryPoints) {
+      if (ep.subpath === '.') continue;
+      const entryAbs = path.resolve(ep.entryFile);
+      const sf = program.getSourceFile(entryAbs);
+      if (!sf) continue;
+      const modSym = checker.getSymbolAtLocation(sf);
+      if (!modSym) continue;
+      const epDirAbs = path.resolve(pkg.libRoot, ep.subpath);
+
+      for (const exp of checker.getExportsOfModule(modSym)) {
+        const symbolName = exp.getName();
+        const target = resolveAliasedSymbol(checker, exp);
+        const declFile =
+          target.valueDeclaration?.getSourceFile().fileName ??
+          target.declarations?.[0]?.getSourceFile().fileName ??
+          '';
+        const isOwnedByThisEp = declFile.startsWith(epDirAbs + path.sep);
+        if (isOwnedByThisEp || !symbolToDomainEntryPoint.has(symbolName)) {
+          symbolToDomainEntryPoint.set(symbolName, ep.importPath);
+        }
+      }
+    }
+
+    domainSpecs.push({
+      packageId: pkg.id,
+      npmPackage: pkg.npmPackage,
+      dataFile: dataset.file,
+      docs: dataset.docs,
+      symbolToDomainEntryPoint,
+    });
+  }
+
+  const domainImportResult = checkDomainImportPathUsage({
+    packages: domainSpecs,
+    rootBarrelAllowlist: ROOT_BARREL_IMPORT_PATH_ALLOWLIST,
+  });
+
+  for (const issue of domainImportResult.issues) {
+    assert(false, issue.message, issue.file);
+  }
+
+  console.log(
+    `✅ Verified ${domainImportResult.checkedEntries} domain importPath entries across ${domainSpecs.length} packages\n`,
+  );
+}
 
 // 7. Check blog post frontmatter tags and package CTA resolution
 console.log('📝 Checking blog post frontmatter and package CTAs...');

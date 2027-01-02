@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_SYSTEM_SERVICES: ServiceDoc[] = [
     description:
       'Manages browser push notifications — requesting permissions and displaying notifications with typed options.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
     ssrSupport: 'browser-only',
@@ -35,7 +35,7 @@ export const BROWSER_WEB_APIS_SYSTEM_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { NotificationService } from '@angular-helpers/browser-web-apis';
+import { NotificationService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-notification-demo',
@@ -62,7 +62,7 @@ export class AlertComponent {
     description:
       'Wraps the Web Share API to trigger the native device share sheet. Supports sharing URLs, text, and files.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✓ · Edge ✓ (mobile focused)',
     ssrSupport: 'browser-only',
@@ -96,7 +96,7 @@ export class AlertComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebShareService } from '@angular-helpers/browser-web-apis';
+import { WebShareService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-web-share-demo',
@@ -124,7 +124,7 @@ export class ShareButtonComponent {
     description:
       'Tracks document visibility state using the Page Visibility API. Useful for pausing background tasks when the tab is hidden.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -149,7 +149,7 @@ export class ShareButtonComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
+import { PageVisibilityService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-page-visibility-demo',
@@ -176,7 +176,7 @@ export class VideoComponent {
 }`,
     fnVersion: {
       name: 'injectPageVisibility',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'PageVisibilityRef',
       description:
         'Tracks document visibility as reactive signals. Initialises immediately from document.visibilityState and updates whenever the user switches tabs.',
@@ -198,7 +198,7 @@ export class VideoComponent {
         },
       ],
       example: `import { Component, effect } from '@angular/core';
-import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
+import { injectPageVisibility } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-page-visibility-fn-demo',
@@ -224,7 +224,7 @@ export class VideoComponent {
     description:
       'Prevents the device screen from dimming or locking via the Screen Wake Lock API. Automatically re-acquires the lock when the tab becomes visible again.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ (16.4+) · Edge ✓',
     ssrSupport: 'browser-only',
@@ -257,7 +257,7 @@ export class VideoComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
+import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-screen-wake-lock-demo',
@@ -281,7 +281,7 @@ export class PresentationComponent {
 }`,
     fnVersion: {
       name: 'injectWakeLock',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'WakeLockRef',
       description:
         'Provides reactive screen wake lock control via signals. Tracks active state, errors, and API support with automatic cleanup on component destroy.',
@@ -303,7 +303,7 @@ export class PresentationComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectWakeLock } from '@angular-helpers/browser-web-apis';
+import { injectWakeLock } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-screen-wake-lock-fn-demo',
@@ -330,7 +330,7 @@ export class PresentationComponent {
     description:
       'Reads and watches the screen orientation type and angle. Supports programmatic orientation locking for mobile applications.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
     ssrSupport: 'browser-only',
@@ -366,7 +366,7 @@ export class PresentationComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+import { ScreenOrientationService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-screen-orientation-demo',
@@ -389,7 +389,7 @@ export class MobileComponent {
 }`,
     fnVersion: {
       name: 'injectScreenOrientation',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'ScreenOrientationRef',
       description:
         'Exposes screen orientation as reactive signals. Includes lock/unlock methods for programmatic orientation control on mobile devices.',
@@ -426,7 +426,7 @@ export class MobileComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+import { injectScreenOrientation } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-screen-orientation-fn-demo',
@@ -449,7 +449,7 @@ export class MobileComponent {
     description:
       'Manages fullscreen mode for any DOM element. Supports entering, exiting, and toggling fullscreen with webkit prefix fallback.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -494,7 +494,7 @@ export class MobileComponent {
       },
     ],
     example: `import { Component, inject, signal, ElementRef } from '@angular/core';
-import { FullscreenService } from '@angular-helpers/browser-web-apis';
+import { FullscreenService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-fullscreen-demo',
@@ -639,7 +639,7 @@ export class SaveStatusComponent {
     apiName: 'injectDocumentTitle',
     description: `Syncs \`document.title\` reactively with a \`WritableSignal<string>\` and \`Pausable\` lifecycle controls, supporting static or reactive \`Signal<string>\` inputs and optional title restoration on destroy.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'system',
@@ -661,7 +661,7 @@ export class SaveStatusComponent {
     ],
     fnVersion: {
       name: 'injectDocumentTitle',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'DocumentTitleRef',
       description:
         'Reactive document.title synchronization with Pausable controls and restoreOnDestroy.',
@@ -678,7 +678,7 @@ export class SaveStatusComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
+import { injectDocumentTitle } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-document-title-fn-demo',
@@ -692,7 +692,7 @@ export class DocumentTitleFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
+import { injectDocumentTitle } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-page-title',

@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_WORKER_COMPUTE_SERVICES: ServiceDoc[] = [
     description:
       'Manages Web Worker lifecycle — creation, typed message passing, status tracking, and cleanup — with an Observable-based API.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -129,7 +129,7 @@ const result = await ws.request<{ ok: boolean }>('worker', 'compute', { n: 1 });
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebWorkerService } from '@angular-helpers/browser-web-apis';
+import { WebWorkerService } from '@angular-helpers/browser-web-apis/realtime';
 
 @Component({
   selector: 'app-web-worker-demo',
@@ -162,7 +162,7 @@ export class ProcessingComponent {
     description:
       'Coordinates exclusive or shared access to a named resource across tabs and workers using the Web Locks API. Useful for preventing concurrent operations on shared resources.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -196,7 +196,7 @@ critical-section logic on this — it's a snapshot, not a reservation.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebLocksService } from '@angular-helpers/browser-web-apis';
+import { WebLocksService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-web-locks-demo',

@@ -12,7 +12,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -23,7 +23,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'function',
   },
   {
@@ -34,7 +34,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/clipboard',
     symbolKind: 'service',
   },
   {
@@ -45,7 +45,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '[copyButton]',
     ssrSupport: null,
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/clipboard',
     symbolKind: 'directive',
   },
   {
@@ -56,7 +56,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     symbolKind: 'service',
   },
   {
@@ -67,7 +67,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     symbolKind: 'service',
   },
   {
@@ -78,7 +78,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Storage Manager',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     symbolKind: 'service',
   },
   {
@@ -89,7 +89,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Compression Streams',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -100,7 +100,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'function',
   },
   {
@@ -111,7 +111,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     symbolKind: 'service',
   },
   {
@@ -122,7 +122,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     symbolKind: 'service',
   },
   {
@@ -133,7 +133,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Network Information',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -144,7 +144,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     symbolKind: 'service',
   },
   {
@@ -155,7 +155,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebTransport (Signal Resource)',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     symbolKind: 'function',
   },
   {
@@ -166,7 +166,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     symbolKind: 'service',
   },
   {
@@ -177,7 +177,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     symbolKind: 'service',
   },
   {
@@ -199,7 +199,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectPermissionState',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     symbolKind: 'function',
   },
   {
@@ -221,7 +221,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -232,7 +232,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -243,7 +243,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -254,7 +254,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -265,7 +265,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -276,7 +276,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -287,7 +287,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Idle Detection',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
     symbolKind: 'service',
   },
   {
@@ -298,7 +298,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'EyeDropper',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
     symbolKind: 'service',
   },
   {
@@ -320,7 +320,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web Audio',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -331,7 +331,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Gamepad',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -375,7 +375,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -386,7 +386,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -397,7 +397,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'service',
   },
   {
@@ -408,7 +408,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/hardware',
     symbolKind: 'service',
   },
   {
@@ -419,7 +419,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/hardware',
     symbolKind: 'service',
   },
   {
@@ -430,7 +430,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectUserMedia',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'function',
   },
   {
@@ -441,7 +441,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectDisplayMedia',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'function',
   },
   {
@@ -452,7 +452,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMediaDevicesList',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     symbolKind: 'function',
   },
   {
@@ -463,7 +463,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -474,7 +474,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -485,7 +485,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Page Visibility',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -496,7 +496,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -507,7 +507,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Screen Orientation',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     symbolKind: 'service',
   },
   {
@@ -518,7 +518,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -551,7 +551,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectDocumentTitle',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -562,7 +562,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     symbolKind: 'service',
   },
   {
@@ -573,7 +573,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web Locks',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     symbolKind: 'service',
   },
   {
@@ -584,7 +584,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Intersection Observer',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     symbolKind: 'service',
   },
   {
@@ -595,7 +595,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Resize Observer',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     symbolKind: 'service',
   },
   {
@@ -606,7 +606,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Mutation Observer',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     symbolKind: 'service',
   },
   {
@@ -617,7 +617,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Performance Observer',
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     symbolKind: 'service',
   },
   {
@@ -628,7 +628,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectActiveElement',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -639,7 +639,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectClickOutside',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -650,7 +650,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectElementBounding',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -661,7 +661,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectEventListener',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -672,7 +672,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectWindowSize',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -683,7 +683,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMediaQuery',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -694,7 +694,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMousePosition',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -705,7 +705,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectWindowScroll',
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {

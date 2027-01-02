@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_STORAGE_IO_SERVICES: ServiceDoc[] = [
     description:
       'Provides access to the Battery Status API, allowing you to monitor device battery level, charging state, and receive reactive updates via Observables.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -74,7 +74,7 @@ export const BROWSER_WEB_APIS_STORAGE_IO_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { BatteryService, type BatteryInfo } from '@angular-helpers/browser-web-apis';
+import { BatteryService, type BatteryInfo } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-battery-demo',
@@ -96,7 +96,7 @@ export class BatteryComponent {
 }`,
     fnVersion: {
       name: 'injectBattery',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'BatteryRef',
       description:
         'Provides reactive battery status via signals. Automatically initializes and watches battery changes with cleanup on destroy.',
@@ -118,7 +118,7 @@ export class BatteryComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectBattery } from '@angular-helpers/browser-web-apis';
+import { injectBattery } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-battery-fn-demo',
@@ -137,7 +137,7 @@ export class BatteryComponent {
     description:
       'Provides a reactive Angular Resource (rxResource) for monitoring device battery level, charging state, and times.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -146,7 +146,7 @@ export class BatteryComponent {
     methods: [],
     fnVersion: {
       name: 'injectBatteryResource',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'BatteryResourceRef',
       description:
         'Provides a reactive Angular Resource (rxResource) for monitoring device battery.',
@@ -173,7 +173,7 @@ export class BatteryComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectBatteryResource } from '@angular-helpers/browser-web-apis';
+import { injectBatteryResource } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-battery-resource-fn-demo',
@@ -187,7 +187,7 @@ export class BatteryResourceFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectBatteryResource } from '@angular-helpers/browser-web-apis';
+import { injectBatteryResource } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-battery-resource',
@@ -211,7 +211,7 @@ export class BatteryResourceComponent {
     description:
       'Provides a type-safe wrapper around the Clipboard API for reading from and writing to the system clipboard, with automatic permission verification.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/clipboard',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -237,7 +237,7 @@ export class BatteryResourceComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { ClipboardService } from '@angular-helpers/browser-web-apis';
+import { ClipboardService } from '@angular-helpers/browser-web-apis/clipboard';
 
 @Component({
   selector: 'app-clipboard-demo',
@@ -258,7 +258,7 @@ export class ClipboardComponent {
 }`,
     fnVersion: {
       name: 'injectClipboard',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/clipboard',
       returnType: 'ClipboardRef',
       description: `Provides reactive clipboard access via signals. Accepts optional \`ClipboardOptions\` (\`copiedDuring\` ms reset timer defaulting to \`1500\`, \`legacy\` execCommand fallback defaulting to \`false\`, \`read\` copy/cut document listener defaulting to \`false\`, and \`injector\`). Tracks \`text\`, \`copied\`, \`error\`, \`busy\`, and \`isSupported\` without manual subscription management.`,
       fields: [
@@ -301,7 +301,7 @@ export class ClipboardComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectClipboard, type ClipboardOptions } from '@angular-helpers/browser-web-apis';
+import { injectClipboard, type ClipboardOptions } from '@angular-helpers/browser-web-apis/clipboard';
 
 @Component({
   selector: 'app-copy-snippet',
@@ -339,7 +339,7 @@ export class CopySnippetComponent {
     apiName: '[copyButton]',
     description: `Standalone directive (\`[copyButton]\`, \`exportAs: "copyButton"\`) that copies text on click, toggles a reactive \`copied()\` signal and \`[data-copied="true"]\` host attribute for \`copiedDuring\` ms, supports optional legacy fallback, and announces copy results to screen readers via \`LiveAnnouncerService\`.`,
     scope: 'component',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/clipboard',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ (legacy fallback supported)',
     category: 'storage-io',
@@ -406,7 +406,7 @@ export class CopySnippetComponent {
       },
     ],
     example: `import { Component } from '@angular/core';
-import { CopyButtonDirective } from '@angular-helpers/browser-web-apis';
+import { CopyButtonDirective } from '@angular-helpers/browser-web-apis/clipboard';
 
 @Component({
   selector: 'app-install-badge',
@@ -440,7 +440,7 @@ export class InstallBadgeComponent {
     symbolKind: 'service',
     description: `Type-safe wrapper for localStorage and sessionStorage with unified \`local\` and \`session\` namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -465,7 +465,7 @@ export class InstallBadgeComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebStorageService } from '@angular-helpers/browser-web-apis';
+import { WebStorageService } from '@angular-helpers/browser-web-apis/storage';
 
 @Component({
   selector: 'app-web-storage-demo',
@@ -555,7 +555,7 @@ export class ThemeStorageComponent {
     description:
       'Provides access to the File System Access API for opening and saving files via the native OS picker. Supports single/multiple file selection, save dialogs, and directory access.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -605,7 +605,7 @@ export class ThemeStorageComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { FileSystemAccessService } from '@angular-helpers/browser-web-apis';
+import { FileSystemAccessService } from '@angular-helpers/browser-web-apis/storage';
 
 @Component({
   selector: 'app-file-system-access-demo',
@@ -698,7 +698,7 @@ export class FilePickerComponent {
     description:
       'Provides access to the Storage Manager API for checking storage quotas and requesting persistent storage that is protected from automatic eviction.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/storage',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -736,7 +736,7 @@ export class FilePickerComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { StorageManagerService } from '@angular-helpers/browser-web-apis';
+import { StorageManagerService } from '@angular-helpers/browser-web-apis/storage';
 
 @Component({
   selector: 'app-storage-manager-demo',
@@ -828,7 +828,7 @@ export class StorageQuotaComponent {
     description:
       'Wraps the Compression Streams API for gzip/deflate compression and decompression of Uint8Array data. Useful for reducing transfer sizes or storing compressed data locally.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -874,7 +874,7 @@ export class StorageQuotaComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { CompressionService } from '@angular-helpers/browser-web-apis';
+import { CompressionService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-compression-demo',

@@ -9,7 +9,7 @@ export const BROWSER_WEB_APIS_OBSERVER_SERVICES: ServiceDoc[] = [
     description:
       'Wraps the IntersectionObserver API with an Observable-based interface. Detects when elements enter or leave the viewport with configurable thresholds and root margins.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -38,7 +38,7 @@ export const BROWSER_WEB_APIS_OBSERVER_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject, signal, ElementRef } from '@angular/core';
-import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
+import { IntersectionObserverService } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-intersection-observer-demo',
@@ -57,7 +57,7 @@ export class LazyImageComponent {
 }`,
     fnVersion: {
       name: 'injectIntersectionObserver',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/observers',
       returnType: 'IntersectionRef',
       description:
         'Observes when an element enters or leaves the viewport. Returns reactive signals updated automatically — no subscriptions, no teardown code needed.',
@@ -74,7 +74,7 @@ export class LazyImageComponent {
         },
       ],
       example: `import { Component, inject, ElementRef } from '@angular/core';
-import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
+import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-intersection-observer-fn-demo',
@@ -95,7 +95,7 @@ export class LazyCardComponent {
     description:
       'Wraps the ResizeObserver API. Emits element size information whenever the observed element changes dimensions.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -121,7 +121,7 @@ export class LazyCardComponent {
       },
     ],
     example: `import { Component, inject, signal, ElementRef } from '@angular/core';
-import { ResizeObserverService, type ElementSize } from '@angular-helpers/browser-web-apis';
+import { ResizeObserverService, type ElementSize } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-resize-observer-demo',
@@ -140,7 +140,7 @@ export class ResponsiveComponent {
 }`,
     fnVersion: {
       name: 'injectResizeObserver',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/observers',
       returnType: 'ResizeRef',
       description:
         "Reactively tracks an element's dimensions. Returns signals for width, height, and box sizes that update on every resize — no subscriptions or cleanup needed.",
@@ -172,7 +172,7 @@ export class ResponsiveComponent {
         },
       ],
       example: `import { Component, inject, ElementRef } from '@angular/core';
-import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
+import { injectResizeObserver } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-resize-observer-fn-demo',
@@ -193,7 +193,7 @@ export class ResponsiveComponent {
     description:
       'Wraps the MutationObserver API with an Observable-based interface. Detects DOM mutations such as child additions, attribute changes, and text content modifications.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -213,7 +213,7 @@ export class ResponsiveComponent {
       },
     ],
     example: `import { Component, inject, ElementRef } from '@angular/core';
-import { MutationObserverService } from '@angular-helpers/browser-web-apis';
+import { MutationObserverService } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-mutation-observer-demo',
@@ -231,7 +231,7 @@ export class DomWatcherComponent {
 }`,
     fnVersion: {
       name: 'injectMutationObserver',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/observers',
       returnType: 'MutationRef',
       description:
         'Reactively tracks DOM mutations on an element. Returns signals updated automatically on each mutation batch — no subscriptions or teardown needed.',
@@ -248,7 +248,7 @@ export class DomWatcherComponent {
         },
       ],
       example: `import { Component, inject, ElementRef } from '@angular/core';
-import { injectMutationObserver } from '@angular-helpers/browser-web-apis';
+import { injectMutationObserver } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-mutation-observer-fn-demo',
@@ -269,7 +269,7 @@ export class DomWatcherComponent {
     description:
       'Wraps the PerformanceObserver API for monitoring performance entries such as LCP, FID, CLS, navigation timing, and resource loading metrics.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/observers',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -303,7 +303,7 @@ export class DomWatcherComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { PerformanceObserverService } from '@angular-helpers/browser-web-apis';
+import { PerformanceObserverService } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-performance-observer-demo',
@@ -320,7 +320,7 @@ export class MetricsComponent {
 }`,
     fnVersion: {
       name: 'injectPerformanceObserver',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/observers',
       returnType: 'PerformanceObserverRef',
       description:
         'Tracks performance entries as reactive signals. Automatically updates when new entries are observed.',
@@ -342,7 +342,7 @@ export class MetricsComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
+import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis/observers';
 
 @Component({
   selector: 'app-performance-observer-fn-demo',
@@ -361,7 +361,7 @@ export class MetricsComponent {
     apiName: 'injectActiveElement',
     description: `Tracks the currently focused DOM element reactively via passive \`focusin\` and \`focusout\` document listeners, with optional open Shadow DOM traversal.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -382,7 +382,7 @@ export class MetricsComponent {
     ],
     fnVersion: {
       name: 'injectActiveElement',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'Signal<Element | null>',
       description: 'Reactive signal tracking document.activeElement across focus transitions.',
       fields: [
@@ -399,7 +399,7 @@ export class MetricsComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectActiveElement } from '@angular-helpers/browser-web-apis';
+import { injectActiveElement } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-active-element-fn-demo',
@@ -413,7 +413,7 @@ export class ActiveElementFnDemoComponent {
 }`,
     },
     example: `import { Component, computed } from '@angular/core';
-import { injectActiveElement } from '@angular-helpers/browser-web-apis';
+import { injectActiveElement } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-focus-tracker',
@@ -434,7 +434,7 @@ export class FocusTrackerComponent {
     apiName: 'injectClickOutside',
     description: `Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM \`composedPath()\` support and ignored elements/selectors.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -458,7 +458,7 @@ export class FocusTrackerComponent {
     ],
     fnVersion: {
       name: 'injectClickOutside',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'EventListenerCleanup',
       description: 'Detects clicks outside a target element and returns a manual cleanup callback.',
       fields: [
@@ -486,7 +486,7 @@ export class FocusTrackerComponent {
         },
       ],
       example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
-import { injectClickOutside } from '@angular-helpers/browser-web-apis';
+import { injectClickOutside } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-click-outside-fn-demo',
@@ -506,7 +506,7 @@ export class ClickOutsideFnDemoComponent {
 }`,
     },
     example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
-import { injectClickOutside } from '@angular-helpers/browser-web-apis';
+import { injectClickOutside } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-dropdown',
@@ -536,7 +536,7 @@ export class DropdownComponent {
     apiName: 'injectElementBounding',
     description: `Tracks reactive \`DOMRect\` coordinates (\`x\`, \`y\`, \`top\`, \`right\`, \`bottom\`, \`left\`, \`width\`, \`height\`) of an element by combining \`ResizeObserver\` with passive window scroll and resize listeners.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -564,7 +564,7 @@ export class DropdownComponent {
     ],
     fnVersion: {
       name: 'injectElementBounding',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'ElementBoundingRef',
       description:
         'Reactive DOMRect coordinates and dimensions for a DOM element or Signal target.',
@@ -591,7 +591,7 @@ export class DropdownComponent {
         },
       ],
       example: `import { Component, ElementRef, viewChild } from '@angular/core';
-import { injectElementBounding } from '@angular-helpers/browser-web-apis';
+import { injectElementBounding } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-element-bounding-fn-demo',
@@ -607,7 +607,7 @@ export class ElementBoundingFnDemoComponent {
 }`,
     },
     example: `import { Component, ElementRef, viewChild } from '@angular/core';
-import { injectElementBounding } from '@angular-helpers/browser-web-apis';
+import { injectElementBounding } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-measured-card',
@@ -629,7 +629,7 @@ export class MeasuredCardComponent {
     apiName: 'injectEventListener',
     description: `Attaches a strongly typed DOM event listener to \`Window\`, \`Document\`, \`Element\`, \`ElementRef\`, \`EventTarget\`, or a reactive \`Signal\` target with automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -651,7 +651,7 @@ export class MeasuredCardComponent {
     ],
     fnVersion: {
       name: 'injectEventListener',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'EventListenerCleanup',
       description: 'Typed DOM event listener with reactive Signal target and DestroyRef cleanup.',
       fields: [
@@ -667,7 +667,7 @@ export class MeasuredCardComponent {
         },
       ],
       example: `import { Component, signal } from '@angular/core';
-import { injectEventListener } from '@angular-helpers/browser-web-apis';
+import { injectEventListener } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-event-listener-fn-demo',
@@ -681,7 +681,7 @@ export class EventListenerFnDemoComponent {
 }`,
     },
     example: `import { Component, DOCUMENT, inject, signal } from '@angular/core';
-import { injectEventListener } from '@angular-helpers/browser-web-apis';
+import { injectEventListener } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-shortcut-listener',
@@ -705,7 +705,7 @@ export class ShortcutListenerComponent {
     apiName: 'injectWindowSize',
     description: `Tracks reactive viewport \`width\` and \`height\` signals using passive \`resize\` and optional \`orientationchange\` listeners on \`WINDOW\`.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -727,7 +727,7 @@ export class ShortcutListenerComponent {
     ],
     fnVersion: {
       name: 'injectWindowSize',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'WindowSizeRef',
       description: 'Reactive viewport width and height signals with SSR fallback options.',
       fields: [
@@ -743,7 +743,7 @@ export class ShortcutListenerComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectWindowSize } from '@angular-helpers/browser-web-apis';
+import { injectWindowSize } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-window-size-fn-demo',
@@ -754,7 +754,7 @@ export class WindowSizeFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectWindowSize } from '@angular-helpers/browser-web-apis';
+import { injectWindowSize } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-viewport-size',
@@ -771,7 +771,7 @@ export class ViewportSizeComponent {
     apiName: 'injectMediaQuery',
     description: `Evaluates a static or reactive \`Signal<string>\` CSS media query via \`window.matchMedia()\` and returns a readonly \`Signal<boolean>\` (or a \`Pausable\` \`MediaQueryRef\` when \`{ controls: true }\` is passed).`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -794,7 +794,7 @@ export class ViewportSizeComponent {
     ],
     fnVersion: {
       name: 'injectMediaQuery',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'Signal<boolean> | MediaQueryRef',
       description: 'Reactive CSS media query matcher with optional Pausable controls.',
       fields: [
@@ -816,7 +816,7 @@ export class ViewportSizeComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
+import { injectMediaQuery } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-media-query-fn-demo',
@@ -827,7 +827,7 @@ export class MediaQueryFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
+import { injectMediaQuery } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-responsive-nav',
@@ -848,7 +848,7 @@ export class ResponsiveNavComponent {
     apiName: 'injectMousePosition',
     description: `Tracks mouse pointer coordinates (\`x\`, \`y\`, \`clientX\`, \`clientY\`, \`pageX\`, \`pageY\`, \`screenX\`, \`screenY\`) using a shared passive \`mousemove\` listener coalesced per animation frame outside \`NgZone\`.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -870,7 +870,7 @@ export class ResponsiveNavComponent {
     ],
     fnVersion: {
       name: 'injectMousePosition',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'Signal<MousePosition> | MousePositionRef',
       description:
         'Frame-coalesced reactive mouse pointer coordinates with optional Pausable controls.',
@@ -892,7 +892,7 @@ export class ResponsiveNavComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectMousePosition } from '@angular-helpers/browser-web-apis';
+import { injectMousePosition } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-mouse-position-fn-demo',
@@ -903,7 +903,7 @@ export class MousePositionFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectMousePosition } from '@angular-helpers/browser-web-apis';
+import { injectMousePosition } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-pointer-hud',
@@ -925,7 +925,7 @@ export class PointerHudComponent {
     apiName: 'injectWindowScroll',
     description: `Tracks reactive window scroll coordinates (\`x\`, \`y\`) via a shared passive \`scroll\` listener coalesced to at most one signal flush per animation frame outside \`NgZone\`.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
@@ -948,7 +948,7 @@ export class PointerHudComponent {
     ],
     fnVersion: {
       name: 'injectWindowScroll',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/dom',
       returnType: 'Signal<ScrollPosition> | WindowScrollRef',
       description:
         'Frame-coalesced reactive window scroll coordinates with optional Pausable controls.',
@@ -965,7 +965,7 @@ export class PointerHudComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
+import { injectWindowScroll } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-window-scroll-fn-demo',
@@ -976,7 +976,7 @@ export class WindowScrollFnDemoComponent {
 }`,
     },
     example: `import { Component, computed } from '@angular/core';
-import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
+import { injectWindowScroll } from '@angular-helpers/browser-web-apis/dom';
 
 @Component({
   selector: 'app-sticky-header',

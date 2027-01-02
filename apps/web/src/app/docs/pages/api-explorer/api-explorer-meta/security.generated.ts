@@ -12,7 +12,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/regex',
     symbolKind: 'service',
   },
   {
@@ -23,7 +23,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/regex',
     symbolKind: 'class',
   },
   {
@@ -34,7 +34,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     symbolKind: 'service',
   },
   {
@@ -45,7 +45,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     symbolKind: 'service',
   },
   {
@@ -56,7 +56,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/sanitization',
     symbolKind: 'service',
   },
   {
@@ -67,7 +67,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     symbolKind: 'service',
   },
   {
@@ -78,7 +78,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     symbolKind: 'service',
   },
   {
@@ -89,7 +89,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     symbolKind: 'service',
   },
   {
@@ -100,7 +100,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     symbolKind: 'service',
   },
   {
@@ -111,7 +111,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     symbolKind: 'service',
   },
   {
@@ -122,7 +122,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/session',
     symbolKind: 'service',
   },
   {
@@ -155,7 +155,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     deprecated: false,
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     symbolKind: 'service',
   },
   {
