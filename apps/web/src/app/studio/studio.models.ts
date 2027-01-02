@@ -1,4 +1,4 @@
-export type StudioItemKind = 'doc' | 'list' | 'ai';
+export type StudioItemKind = 'doc' | 'list' | 'ai' | 'map' | 'form';
 
 export interface StudioDocument {
   readonly id: string;
@@ -51,4 +51,27 @@ export interface StudioSearchHit {
   readonly title: string;
   readonly snippet: string;
   readonly score: number;
+}
+
+export type StudioMapPinCategory = 'site' | 'incident' | 'note';
+
+export interface StudioMapPin {
+  readonly id: string;
+  readonly title: string;
+  readonly category: StudioMapPinCategory;
+  readonly lon: number;
+  readonly lat: number;
+  readonly notes: string;
+  readonly docId?: string;
+}
+
+export type StudioReportSeverity = 'low' | 'medium' | 'high';
+
+export interface StudioFieldReport {
+  readonly id: string;
+  readonly title: string;
+  readonly locationName: string;
+  readonly severity: StudioReportSeverity;
+  readonly summary: string;
+  readonly submittedAt: number;
 }

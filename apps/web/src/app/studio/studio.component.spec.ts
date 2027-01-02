@@ -1,16 +1,29 @@
 import { TestBed } from '@angular/core/testing';
+import { withControls } from '@angular-helpers/openlayers/controls';
+import { provideOpenLayers } from '@angular-helpers/openlayers/core';
+import { withLayers } from '@angular-helpers/openlayers/layers';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { provideAiDemo } from '../demo/ai/ai-demo-fallback.provider';
 import { StudioComponent } from './studio.component';
-import { STUDIO_STORAGE_KEY, StudioWorkspaceService } from './studio-workspace.service';
+import {
+  STUDIO_FORM_ITEM_ID,
+  STUDIO_MAP_ITEM_ID,
+  STUDIO_STORAGE_KEY,
+  StudioWorkspaceService,
+} from './studio-workspace.service';
 
 describe('StudioComponent', () => {
   beforeEach(() => {
     globalThis.localStorage?.removeItem(STUDIO_STORAGE_KEY);
     TestBed.configureTestingModule({
       imports: [StudioComponent],
-      providers: [provideAiDemo(), YjsDocService, StudioWorkspaceService],
+      providers: [
+        provideAiDemo(),
+        provideOpenLayers(withLayers(), withControls()),
+        YjsDocService,
+        StudioWorkspaceService,
+      ],
     });
   });
 
@@ -52,5 +65,19 @@ describe('StudioComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelectorAll('[data-pane-id]').length).toBe(3);
     expect(host.querySelector('#studio-explorer-sidebar')).toBeNull();
+  });
+
+  it('opens Field Map and AI Field Report panes inside the workbench', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    fixture.detectChanges();
+
+    workspace.openItem('map', STUDIO_MAP_ITEM_ID);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-studio-map-pane')).not.toBeNull();
+
+    workspace.openItem('form', STUDIO_FORM_ITEM_ID);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-studio-form-pane')).not.toBeNull();
   });
 });

@@ -1,6 +1,10 @@
 import { defineAiTool, type AnyAiToolDescriptor } from '@angular-helpers/ai';
-import type { StudioTaskPriority } from './studio.models';
-import type { StudioWorkspaceService } from './studio-workspace.service';
+import type { StudioMapPinCategory, StudioTaskPriority } from './studio.models';
+import {
+  STUDIO_FORM_ITEM_ID,
+  STUDIO_MAP_ITEM_ID,
+  type StudioWorkspaceService,
+} from './studio-workspace.service';
 
 /**
  * Builds the workspace tool descriptors exposed to `injectAiAgent()` inside AI Studio.
@@ -112,22 +116,31 @@ export function createStudioTools(
 
   const openWorkspacePane = defineAiTool({
     name: 'open_workspace_pane',
-    description: 'Open a document or task list in a side-by-side split pane.',
+    description: 'Open a document, task list, field map, or AI report form in a split pane.',
     inputSchema: {
       type: 'object',
       properties: {
         kind: {
           type: 'string',
-          enum: ['doc', 'list'],
+          enum: ['doc', 'list', 'map', 'form'],
           description: 'Item kind to open.',
         },
         query: { type: 'string', description: 'Title substring or ID of the document or list.' },
         split: { type: 'boolean', description: 'Open in a new split pane when true.' },
       },
-      required: ['kind', 'query'],
+      required: ['kind'],
     } as const,
     execute: ({ kind, query, split }) => {
-      const lower = query.toLowerCase();
+      if (kind === 'map') {
+        workspace.openItem('map', STUDIO_MAP_ITEM_ID, { split: split !== false });
+        return { opened: true, kind: 'map', id: STUDIO_MAP_ITEM_ID, title: 'Field Map' };
+      }
+      if (kind === 'form') {
+        workspace.openItem('form', STUDIO_FORM_ITEM_ID, { split: split !== false });
+        return { opened: true, kind: 'form', id: STUDIO_FORM_ITEM_ID, title: 'AI Field Report' };
+      }
+
+      const lower = (typeof query === 'string' ? query : '').toLowerCase();
       if (kind === 'doc') {
         const doc = workspace
           .docs()
@@ -150,5 +163,82 @@ export function createStudioTools(
     },
   });
 
-  return [searchWorkspaceDocs, createDocument, addTaskItem, toggleTaskItem, openWorkspacePane];
+  const addMapPin = defineAiTool({
+    name: 'add_map_pin',
+    description: 'Add a pin to the OpenLayers Field Map and focus the map pane on it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Pin label.' },
+        lon: { type: 'number', description: 'Longitude in EPSG:4326.' },
+        lat: { type: 'number', description: 'Latitude in EPSG:4326.' },
+        category: {
+          type: 'string',
+          enum: ['site', 'incident', 'note'],
+          description: 'Pin category.',
+        },
+        notes: { type: 'string', description: 'Optional context notes.' },
+      },
+      required: ['title', 'lon', 'lat'],
+    } as const,
+    execute: ({ title, lon, lat, category, notes }) => {
+      const normalizedCategory: StudioMapPinCategory =
+        category === 'site' || category === 'incident' ? category : 'note';
+      const pin = workspace.addMapPin({
+        title,
+        lon,
+        lat,
+        category: normalizedCategory,
+        notes: typeof notes === 'string' ? notes : undefined,
+      });
+      workspace.openItem('map', STUDIO_MAP_ITEM_ID);
+      return { added: true, pin };
+    },
+  });
+
+  const focusMapPin = defineAiTool({
+    name: 'focus_map_pin',
+    description: 'Center and zoom the Field Map on an existing pin by name or ID.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Pin ID or partial title.' },
+      },
+      required: ['query'],
+    } as const,
+    execute: ({ query }) => {
+      const pin = workspace.focusMapPin(query);
+      if (!pin) {
+        return { focused: false, error: `No map pin matched "${query}".` };
+      }
+      workspace.openItem('map', STUDIO_MAP_ITEM_ID);
+      return { focused: true, pin };
+    },
+  });
+
+  const openFieldReportForm = defineAiTool({
+    name: 'open_field_report_form',
+    description: 'Open the AI Field Report form pane (with autofill and semantic validation).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        split: { type: 'boolean', description: 'Open in a new split pane when true.' },
+      },
+    } as const,
+    execute: ({ split }) => {
+      workspace.openItem('form', STUDIO_FORM_ITEM_ID, { split: split === true });
+      return { opened: true, kind: 'form', id: STUDIO_FORM_ITEM_ID };
+    },
+  });
+
+  return [
+    searchWorkspaceDocs,
+    createDocument,
+    addTaskItem,
+    toggleTaskItem,
+    openWorkspacePane,
+    addMapPin,
+    focusMapPin,
+    openFieldReportForm,
+  ];
 }
