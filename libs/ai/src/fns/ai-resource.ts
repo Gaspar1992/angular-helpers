@@ -14,6 +14,8 @@ import {
   untracked,
 } from '@angular/core';
 import type {
+  AiCitation,
+  AiCumulativeUsage,
   AiPromptInput,
   AiPromptMessage,
   AiResourceHandle,
@@ -23,6 +25,7 @@ import type {
   AiResourceTextOptions,
   AiSchema,
   AiSession,
+  AiTurnUsage,
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
@@ -30,6 +33,7 @@ import { AI_SSR_SUPPORT, AI_SSR_TIMEOUT_MS } from '../providers/ai.providers';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 import { promptInputToText } from '../utils/prompt-input';
 
 const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
@@ -39,6 +43,17 @@ const TRANSFER_KEY_PREFIX = '@angular-helpers/ai:resource:';
 interface AiResourceTransferPayload {
   readonly value: unknown;
   readonly status: 'resolved';
+  readonly lastTurnUsage?: AiTurnUsage;
+  readonly cumulativeUsage?: AiCumulativeUsage;
+  readonly reasoning?: string;
+  readonly citations?: readonly AiCitation[];
+}
+
+interface AiResourceTransferMetadata {
+  readonly lastTurnUsage: AiTurnUsage | null;
+  readonly cumulativeUsage: AiCumulativeUsage | null;
+  readonly reasoning: string;
+  readonly citations: readonly AiCitation[];
 }
 
 function fnv1aHex(input: string): string {
@@ -48,6 +63,46 @@ function fnv1aHex(input: string): string {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function canonicalizeJson(value: unknown, seen = new Set<object>()): string {
+  if (value === null) {
+    return 'null';
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false';
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? JSON.stringify(value) : 'null';
+  }
+  if (typeof value === 'string') {
+    return JSON.stringify(value);
+  }
+  if (typeof value !== 'object') {
+    return 'null';
+  }
+  if (seen.has(value)) {
+    return '"[Circular]"';
+  }
+  if (Array.isArray(value)) {
+    seen.add(value);
+    const items = value.map((item) => canonicalizeJson(item, seen));
+    seen.delete(value);
+    return `[${items.join(',')}]`;
+  }
+  seen.add(value);
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  const entries: string[] = [];
+  for (const key of keys) {
+    const prop = record[key];
+    if (prop === undefined || typeof prop === 'function' || typeof prop === 'symbol') {
+      continue;
+    }
+    entries.push(`${JSON.stringify(key)}:${canonicalizeJson(prop, seen)}`);
+  }
+  seen.delete(value);
+  return `{${entries.join(',')}}`;
 }
 
 function fingerprintPromptInput(input: AiPromptInput): string {
@@ -69,11 +124,16 @@ function resolveTransferStateKey<Schema extends AiSchema>(
     return makeStateKey<AiResourceTransferPayload>(options.transferKey);
   }
 
+  const schemaFingerprint =
+    options.schema !== undefined
+      ? `schema:${fnv1aHex(canonicalizeJson(resolveJsonSchemaConstraint(options.schema)))}`
+      : 'text';
+
   const canonical = [
     options.provider ?? '',
     options.model ?? '',
     options.systemPrompt ?? '',
-    options.schema !== undefined ? 'schema' : 'text',
+    schemaFingerprint,
     fingerprintPromptInput(req),
   ].join('\u001f');
   return makeStateKey<AiResourceTransferPayload>(`${TRANSFER_KEY_PREFIX}${fnv1aHex(canonical)}`);
@@ -132,20 +192,40 @@ function isTransferPayload(value: unknown): value is AiResourceTransferPayload {
   );
 }
 
+function isPlainRecordObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function writeTransferState<Schema extends AiSchema>(
   transferState: TransferState,
   options: AiResourceOptions<Schema>,
   req: AiPromptInput,
   result: unknown,
+  metadata?: AiResourceTransferMetadata,
 ): void {
   if (!isPlainJsonSerializable(result)) {
     return;
   }
   const key = resolveTransferStateKey(options, req);
-  transferState.set(key, {
+  const payload: AiResourceTransferPayload = {
     value: result,
     status: 'resolved',
-  });
+    ...(metadata?.lastTurnUsage && isPlainJsonSerializable(metadata.lastTurnUsage)
+      ? { lastTurnUsage: metadata.lastTurnUsage }
+      : {}),
+    ...(metadata?.cumulativeUsage && isPlainJsonSerializable(metadata.cumulativeUsage)
+      ? { cumulativeUsage: metadata.cumulativeUsage }
+      : {}),
+    ...(typeof metadata?.reasoning === 'string' && metadata.reasoning.length > 0
+      ? { reasoning: metadata.reasoning }
+      : {}),
+    ...(metadata?.citations &&
+    metadata.citations.length > 0 &&
+    isPlainJsonSerializable(metadata.citations)
+      ? { citations: metadata.citations }
+      : {}),
+  };
+  transferState.set(key, payload);
 }
 
 /**
@@ -191,7 +271,9 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   const isLoading = computed(() => status() === 'loading' || status() === 'streaming');
   const error = signal<unknown>(null);
   const prepared = signal(false);
-  const { lastTurnUsage, cumulativeUsage, syncContextMetrics } = createContextMetrics();
+  const { lastTurnUsage, cumulativeUsage, syncContextMetrics, restoreUsageMetrics } =
+    createContextMetrics();
+  const turnMetadata = createAiTurnMetadata();
 
   let activeAbortController: AbortController | null = null;
   let lastTriggeredRequest: AiPromptInput | typeof NO_REQUEST = NO_REQUEST;
@@ -212,6 +294,20 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
           value.set(transferred.value);
           partialValue.set(transferred.value as DeepPartial<unknown>);
           status.set('resolved');
+          restoreUsageMetrics({
+            ...(isPlainRecordObject(transferred.lastTurnUsage)
+              ? { lastTurnUsage: transferred.lastTurnUsage as AiTurnUsage }
+              : {}),
+            ...(isPlainRecordObject(transferred.cumulativeUsage)
+              ? { cumulativeUsage: transferred.cumulativeUsage as AiCumulativeUsage }
+              : {}),
+          });
+          turnMetadata.restore({
+            ...(typeof transferred.reasoning === 'string'
+              ? { reasoning: transferred.reasoning }
+              : {}),
+            ...(Array.isArray(transferred.citations) ? { citations: transferred.citations } : {}),
+          });
           lastTriggeredRequest = initialRequest;
           hydratedInitialFingerprint = fingerprintPromptInput(initialRequest);
         }
@@ -270,6 +366,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     effectRef?.destroy();
     effectRef = null;
     syncContextMetrics(null);
+    turnMetadata.reset();
     controller.destroy();
   }
 
@@ -282,6 +379,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     error.set(null);
     status.set('idle');
     syncContextMetrics(null);
+    turnMetadata.reset();
     controller.resetSession();
   }
 
@@ -308,6 +406,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     }
     activeAbortController = abortController;
     error.set(null);
+    turnMetadata.reset();
     status.set('loading');
 
     // Force non-streaming execution during SSR so complete output is serialized to TransferState.
@@ -344,6 +443,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         return undefined;
       }
 
+      const promptOptions = turnMetadata.createPromptOptions(abortController.signal, () =>
+        isCurrentRequest(abortController),
+      );
+
       if (schema !== undefined) {
         const responseConstraint = resolveJsonSchemaConstraint(schema);
 
@@ -352,7 +455,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
           for await (const partial of session.promptStructuredStreaming<unknown>(
             input,
             responseConstraint,
-            { signal: abortController.signal },
+            promptOptions,
           )) {
             if (!isCurrentRequest(abortController)) {
               return undefined;
@@ -377,9 +480,11 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
           return validated;
         }
 
-        const rawResult = await session.promptStructured<unknown>(input, responseConstraint, {
-          signal: abortController.signal,
-        });
+        const rawResult = await session.promptStructured<unknown>(
+          input,
+          responseConstraint,
+          promptOptions,
+        );
 
         if (!isCurrentRequest(abortController)) {
           return undefined;
@@ -398,9 +503,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
       if (shouldStream) {
         let accumulated = '';
-        for await (const chunk of session.promptStreaming(input, {
-          signal: abortController.signal,
-        })) {
+        for await (const chunk of session.promptStreaming(input, promptOptions)) {
           if (!isCurrentRequest(abortController)) {
             return undefined;
           }
@@ -420,7 +523,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         return accumulated;
       }
 
-      const textResult = await session.prompt(input, { signal: abortController.signal });
+      const textResult = await session.prompt(input, promptOptions);
       if (!isCurrentRequest(abortController)) {
         return undefined;
       }
@@ -442,6 +545,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     } finally {
       if (activeTurnSession && isCurrentRequest(abortController)) {
         syncContextMetrics(activeTurnSession);
+        turnMetadata.syncFromSession(activeTurnSession);
       }
       removeAbortListener?.();
       cleanupEphemeralSession?.();
@@ -485,6 +589,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         partialValue.set(undefined);
         error.set(null);
         status.set('idle');
+        turnMetadata.reset();
       });
       return;
     }
@@ -542,7 +647,12 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
             result !== undefined &&
             transferState
           ) {
-            writeTransferState(transferState, options, req, result);
+            writeTransferState(transferState, options, req, result, {
+              lastTurnUsage: lastTurnUsage(),
+              cumulativeUsage: cumulativeUsage(),
+              reasoning: turnMetadata.reasoning(),
+              citations: turnMetadata.citations(),
+            });
           }
         }).catch(() => undefined);
 
@@ -602,6 +712,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     partialValue: partialValue.asReadonly(),
     status: status.asReadonly(),
     isLoading,
+    reasoning: turnMetadata.reasoning,
+    citations: turnMetadata.citations,
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,

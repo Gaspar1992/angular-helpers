@@ -39,6 +39,24 @@ export const AI_TESTING_SERVICES: ServiceDoc[] = [
         description: `Registers an in-memory \`AiChatPersistenceAdapter\` for \`AI_CHAT_PERSISTENCE\` in \`TestBed\`. Accepts either a pre-created adapter instance or \`MockChatPersistenceAdapterOptions\` to create one automatically.`,
         returns: 'EnvironmentProviders',
       },
+      {
+        name: 'provideAiRagTesting',
+        signature: 'provideAiRagTesting(config?: AiRagTestingConfig): EnvironmentProviders',
+        description: `Registers \`AiEmbeddingTestingController\` and binds \`AI_EMBEDDING_PROVIDER\` in \`TestBed\` so \`injectEmbedding()\` and \`injectRagRetriever()\` can be tested deterministically with \`expectOne()\`, \`expectNone()\`, \`match()\`, \`flush()\`, \`error()\`, and \`verify()\`.`,
+        returns: 'EnvironmentProviders',
+      },
+      {
+        name: 'AiEmbeddingTestingController',
+        signature: 'TestBed.inject(AiEmbeddingTestingController)',
+        description: `Deterministic \`TestBed\` controller for \`AI_EMBEDDING_PROVIDER\` requests registered by \`provideAiRagTesting()\`, exposing \`expectOne()\`, \`expectNone()\`, \`match()\`, and \`verify()\`.`,
+        returns: 'AiEmbeddingTestingController',
+      },
+      {
+        name: 'AiEmbeddingTestRequest',
+        signature: 'AiEmbeddingTestRequest',
+        description: `Pending embedding request handle returned by \`AiEmbeddingTestingController.expectOne()\` and \`match()\`, supporting deterministic \`flush()\`, \`error()\`, and \`AbortSignal\` cancellation.`,
+        returns: 'AiEmbeddingTestRequest',
+      },
     ],
     example: `import { TestBed } from '@angular/core/testing';
 import { injectLanguageModel } from '@angular-helpers/ai';
@@ -243,6 +261,18 @@ without closing the stream. Call \`complete()\` or \`flushStructured()\` when fi
         returns: 'void',
       },
       {
+        name: 'emitReasoningDelta',
+        signature: 'emitReasoningDelta(delta: string): void',
+        description: `Emits an incremental reasoning/thinking text delta to \`options.onReasoningDelta\` without settling the request, and populates \`session.lastTurnReasoning\` on settlement unless overridden in flush metadata.`,
+        returns: 'void',
+      },
+      {
+        name: 'emitCitation',
+        signature: 'emitCitation(citation: AiCitation): void',
+        description: `Emits a grounded source citation to \`options.onCitation\` without settling the request, and populates \`session.lastTurnCitations\` on settlement unless overridden in flush metadata.`,
+        returns: 'void',
+      },
+      {
         name: 'flushStructured',
         signature: 'flushStructured(value: T, metadata?: AiTestRequestFlushMetadata): void',
         description: `Resolves a \`promptStructured()\` request with \`value\`, or emits \`value\` and completes
@@ -406,6 +436,13 @@ export async function testStructuredStreaming() {
           'createDeterministicEmbeddingVector(text: string, dimensions?: number, outputFormat?: AiEmbeddingOutputFormat): Float32Array | number[]',
         description: `Generates a deterministic, L2-normalized embedding vector from \`text\` via token-level FNV-1a feature hashing so texts sharing words yield higher cosine similarity.`,
         returns: 'Float32Array | number[]',
+      },
+      {
+        name: 'createMockVectorStore',
+        signature:
+          'createMockVectorStore<TMetadata extends Record<string, unknown> = Record<string, unknown>>(options?: MockVectorStoreOptions<TMetadata>): MockVectorStore<TMetadata>',
+        description: `Creates a test-runner-agnostic mock \`AiVectorStore\` recording \`calls\`, \`upsertCalls\`, \`queryCalls\`, and \`deleteCalls\` with configurable \`searchResults\`, custom \`scoreFn\`, deterministic cosine ranking, and error injection.`,
+        returns: 'MockVectorStore<TMetadata>',
       },
     ],
     example: `import { provideAi, withProvider } from '@angular-helpers/ai';

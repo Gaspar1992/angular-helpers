@@ -65,3 +65,24 @@ export {
   type MockEmbeddingProvider,
   type MockEmbeddingProviderOptions,
 } from './mock-embedding.helpers';
+export {
+  AiEmbeddingTestRequest,
+  type AiEmbeddingTestFlushInput,
+  type AiEmbeddingTestFlushMetadata,
+  type AiEmbeddingTestRequestMethod,
+} from './ai-embedding-test-request';
+export {
+  AiEmbeddingTestingController,
+  provideAiRagTesting,
+  type AiEmbeddingTestRequestMatcher,
+  type AiEmbeddingTestRequestMatchObject,
+  type AiRagTestingConfig,
+} from './ai-embedding-testing-controller';
+export {
+  createMockVectorStore,
+  type MockVectorStore,
+  type MockVectorStoreCall,
+  type MockVectorStoreOptions,
+  type MockVectorStoreQueryCall,
+  type MockVectorStoreSearchResults,
+} from './mock-vector-store.helpers';

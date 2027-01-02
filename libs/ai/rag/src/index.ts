@@ -1,4 +1,5 @@
 export type {
+  AiCitation,
   AiEmbeddingBatchResult,
   AiEmbeddingHandle,
   AiEmbeddingOptions,
@@ -7,13 +8,17 @@ export type {
   AiEmbeddingResult,
   AiEmbeddingUsage,
   AiEmbeddingVector,
+  AiHybridSearchOptions,
   AiRagRetrieverHandle,
   AiRegisteredEmbeddingProvider,
   AiVectorDocument,
   AiVectorMetadataFilter,
   AiVectorQueryOptions,
+  AiVectorRerankContext,
+  AiVectorRerankFn,
   AiVectorSearchResult,
   AiVectorStore,
+  ChunkTextMode,
   ChunkTextOptions,
   CreateRagRetrievalToolOptions,
   EmbeddingProviderRegistration,
@@ -27,6 +32,7 @@ export type {
   NamedEmbeddingProviderConfig,
   RagRetrievalToolResult,
   TextChunk,
+  ToRagCitationsOptions,
 } from './rag.types';
 
 export {
@@ -41,8 +47,8 @@ export {
   normalizeVector,
   vectorMagnitude,
 } from './utils/vector-math';
-export { chunkText } from './utils/chunk-text';
-export { formatRagContext } from './utils/format-rag-context';
+export { chunkCode, chunkMarkdown, chunkText } from './utils/chunk-text';
+export { formatRagContext, toRagCitations } from './utils/format-rag-context';
 export { createInMemoryVectorStore } from './stores/in-memory-vector-store';
 export { injectEmbedding } from './fns/inject-embedding';
 export { injectRagRetriever } from './fns/inject-rag-retriever';

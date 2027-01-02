@@ -1009,13 +1009,17 @@ describe('injectLanguageModel', () => {
       { role: 'assistant' as const, content: '{', prefix: true },
     ];
 
+    const expectedPromptOptions = {
+      signal: expect.any(AbortSignal),
+      onReasoningDelta: expect.any(Function),
+      onCitation: expect.any(Function),
+    };
+
     await expect(lm.prompt(multimodalInput)).resolves.toBe('{"caption":"cat"}');
-    expect(promptSpy).toHaveBeenCalledWith(multimodalInput, { signal: expect.any(AbortSignal) });
+    expect(promptSpy).toHaveBeenCalledWith(multimodalInput, expectedPromptOptions);
 
     await expect(lm.promptStreaming(multimodalInput)).resolves.toBe('Streamed multimodal');
-    expect(promptStreamingSpy).toHaveBeenCalledWith(multimodalInput, {
-      signal: expect.any(AbortSignal),
-    });
+    expect(promptStreamingSpy).toHaveBeenCalledWith(multimodalInput, expectedPromptOptions);
 
     const schema = {
       type: 'object',
@@ -1023,9 +1027,11 @@ describe('injectLanguageModel', () => {
       required: ['caption'],
     } as const;
     await expect(lm.promptStructured(multimodalInput, schema)).resolves.toEqual({ caption: 'cat' });
-    expect(promptStructuredSpy).toHaveBeenCalledWith(multimodalInput, schema, {
-      signal: expect.any(AbortSignal),
-    });
+    expect(promptStructuredSpy).toHaveBeenCalledWith(
+      multimodalInput,
+      schema,
+      expectedPromptOptions,
+    );
 
     expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode: 'predictable',
@@ -1175,5 +1181,86 @@ describe('injectLanguageModel', () => {
       assigned: 'editor',
     });
     expect(calls).toEqual([{ role: 'editor' }]);
+  });
+
+  it('streams reasoning deltas, accumulates deduplicated citations, syncs unary session metadata, and resets on new turns or reset()', async () => {
+    const span1 = {
+      id: 'grounding-0',
+      title: 'Angular Signals',
+      url: 'https://angular.dev/guide/signals',
+      snippet: 'First span',
+      startIndex: 0,
+      endIndex: 10,
+    };
+    const span2 = {
+      id: 'grounding-0',
+      title: 'Angular Signals',
+      url: 'https://angular.dev/guide/signals',
+      snippet: 'Second span',
+      startIndex: 15,
+      endIndex: 26,
+    };
+
+    const session: AiSession = {
+      lastTurnReasoning: 'Unary reasoning fallback',
+      lastTurnCitations: [{ id: 'doc-1', title: 'Doc 1', url: 'https://angular.dev' }],
+      prompt: vi.fn().mockResolvedValue('Unary reply'),
+      promptStreaming: vi.fn().mockImplementation(async function* (_input, opts) {
+        opts?.onReasoningDelta?.('Think 1. ');
+        opts?.onCitation?.(span1);
+        opts?.onCitation?.({ ...span1 });
+        yield 'Hello ';
+        opts?.onReasoningDelta?.('Think 2.');
+        opts?.onCitation?.(span2);
+        yield 'world';
+      }),
+      promptStructured: vi.fn().mockImplementation(async (_input, _schema, opts) => {
+        opts?.onReasoningDelta?.('Structured thought');
+        opts?.onCitation?.(span1);
+        return { ok: true };
+      }),
+      destroy: vi.fn(),
+    };
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    expect(lm.reasoning()).toBe('');
+    expect(lm.citations()).toEqual([]);
+
+    // Streaming captures live reasoning deltas and span-aware deduplicated citations
+    await expect(lm.promptStreaming('Stream this')).resolves.toBe('Hello world');
+    expect(lm.reasoning()).toBe('Think 1. Think 2.');
+    expect(lm.citations()).toEqual([
+      span1,
+      span2,
+      { id: 'doc-1', title: 'Doc 1', url: 'https://angular.dev' },
+    ]);
+
+    // New unary prompt resets prior turn metadata and populates from session metadata
+    await expect(lm.prompt('Unary prompt')).resolves.toBe('Unary reply');
+    expect(lm.reasoning()).toBe('Unary reasoning fallback');
+    expect(lm.citations()).toEqual([{ id: 'doc-1', title: 'Doc 1', url: 'https://angular.dev' }]);
+
+    // Structured prompt resets prior turn metadata and captures callbacks
+    const result = await lm.promptStructured('Check', {
+      type: 'object',
+      properties: { ok: { type: 'boolean' } },
+      required: ['ok'],
+    } as const);
+    expect(result).toEqual({ ok: true });
+    expect(lm.reasoning()).toBe('Structured thought');
+    expect(lm.citations()).toEqual([
+      span1,
+      { id: 'doc-1', title: 'Doc 1', url: 'https://angular.dev' },
+    ]);
+
+    // reset() clears reasoning and citations
+    lm.reset();
+    expect(lm.reasoning()).toBe('');
+    expect(lm.citations()).toEqual([]);
   });
 });

@@ -515,14 +515,23 @@ function renderDocsSourceMapBarrelModule(packageIds: readonly string[]): string 
   ].join('\n');
 }
 
-function main(): void {
+export function generateDocsSourceMap(): {
+  byPackage: Record<string, Record<string, DocsSourceEntry>>;
+  merged: Record<string, DocsSourceEntry>;
+  count: number;
+  fnCount: number;
+  updatedShards: number;
+  barrelUpdated: boolean;
+} {
   const byPackage = buildDocsSourceMapByPackage();
+  const merged: Record<string, DocsSourceEntry> = {};
   let count = 0;
   let fnCount = 0;
   let updatedShards = 0;
 
   for (const packageId of DOCS_SOURCE_MAP_PACKAGE_IDS) {
     const packageMap = byPackage[packageId];
+    Object.assign(merged, packageMap);
     const entries = Object.values(packageMap);
     count += entries.length;
     fnCount += entries.filter((entry) => Boolean(entry.fnSource)).length;
@@ -536,6 +545,19 @@ function main(): void {
 
   const barrelContent = renderDocsSourceMapBarrelModule(DOCS_SOURCE_MAP_PACKAGE_IDS);
   const barrelUpdated = writeFileIfChangedFormatted(DOCS_SOURCE_MAP_OUTPUT_PATH, barrelContent);
+
+  return {
+    byPackage,
+    merged: sortSourceMapEntries(merged),
+    count,
+    fnCount,
+    updatedShards,
+    barrelUpdated,
+  };
+}
+
+function main(): void {
+  const { count, fnCount, updatedShards, barrelUpdated } = generateDocsSourceMap();
 
   console.log(
     `✅ Generated ${DOCS_SOURCE_MAP_SHARDS_REL_DIR} (${DOCS_SOURCE_MAP_PACKAGE_IDS.length} package shards, ${updatedShards} updated; barrel ${barrelUpdated ? 'updated' : 'unchanged'}) with ${count} API source routes (${fnCount} with distinct fnSource)`,

@@ -2855,5 +2855,71 @@ describe('@angular-helpers/ai/providers', () => {
         { role: 'user', content: '{"ok":true}' },
       ]);
     });
+
+    it('supports optional createSessionState and cloneSessionState lifecycle hooks on AiWireDriver', async () => {
+      interface CounterState {
+        lastToken: string | undefined;
+        turns: number;
+      }
+
+      const seenRequests: Array<{ lastToken: string | undefined; turns: number }> = [];
+      let responseCounter = 0;
+
+      const statefulDriver = defineAiProviderDriver<AiBaseHttpProviderConfig, CounterState>({
+        id: 'stateful-custom',
+        streamFormat: 'json',
+        createSessionState: () => ({ lastToken: undefined, turns: 0 }),
+        cloneSessionState: (state) => ({ ...state }),
+        buildRequest: ({ config, sessionState }) => {
+          seenRequests.push({
+            lastToken: sessionState?.lastToken,
+            turns: sessionState?.turns ?? -1,
+          });
+          return {
+            url: `${config.baseUrl ?? 'https://stateful.test'}/chat`,
+            method: 'POST',
+            body: { lastToken: sessionState?.lastToken },
+          };
+        },
+        parseFrame: (frame, _config, sessionState) => {
+          if (typeof frame === 'string') {
+            return null;
+          }
+          const token = typeof frame['token'] === 'string' ? frame['token'] : undefined;
+          if (token && sessionState) {
+            sessionState.lastToken = token;
+            sessionState.turns += 1;
+          }
+          return { text: String(frame['text'] ?? '') };
+        },
+      });
+
+      const mockFetch = vi.fn(async () => {
+        responseCounter += 1;
+        return makeJsonResponse({
+          token: `tok_${responseCounter}`,
+          text: `reply_${responseCounter}`,
+        });
+      });
+
+      const provider = createAiProvider(statefulDriver, {
+        baseUrl: 'https://stateful.test',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession();
+      await session.prompt('turn 1');
+      const cloned = await session.clone();
+      session.destroy();
+
+      await cloned.prompt('cloned turn 2');
+      await cloned.prompt('cloned turn 3');
+
+      expect(seenRequests).toEqual([
+        { lastToken: undefined, turns: 0 },
+        { lastToken: 'tok_1', turns: 1 },
+        { lastToken: 'tok_2', turns: 2 },
+      ]);
+    });
   });
 });

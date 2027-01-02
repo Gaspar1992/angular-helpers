@@ -14,6 +14,7 @@ import type {
 import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
@@ -49,6 +50,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
   const error = signal<unknown>(null);
   const lastTurnUsage = signal<AiTurnUsage | null>(null);
   const cumulativeUsage = signal<AiCumulativeUsage | null>(null);
+  const turnMetadata = createAiTurnMetadata();
 
   let activeAbortController: AbortController | null = null;
   let submitEpoch = 0;
@@ -139,6 +141,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
   function destroy(): void {
     resetUsageMetrics();
+    turnMetadata.reset();
     controller.destroy();
   }
 
@@ -156,6 +159,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     error.set(null);
     status.set('ready');
     resetUsageMetrics();
+    turnMetadata.reset();
     controller.resetSession();
   }
 
@@ -183,6 +187,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       abortController.signal.aborted || myEpoch !== submitEpoch || controller.isDestroyed();
 
     status.set('submitted');
+    turnMetadata.reset();
 
     let session: AiSession | null = null;
     let cleanupEphemeralSession: (() => void) | null = null;
@@ -197,10 +202,14 @@ export function injectStructuredObject<const Schema extends AiSchema>(
         if (!isStale()) {
           usageSynced = true;
           syncUsageMetrics(session);
+          turnMetadata.syncFromSession(session);
         }
       } else if (controller.getActiveSession() === session) {
         usageSynced = true;
         syncUsageMetrics(session);
+        if (!isStale()) {
+          turnMetadata.syncFromSession(session);
+        }
       }
     };
 
@@ -228,13 +237,17 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       }
 
       const responseConstraint = resolveJsonSchemaConstraint(options.schema);
+      const promptOptions = turnMetadata.createPromptOptions(
+        abortController.signal,
+        () => !isStale(),
+      );
 
       if (typeof session.promptStructuredStreaming === 'function') {
         let lastValue: DeepPartial<Output> | undefined;
         for await (const partial of session.promptStructuredStreaming<Output>(
           input,
           responseConstraint,
-          { signal: abortController.signal },
+          promptOptions,
         )) {
           if (isStale()) {
             return undefined;
@@ -263,9 +276,11 @@ export function injectStructuredObject<const Schema extends AiSchema>(
         return validated;
       }
 
-      const rawResult = await session.promptStructured<Output>(input, responseConstraint, {
-        signal: abortController.signal,
-      });
+      const rawResult = await session.promptStructured<Output>(
+        input,
+        responseConstraint,
+        promptOptions,
+      );
 
       if (isStale()) {
         return undefined;
@@ -309,6 +324,8 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     object: object.asReadonly(),
     isLoading,
     status: status.asReadonly(),
+    reasoning: turnMetadata.reasoning,
+    citations: turnMetadata.citations,
     error: error.asReadonly(),
     availability: controller.availability,
     availabilitySettled: controller.availabilitySettled,

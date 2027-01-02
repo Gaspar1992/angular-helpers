@@ -19,6 +19,7 @@
     "mocks",
     "forms",
     "router",
+    "matchers",
     "signals",
     "zoneless"
   ],
@@ -37,6 +38,7 @@
   "exports": {
     ".": "./src/public-api.ts",
     "./forms": "./forms/src/index.ts",
+    "./matchers": "./matchers/src/index.ts",
     "./router": "./router/src/index.ts"
   },
   "publishConfig": {

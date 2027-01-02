@@ -10,6 +10,12 @@ import {
   type WebSocketStatusSnapshot,
 } from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
+import {
+  isRealtimeWorkerResponse,
+  type CloseWebSocketCommand,
+  type ConnectWebSocketCommand,
+  type SendWebSocketCommand,
+} from './realtime-protocol';
 import { startMessagePort } from './start-message-port';
 
 export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
@@ -44,16 +50,18 @@ export class WorkerWebSocketClient {
 
     this.listener = (event: MessageEvent) => {
       const msg = event.data;
-      if (msg && msg.connectionId === this.connectionId) {
-        if (msg.type === 'ws-status') {
-          this.updateStatus({
-            state: msg.state,
-            reconnectAttempts: msg.reconnectAttempts ?? 0,
-            error: msg.error,
-          });
-        } else if (msg.type === 'ws-message') {
-          this.handleIncoming(msg.data);
-        }
+      if (!isRealtimeWorkerResponse(msg) || msg.connectionId !== this.connectionId) {
+        return;
+      }
+
+      if (msg.type === 'ws-status') {
+        this.updateStatus({
+          ...(msg.state !== undefined ? { state: msg.state } : {}),
+          reconnectAttempts: msg.reconnectAttempts ?? 0,
+          ...(msg.error !== undefined ? { error: msg.error } : {}),
+        });
+      } else if (msg.type === 'ws-message') {
+        this.handleIncoming(msg.data);
       }
     };
 
@@ -90,22 +98,24 @@ export class WorkerWebSocketClient {
       id: message.id ?? generateId('ws'),
       timestamp: message.timestamp ?? Date.now(),
     };
-    this.worker.postMessage({
+    const command: SendWebSocketCommand = {
       type: 'send-ws',
       connectionId: this.connectionId,
       data: JSON.stringify(enriched),
-    });
+    };
+    this.worker.postMessage(command);
   }
 
   sendRaw(data: string): void {
     if (this.disposed) {
       throw new Error('WebSocket client is closed');
     }
-    this.worker.postMessage({
+    const command: SendWebSocketCommand = {
       type: 'send-ws',
       connectionId: this.connectionId,
       data,
-    });
+    };
+    this.worker.postMessage(command);
   }
 
   request<TRes = unknown, TReq = unknown>(
@@ -120,10 +130,11 @@ export class WorkerWebSocketClient {
     if (this.disposed) return;
     this.disposed = true;
 
-    this.worker.postMessage({
+    const command: CloseWebSocketCommand = {
       type: 'close-ws',
       connectionId: this.connectionId,
-    });
+    };
+    this.worker.postMessage(command);
 
     this.worker.removeEventListener('message', this.listener as EventListener);
     this.correlation.rejectAllPending(new Error('WebSocket closed'));
@@ -132,7 +143,7 @@ export class WorkerWebSocketClient {
   }
 
   private connect(): void {
-    this.worker.postMessage({
+    const command: ConnectWebSocketCommand = {
       type: 'connect-ws',
       connectionId: this.connectionId,
       url: this.config.url,
@@ -142,7 +153,8 @@ export class WorkerWebSocketClient {
       maxReconnectDelay: this.config.maxReconnectDelay,
       heartbeatInterval: this.config.heartbeatInterval,
       heartbeatMessage: this.config.heartbeatMessage,
-    });
+    };
+    this.worker.postMessage(command);
   }
 
   private handleIncoming(raw: unknown): void {

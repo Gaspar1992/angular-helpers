@@ -1245,4 +1245,100 @@ describe('injectStructuredObject', () => {
     expect(createdDestroys[1]).toHaveBeenCalledTimes(1);
     expect(provider.createSession).toHaveBeenCalledTimes(2);
   });
+
+  it('streams reasoning deltas, accumulates deduplicated citations, syncs unary metadata, and resets on new turns or clear()', async () => {
+    const spanA = {
+      id: 'grounding-0',
+      title: 'Recipes',
+      url: 'https://recipes.example/pasta',
+      snippet: 'Boil water',
+      startIndex: 0,
+      endIndex: 10,
+    };
+    const spanB = {
+      id: 'grounding-0',
+      title: 'Recipes',
+      url: 'https://recipes.example/pasta',
+      snippet: 'Add salt',
+      startIndex: 15,
+      endIndex: 23,
+    };
+
+    const streamingSession: AiSession = {
+      prompt: vi.fn(),
+      promptStreaming: vi.fn(),
+      promptStructured: vi.fn(),
+      promptStructuredStreaming: vi
+        .fn()
+        .mockImplementation(async function* (_input, _schema, opts) {
+          opts?.onReasoningDelta?.('Planning recipe... ');
+          opts?.onCitation?.(spanA);
+          opts?.onCitation?.({ ...spanA });
+          yield { title: 'Pasta' };
+          opts?.onReasoningDelta?.('Validating servings.');
+          opts?.onCitation?.(spanB);
+          yield { title: 'Pasta', servings: 4 };
+        }),
+      destroy: vi.fn(),
+    };
+    const streamingProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: streamingSession,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => streamingProvider))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA, sessionMode: 'stateful' }),
+    );
+
+    expect(structured.reasoning()).toBe('');
+    expect(structured.citations()).toEqual([]);
+
+    await expect(structured.submit('Give me pasta')).resolves.toEqual({
+      title: 'Pasta',
+      servings: 4,
+    });
+    expect(structured.reasoning()).toBe('Planning recipe... Validating servings.');
+    expect(structured.citations()).toEqual([spanA, spanB]);
+
+    structured.clear();
+    expect(structured.reasoning()).toBe('');
+    expect(structured.citations()).toEqual([]);
+
+    // Unary fallback (no promptStructuredStreaming) populates from session metadata
+    TestBed.resetTestingModule();
+    const unaryCitation = { id: 'src-1', title: 'Cookbook', url: 'https://recipes.example/book' };
+    const unarySession: AiSession = {
+      lastTurnReasoning: 'Unary structured reasoning',
+      lastTurnCitations: [unaryCitation],
+      prompt: vi.fn(),
+      promptStreaming: vi.fn(),
+      promptStructured: vi.fn().mockResolvedValue({ title: 'Soup', servings: 2 }),
+      destroy: vi.fn(),
+    };
+    const unaryProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: unarySession,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => unaryProvider))],
+    });
+
+    const unaryStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA, sessionMode: 'stateful' }),
+    );
+
+    await expect(unaryStructured.submit('Give me soup')).resolves.toEqual({
+      title: 'Soup',
+      servings: 2,
+    });
+    expect(unaryStructured.reasoning()).toBe('Unary structured reasoning');
+    expect(unaryStructured.citations()).toEqual([unaryCitation]);
+  });
 });
