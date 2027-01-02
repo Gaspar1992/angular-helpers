@@ -296,13 +296,15 @@ const PROVIDER_DRIVERS = [
             <div class="text-xs font-semibold text-base-content/75">
               Zero-dependency provider drivers (offline-safe in this demo)
             </div>
-            <ul class="list-none p-0 m-0 space-y-1.5">
+            <ul class="list-none p-0 m-0 space-y-2" data-testid="ai-provider-drivers-list">
               @for (driver of providerDrivers; track driver.name) {
                 <li
-                  class="flex items-center justify-between gap-2 rounded-lg border border-base-content/10 bg-base-100/70 px-2.5 py-1.5 text-xs"
+                  class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1 sm:gap-x-2 sm:gap-y-1 rounded-lg border border-base-content/10 bg-base-100/70 px-3 py-2 text-xs"
                 >
-                  <code class="font-mono text-primary truncate">{{ driver.name }}</code>
-                  <span class="text-base-content/65 shrink-0">{{ driver.transport }}</span>
+                  <code class="font-mono text-primary min-w-0 break-words">{{ driver.name }}</code>
+                  <span class="text-base-content/65 min-w-0 break-words">{{
+                    driver.transport
+                  }}</span>
                 </li>
               }
             </ul>
