@@ -139,7 +139,7 @@ interface WorkerJobLog {
                   @if (job.status === 'failed') {
                     <button
                       type="button"
-                      class="btn btn-ghost btn-xs border border-base-content/20"
+                      class="btn btn-ghost btn-xs border border-border-control"
                       [disabled]="runningJobs() > 0"
                       [attr.data-testid]="'core-retry-job-' + job.id"
                       (click)="retryJob(job)"
