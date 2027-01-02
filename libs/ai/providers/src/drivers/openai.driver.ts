@@ -53,7 +53,7 @@ function resolveOpenAiAudioFormat(mimeType: string): string {
   return 'wav';
 }
 
-function serializeOpenAiWireContent(
+export function serializeOpenAiWireContent(
   content: string | readonly AiWireContentPart[],
 ): string | Record<string, unknown>[] {
   if (typeof content === 'string') {
@@ -114,7 +114,7 @@ async function serializeOpenAiParts(
   return blocks;
 }
 
-function serializeOpenAiChatMessageSync(
+export function serializeOpenAiChatMessageSync(
   msg: AiChatMessage,
   normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
 ): Record<string, unknown> {
@@ -146,7 +146,7 @@ function serializeOpenAiChatMessageSync(
   };
 }
 
-async function serializeOpenAiChatMessageAsync(
+export async function serializeOpenAiChatMessageAsync(
   msg: AiChatMessage,
 ): Promise<Record<string, unknown>> {
   if (msg.role !== 'tool' && hasMediaParts(msg.parts)) {
@@ -158,7 +158,7 @@ async function serializeOpenAiChatMessageAsync(
   return serializeOpenAiChatMessageSync(msg);
 }
 
-async function serializeOpenAiPromptMessageAsync(
+export async function serializeOpenAiPromptMessageAsync(
   msg: AiPromptMessage,
 ): Promise<Record<string, unknown>> {
   if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
@@ -173,18 +173,17 @@ async function serializeOpenAiPromptMessageAsync(
   };
 }
 
-function assembleOpenAiRequest(
-  config: OpenAiCompatibleProviderConfig,
+export function buildOpenAiChatCompletionsBody(
+  model: string | undefined,
   serializedMessages: Record<string, unknown>[],
   options: AiSessionOptions,
   samplingOverride: AiWireSampling | undefined,
   tools: readonly AnyAiToolDescriptor[] | undefined,
   responseConstraint: object | undefined,
   stream: boolean,
-): AiWireRequest {
-  const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
+): Record<string, unknown> {
   const body: Record<string, unknown> = {
-    model: config.model,
+    ...(model !== undefined && model.length > 0 ? { model } : {}),
     messages: serializedMessages,
     stream,
     ...(stream ? { stream_options: { include_usage: true } } : {}),
@@ -213,6 +212,29 @@ function assembleOpenAiRequest(
       },
     };
   }
+
+  return body;
+}
+
+function assembleOpenAiRequest(
+  config: OpenAiCompatibleProviderConfig,
+  serializedMessages: Record<string, unknown>[],
+  options: AiSessionOptions,
+  samplingOverride: AiWireSampling | undefined,
+  tools: readonly AnyAiToolDescriptor[] | undefined,
+  responseConstraint: object | undefined,
+  stream: boolean,
+): AiWireRequest {
+  const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
+  const body = buildOpenAiChatCompletionsBody(
+    config.model,
+    serializedMessages,
+    options,
+    samplingOverride,
+    tools,
+    responseConstraint,
+    stream,
+  );
 
   return {
     url: `${baseUrl}/chat/completions`,
@@ -299,9 +321,68 @@ function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
       return 'other';
   }
 }
+export function parseOpenAiWireFrame(
+  frame: string | Record<string, unknown>,
+  contextWindow?: number,
+) {
+  if (typeof frame === 'string') {
+    return null;
+  }
+
+  const choices = Array.isArray(frame['choices']) ? frame['choices'] : [];
+  const firstChoice = choices[0] as Record<string, unknown> | undefined;
+  const delta = firstChoice?.['delta'] as Record<string, unknown> | undefined;
+  const message = firstChoice?.['message'] as Record<string, unknown> | undefined;
+  const text =
+    typeof delta?.['content'] === 'string'
+      ? delta['content']
+      : typeof message?.['content'] === 'string'
+        ? message['content']
+        : undefined;
+
+  const reasoning =
+    typeof delta?.['reasoning_content'] === 'string' && delta['reasoning_content'].length > 0
+      ? delta['reasoning_content']
+      : typeof delta?.['reasoning'] === 'string' && delta['reasoning'].length > 0
+        ? delta['reasoning']
+        : typeof message?.['reasoning_content'] === 'string' &&
+            message['reasoning_content'].length > 0
+          ? message['reasoning_content']
+          : typeof message?.['reasoning'] === 'string' && message['reasoning'].length > 0
+            ? message['reasoning']
+            : undefined;
+
+  const citations: AiCitation[] = [
+    ...parseOpenAiAnnotations(delta?.['annotations']),
+    ...parseOpenAiAnnotations(message?.['annotations']),
+    ...normalizeCitationList(frame['citations']),
+  ];
+
+  const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
+  const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
+  const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
+
+  const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
+  const usage = buildWireUsage({
+    inputTokens:
+      typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined,
+    outputTokens:
+      typeof usageRaw?.['completion_tokens'] === 'number'
+        ? usageRaw['completion_tokens']
+        : undefined,
+    contextUsage:
+      typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined,
+    contextWindow,
+    deriveContextUsageFromTotal: true,
+  });
+
+  return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas, reasoning, citations);
+}
+
 /**
  * Protocol driver for OpenAI-compatible `/v1/chat/completions` SSE endpoints
- * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`).
+ * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Ollama `/v1`).
+ * For Azure OpenAI deployments, use `azureOpenAiWireDriver` / `createAzureOpenAiProvider()`.
  */
 export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderConfig>({
   id: 'openai-compatible',
@@ -335,72 +416,14 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
     });
   },
   parseFrame(frame, config) {
-    if (typeof frame === 'string') {
-      return null;
-    }
-
-    const choices = Array.isArray(frame['choices']) ? frame['choices'] : [];
-    const firstChoice = choices[0] as Record<string, unknown> | undefined;
-    const delta = firstChoice?.['delta'] as Record<string, unknown> | undefined;
-    const message = firstChoice?.['message'] as Record<string, unknown> | undefined;
-    const text =
-      typeof delta?.['content'] === 'string'
-        ? delta['content']
-        : typeof message?.['content'] === 'string'
-          ? message['content']
-          : undefined;
-
-    const reasoning =
-      typeof delta?.['reasoning_content'] === 'string' && delta['reasoning_content'].length > 0
-        ? delta['reasoning_content']
-        : typeof delta?.['reasoning'] === 'string' && delta['reasoning'].length > 0
-          ? delta['reasoning']
-          : typeof message?.['reasoning_content'] === 'string' &&
-              message['reasoning_content'].length > 0
-            ? message['reasoning_content']
-            : typeof message?.['reasoning'] === 'string' && message['reasoning'].length > 0
-              ? message['reasoning']
-              : undefined;
-
-    const citations: AiCitation[] = [
-      ...parseOpenAiAnnotations(delta?.['annotations']),
-      ...parseOpenAiAnnotations(message?.['annotations']),
-      ...normalizeCitationList(frame['citations']),
-    ];
-
-    const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
-    const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
-    const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
-
-    const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
-    const usage = buildWireUsage({
-      inputTokens:
-        typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined,
-      outputTokens:
-        typeof usageRaw?.['completion_tokens'] === 'number'
-          ? usageRaw['completion_tokens']
-          : undefined,
-      contextUsage:
-        typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined,
-      contextWindow: config.contextWindow,
-      deriveContextUsageFromTotal: true,
-    });
-
-    return buildWireChunk(
-      text,
-      toolCalls,
-      usage,
-      finishReason,
-      toolCallDeltas,
-      reasoning,
-      citations,
-    );
+    return parseOpenAiWireFrame(frame, config.contextWindow);
   },
 });
 
 /**
  * Creates an `AiProvider` targeting any OpenAI-compatible `/v1/chat/completions` endpoint
- * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, or Ollama `/v1`).
+ * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, or Ollama `/v1`).
+ * For Azure OpenAI deployments, use `createAzureOpenAiProvider()`.
  */
 export function createOpenAiCompatibleProvider(config: OpenAiCompatibleProviderConfig): AiProvider {
   return createAiProvider(openAiWireDriver, config);
