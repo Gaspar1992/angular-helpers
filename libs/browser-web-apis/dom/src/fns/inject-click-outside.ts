@@ -1,4 +1,12 @@
-import { DOCUMENT, ElementRef, inject, isSignal, NgZone, PLATFORM_ID } from '@angular/core';
+import {
+  DestroyRef,
+  DOCUMENT,
+  ElementRef,
+  inject,
+  isSignal,
+  NgZone,
+  PLATFORM_ID,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
@@ -26,6 +34,10 @@ export interface ClickOutsideOptions extends InjectorOptions {
    * Document event name to listen for. Defaults to `'click'`.
    */
   event?: 'click' | 'pointerdown' | 'mousedown';
+  /**
+   * Detect clicks inside embedded iframes via `window` `blur` focus checks. Defaults to `false`.
+   */
+  detectIframe?: boolean;
 }
 
 function resolveElement(input: ElementInput | null | undefined): Element | null {
@@ -45,6 +57,30 @@ function isInsideElement(
     return true;
   }
   return eventTarget instanceof Node && el.contains(eventTarget);
+}
+
+function getDeepActiveElement(doc: Document): Element | null {
+  let active: Element | null = doc.activeElement ?? null;
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
+  return active;
+}
+
+function getComposedPath(element: Element): EventTarget[] {
+  const path: EventTarget[] = [];
+  let current: Node | null = element;
+  while (current) {
+    path.push(current);
+    if (current.parentNode) {
+      current = current.parentNode;
+    } else if (typeof ShadowRoot !== 'undefined' && current instanceof ShadowRoot) {
+      current = current.host;
+    } else {
+      current = null;
+    }
+  }
+  return path;
 }
 
 function matchesSelector(
@@ -78,14 +114,32 @@ function matchesSelector(
 
 /**
  * Detects clicks outside a target element (supports static elements, `ElementRef`, `Signal`s,
- * ignored elements/selectors, and Shadow DOM via `composedPath()`).
+ * ignored elements/selectors, pointer drag guarding, opt-in iframe detection, and Shadow DOM
+ * via `composedPath()`).
  *
  * Returns a cleanup function to stop listening early and cleans up automatically on destroy.
  * SSR-safe: returns a no-op cleanup function on the server.
  */
 export function injectClickOutside(
   target: ElementInput,
+  handler: (event: MouseEvent | PointerEvent | FocusEvent) => void,
+  options: ClickOutsideOptions & { detectIframe: true },
+): EventListenerCleanup;
+export function injectClickOutside(
+  target: ElementInput,
   handler: (event: MouseEvent | PointerEvent) => void,
+  options?: ClickOutsideOptions & { detectIframe?: false },
+): EventListenerCleanup;
+export function injectClickOutside(
+  target: ElementInput,
+  handler: (event: MouseEvent | PointerEvent | FocusEvent) => void,
+  options?: ClickOutsideOptions,
+): EventListenerCleanup;
+export function injectClickOutside(
+  target: ElementInput,
+  handler:
+    | ((event: MouseEvent | PointerEvent) => void)
+    | ((event: MouseEvent | PointerEvent | FocusEvent) => void),
   options?: ClickOutsideOptions,
 ): EventListenerCleanup {
   return assertInjector(injectClickOutside, options?.injector, () => {
@@ -95,10 +149,32 @@ export function injectClickOutside(
     }
 
     const doc = inject(DOCUMENT);
+    const destroyRef = inject(DestroyRef);
     const ngZone = inject(NgZone, { optional: true });
     const eventName = options?.event ?? 'click';
     const capture = options?.capture ?? true;
     const ignore = options?.ignore;
+    const detectIframe = options?.detectIframe ?? false;
+    const callback = handler as (event: MouseEvent | PointerEvent | FocusEvent) => void;
+
+    let shouldListen = true;
+    let stopped = false;
+    let blurTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const clearBlurTimeout = (): void => {
+      if (blurTimeoutId !== null) {
+        clearTimeout(blurTimeoutId);
+        blurTimeoutId = null;
+      }
+    };
+
+    const invokeHandler = (event: MouseEvent | PointerEvent | FocusEvent): void => {
+      if (ngZone) {
+        ngZone.run(() => callback(event));
+      } else {
+        callback(event);
+      }
+    };
 
     const isIgnored = (eventTarget: EventTarget | null, path: EventTarget[]): boolean => {
       if (!ignore || ignore.length === 0) {
@@ -125,6 +201,13 @@ export function injectClickOutside(
     };
 
     const listener = (event: MouseEvent | PointerEvent): void => {
+      const shouldProcess = shouldListen || event.detail === 0;
+      shouldListen = true;
+
+      if (!shouldProcess) {
+        return;
+      }
+
       const el = resolveElement(target);
       if (!el) {
         return;
@@ -139,16 +222,89 @@ export function injectClickOutside(
         return;
       }
 
-      if (ngZone) {
-        ngZone.run(() => handler(event));
-      } else {
-        handler(event);
-      }
+      invokeHandler(event);
     };
 
-    return injectEventListener(doc, eventName, listener, {
+    const stopMain = injectEventListener(doc, eventName, listener, {
       capture,
       runOutsideAngular: true,
     });
+
+    const stopPointerDown =
+      eventName === 'click'
+        ? injectEventListener(
+            doc,
+            'pointerdown',
+            (event: PointerEvent) => {
+              const el = resolveElement(target);
+              if (!el) {
+                shouldListen = true;
+                return;
+              }
+
+              const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+              shouldListen =
+                !isInsideElement(el, event.target, path) && !isIgnored(event.target, path);
+            },
+            {
+              passive: true,
+              capture,
+              runOutsideAngular: true,
+            },
+          )
+        : null;
+
+    const win = doc.defaultView;
+    const stopWindowBlur =
+      detectIframe && win
+        ? injectEventListener(
+            win,
+            'blur',
+            (event: FocusEvent) => {
+              clearBlurTimeout();
+              blurTimeoutId = setTimeout(() => {
+                blurTimeoutId = null;
+                if (stopped) {
+                  return;
+                }
+
+                const el = resolveElement(target);
+                if (!el) {
+                  return;
+                }
+
+                const activeElement = getDeepActiveElement(doc);
+                if (!activeElement || activeElement.tagName !== 'IFRAME') {
+                  return;
+                }
+
+                const path = getComposedPath(activeElement);
+                if (isInsideElement(el, activeElement, path) || isIgnored(activeElement, path)) {
+                  return;
+                }
+
+                invokeHandler(event);
+              }, 0);
+            },
+            {
+              runOutsideAngular: true,
+            },
+          )
+        : null;
+
+    const stop: EventListenerCleanup = () => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      clearBlurTimeout();
+      stopMain();
+      stopPointerDown?.();
+      stopWindowBlur?.();
+    };
+
+    destroyRef.onDestroy(stop);
+
+    return stop;
   });
 }
