@@ -324,6 +324,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/form-error-summary-signal',
+    description:
+      'Recursively traverses an Angular AbstractControl, FormGroup, FormArray, or FormRecord tree through a single control.events subscription and emits a deterministic, WCAG 2.2 (3.3.1 & 3.3.3) compliant validation error summary with SSR-safe focus helpers.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/unsaved-changes-guard',
+    description:
+      'Tracks unsaved changes from an AbstractControl, Signal<boolean>, or predicate function, registers an SSR-safe browser beforeunload listener with automatic DestroyRef cleanup, and pairs with createUnsavedChangesCanDeactivateGuard for Angular Router protection.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/inject-params',
     description:
       'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, synchronous transform, and defaultValue fallback.',
@@ -382,6 +404,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/core/linked-query-param',
     description:
       'Creates a writable Angular linkedSignal synchronized two-way with a URL query parameter, with microtask write batching, paramToNumber / paramToBoolean parsers, and provideLinkedQueryParamConfig.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-is-active-route',
+    description:
+      'Returns a readonly Signal<boolean> indicating whether a static or reactive route target is currently active via Router.isActive. Updates on NavigationEnd and when tracked signals change.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-breadcrumbs',
+    description:
+      'Traverses the active primary route tree from Router.routerState.root and exposes an ordered, deduplicated breadcrumb trail as a readonly Signal<readonly BreadcrumbItem[]>.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
