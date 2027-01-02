@@ -118,6 +118,9 @@ jobs:
         with:
           node-modules-cache: 'true'
 
+      - name: Generate build-time web metadata and docs source map
+        run: pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web
+
       - name: Verify hero and demo snippets (ngc)
         run: pnpm run verify:snippets
 
