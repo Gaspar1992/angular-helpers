@@ -24,6 +24,11 @@ import {
   type Coordinate,
 } from '@angular-helpers/openlayers/core';
 import type { OverlayPositioning } from '../models/overlay.types';
+import {
+  DEFAULT_POPUP_ARIA_LABEL,
+  focusPopupElement,
+  restoreFocusElement,
+} from '../utils/popup-accessibility';
 
 /**
  * Declarative map popup that projects arbitrary Angular content via `<ng-content>`.
@@ -136,7 +141,7 @@ export class OlPopupComponent {
   readonly closeButton = input<boolean>(false);
 
   /** Accessible label for the popup dialog when `ariaLabelledBy` is not provided. */
-  readonly ariaLabel = input<string>('Map popup');
+  readonly ariaLabel = input<string>(DEFAULT_POPUP_ARIA_LABEL);
 
   /** Optional element id that labels the popup dialog. */
   readonly ariaLabelledBy = input<string | null>(null);
@@ -322,20 +327,13 @@ export class OlPopupComponent {
   }
 
   private focusPopup(): void {
-    const host = this.elementRef.nativeElement;
-    const focusTarget =
-      host.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      ) ?? host;
-    focusTarget.focus();
+    focusPopupElement(this.elementRef.nativeElement);
   }
 
   private restoreFocus(): void {
     const previous = this.previousActiveElement;
     this.previousActiveElement = null;
-    if (previous && previous.isConnected) {
-      previous.focus();
-    }
+    restoreFocusElement(previous, this.elementRef.nativeElement, this.document);
   }
 
   private dispose(): void {
