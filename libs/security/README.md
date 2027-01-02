@@ -4,7 +4,8 @@ Tree-shakable client-side security suite for Angular 20–22 — ReDoS-safe Web 
 
 ## Compatibility
 
-- `@angular-helpers/security`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (main entry point and `/crypto`, `/auth`, `/sanitization`, `/regex`, `/session`, `/forms` never import `@angular/forms/signals`)
+- `@angular-helpers/security`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (main entry point and `/crypto`, `/auth`, `/sanitization`, `/regex`, `/session`, `/forms` never import `@angular/forms/signals` or `@angular/router`)
+- `@angular-helpers/security/router`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional secondary entry point; requires `@angular/router`)
 - `@angular-helpers/security/signal-forms`: Angular `>=21.0.0` (optional secondary entry point; requires `@angular/forms/signals`)
 
 ---
@@ -120,30 +121,32 @@ export class LoginGuardComponent {
 
 ## Core Primitives
 
-| Primitive / Entry Point                  | Domain                | Description                                                                                                                                         |
-| :--------------------------------------- | :-------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities (zero static references to unused services).                                                |
-| `provideSecurityConfig(config?)`         | **Legacy DI**         | Deprecated config-object provider for migrating from legacy `provideSecurity(config)`.                                                              |
-| `injectRateLimiter(options?)`            | **Throttling**        | Zero-config signal-first rate limiter (`tryConsume`, `remaining`, `canExecute`) with scoped DI cleanup.                                             |
-| `injectSessionIdle(config?, options?)`   | **Session**           | Zoneless idle & warning signal monitor with reference-counted multi-consumer owner leases.                                                          |
-| `injectJwt(token, options?)`             | **Auth / Tokens**     | Reactive JWT claims, validity, expiration status, and countdown signals with zero-config DI fallback.                                               |
-| `injectPasswordStrength(pwd, options?)`  | **Auth**              | Reactive `PasswordStrengthResult` `computed()` signal for a password signal or getter.                                                              |
-| `injectSensitiveClipboard(options?)`     | **Clipboard**         | Signal-first secret copy with verified auto-clear (`status`, `busy`, `copy`, `cancelPendingClear`).                                                 |
-| `injectWebAuthn(options?)`               | **Passkeys**          | Signal-first WebAuthn (`isSupported`, `isPlatformAvailable`, `busy`, `error`, `register`, `authenticate`).                                          |
-| `injectHibp(options?)`                   | **Auth / Breach**     | Signal-first k-anonymity HIBP breach check (`result`, `loading`, `isSupported`, `check`, `reset`).                                                  |
-| `injectOAuthPkce(options?)`              | **Auth / OAuth PKCE** | Signal-first RFC 7636 OAuth 2.0 PKCE (`S256`) login URL builder and single-use `sessionStorage` callback validator.                                 |
-| `withBearerToken(getToken, options?)`    | **Auth / HTTP**       | Origin-scoped functional `HttpInterceptorFn` attaching `Authorization: Bearer <token>` only on same-origin or allowlisted origins.                  |
-| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                                                                         |
-| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                                                                       |
-| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                                                                    |
-| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                                                                     |
-| `@angular-helpers/security/crypto`       | **Cryptography**      | `WebCryptoService`, `SecureStorageService`, `SecureMessageService`, and `injectSensitiveClipboard()`.                                               |
-| `@angular-helpers/security/auth`         | **Auth**              | `JwtService`, `WebAuthnService`, `PasswordStrengthService`, `HibpService`, `CsrfService`, `OAuthPkceService`, `withBearerToken()`, and `inject*()`. |
-| `@angular-helpers/security/sanitization` | **XSS Defense**       | `InputSanitizerService`, `SafeHtmlDirective`, `CspService`, and validator core utilities.                                                           |
-| `@angular-helpers/security/regex`        | **ReDoS Defense**     | `RegexSecurityService`, `RegexAnalyzerService`, and `RegexWorkerPoolService`.                                                                       |
-| `@angular-helpers/security/session`      | **Session**           | `SessionIdleService`, `RateLimiterService`, `injectSessionIdle()`, and `injectRateLimiter()`.                                                       |
-| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                                                                     |
-| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks (requires Angular 21+ and `@angular/forms/signals`).                             |
+| Primitive / Entry Point                  | Domain                | Description                                                                                                                                                                      |
+| :--------------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provideSecurity(...features)`           | **DI / Tree-Shaking** | Registers only selected `with*()` security capabilities (zero static references to unused services).                                                                             |
+| `provideSecurityConfig(config?)`         | **Legacy DI**         | Deprecated config-object provider for migrating from legacy `provideSecurity(config)`.                                                                                           |
+| `injectRateLimiter(options?)`            | **Throttling**        | Zero-config signal-first rate limiter (`tryConsume`, `remaining`, `canExecute`) with scoped DI cleanup.                                                                          |
+| `injectSessionIdle(config?, options?)`   | **Session**           | Zoneless idle & warning signal monitor with reference-counted multi-consumer owner leases.                                                                                       |
+| `injectJwt(token, options?)`             | **Auth / Tokens**     | Reactive JWT claims, validity, expiration status, and countdown signals with zero-config DI fallback.                                                                            |
+| `injectPasswordStrength(pwd, options?)`  | **Auth**              | Reactive `PasswordStrengthResult` `computed()` signal for a password signal or getter.                                                                                           |
+| `injectSensitiveClipboard(options?)`     | **Clipboard**         | Signal-first secret copy with verified auto-clear (`status`, `busy`, `copy`, `cancelPendingClear`).                                                                              |
+| `injectWebAuthn(options?)`               | **Passkeys**          | Signal-first WebAuthn (`isSupported`, `isPlatformAvailable`, `busy`, `error`, `register`, `authenticate`).                                                                       |
+| `injectHibp(options?)`                   | **Auth / Breach**     | Signal-first k-anonymity HIBP breach check (`result`, `loading`, `isSupported`, `check`, `reset`).                                                                               |
+| `injectOAuthPkce(options?)`              | **Auth / OAuth PKCE** | Signal-first RFC 7636 OAuth 2.0 PKCE (`S256`) login URL builder and single-use `sessionStorage` callback validator.                                                              |
+| `withBearerToken(getToken, options?)`    | **Auth / HTTP**       | Origin-scoped functional `HttpInterceptorFn` attaching `Authorization: Bearer <token>` only on same-origin or allowlisted origins.                                               |
+| `withTokenRefresh(options)`              | **Auth / HTTP**       | Single-flight `401` token refresh `HttpInterceptorFn` with concurrent request queuing, retry cap, `BYPASS_TOKEN_REFRESH`, and SSR policies.                                      |
+| `RegexSecurityService`                   | **ReDoS Defense**     | Evaluates regex patterns in an isolated Web Worker with timeout protection.                                                                                                      |
+| `WebCryptoService`                       | **Cryptography**      | Native AES-GCM encryption, SHA-256 hashing, and HMAC signing.                                                                                                                    |
+| `InputSanitizerService`                  | **XSS Defense**       | Allowlist HTML/URL sanitization.                                                                                                                                                 |
+| `PasswordStrengthService`                | **Auth**              | NIST-aligned entropy scoring and breach checks (`HibpService`).                                                                                                                  |
+| `@angular-helpers/security/crypto`       | **Cryptography**      | `WebCryptoService`, `SecureStorageService`, `SecureMessageService`, and `injectSensitiveClipboard()`.                                                                            |
+| `@angular-helpers/security/auth`         | **Auth**              | `JwtService`, `WebAuthnService`, `PasswordStrengthService`, `HibpService`, `CsrfService`, `OAuthPkceService`, `withBearerToken()`, `withTokenRefresh()`, and `inject*()`.        |
+| `@angular-helpers/security/sanitization` | **XSS Defense**       | `InputSanitizerService`, `SafeHtmlDirective`, `CspService`, and validator core utilities.                                                                                        |
+| `@angular-helpers/security/regex`        | **ReDoS Defense**     | `RegexSecurityService`, `RegexAnalyzerService`, and `RegexWorkerPoolService`.                                                                                                    |
+| `@angular-helpers/security/session`      | **Session**           | `SessionIdleService`, `RateLimiterService`, `injectSessionIdle()`, and `injectRateLimiter()`.                                                                                    |
+| `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                                                                                                  |
+| `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks (requires Angular 21+ and `@angular/forms/signals`).                                                          |
+| `@angular-helpers/security/router`       | **Router Guards**     | Optional functional `CanActivateFn` / `CanMatchFn` guards (`authGuard`, `authMatchGuard`, `roleGuard`, `roleMatchGuard`) and `sanitizeReturnUrl()` (requires `@angular/router`). |
 
 ### OAuth 2.0 PKCE & Origin-Scoped Bearer Token Interceptor (Unreleased)
 

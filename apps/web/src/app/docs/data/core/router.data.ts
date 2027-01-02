@@ -282,4 +282,90 @@ export class CatalogComponent {
   }
 }`,
   },
+  {
+    id: 'inject-is-active-route',
+    name: 'injectIsActiveRoute',
+    symbolKind: 'function',
+    description:
+      'Returns a readonly `Signal<boolean>` indicating whether a static or reactive route target is currently active via `Router.isActive`. Updates on `NavigationEnd` and when tracked signals change.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-breadcrumbs', 'inject-navigation-end', 'inject-params'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Suitable for zoneless navigation indicators and [attr.aria-current]="isActive() ? \'page\' : null".',
+      'When Router is absent (e.g. under SSR or isolated unit tests), returns a stable readonly signal holding false.',
+    ],
+    methods: [
+      {
+        name: 'injectIsActiveRoute',
+        signature:
+          'injectIsActiveRoute(target: ActiveRouteTargetInput, options?: InjectIsActiveRouteOptions): Signal<boolean>',
+        description:
+          'Returns a readonly signal tracking whether the target URL, command array, or UrlTree is active.',
+        returns: 'Signal<boolean>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectIsActiveRoute } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-nav-link',
+  template: \`
+    <a [attr.aria-current]="isActive() ? 'page' : null">Dashboard</a>
+  \`,
+})
+export class NavLinkComponent {
+  readonly isActive = injectIsActiveRoute('/dashboard', { exact: true });
+}`,
+  },
+  {
+    id: 'inject-breadcrumbs',
+    name: 'injectBreadcrumbs',
+    symbolKind: 'function',
+    description:
+      'Traverses the active primary route tree from `Router.routerState.root` and exposes an ordered, deduplicated breadcrumb trail as a readonly `Signal<readonly BreadcrumbItem[]>`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-is-active-route', 'inject-route-data', 'inject-navigation-end'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
+      'Only the final breadcrumb item has isCurrent: true for direct binding to aria-current="page".',
+      'When Router is absent (e.g. under SSR or isolated unit tests), returns a stable readonly signal holding [].',
+    ],
+    methods: [
+      {
+        name: 'injectBreadcrumbs',
+        signature:
+          'injectBreadcrumbs(options?: InjectBreadcrumbsOptions): Signal<readonly BreadcrumbItem[]>',
+        description:
+          'Returns a readonly signal emitting the active breadcrumb trail across primary routes.',
+        returns: 'Signal<readonly BreadcrumbItem[]>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectBreadcrumbs } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-breadcrumbs',
+  template: \`
+    <nav aria-label="Breadcrumb">
+      @for (item of breadcrumbs(); track item.url) {
+        <span [attr.aria-current]="item.isCurrent ? 'page' : null">{{ item.label }}</span>
+      }
+    </nav>
+  \`,
+})
+export class BreadcrumbsComponent {
+  readonly breadcrumbs = injectBreadcrumbs({ root: 'Home', fallbackToTitle: true });
+}`,
+  },
 ];

@@ -451,7 +451,7 @@ importers:
         version: 22.3.1(fb85245d65f409484ed58a52c0d192a2)
       '@angular/cli':
         specifier: 'catalog:'
-        version: 22.3.1(@types/node@24.19.4)(chokidar@6.0.0)
+        version: 22.3.1(@types/node@24.19.4)(chokidar@6.0.1)
       '@angular/compiler-cli':
         specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(typescript@6.0.3)
@@ -716,6 +716,9 @@ importers:
       '@angular/platform-browser':
         specifier: 22.3.3
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@angular/router':
+        specifier: 22.3.3
+        version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       rxjs:
         specifier: ^7.0.0 || ^8.0.0
         version: 7.8.2
@@ -7727,7 +7730,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  '@angular/cli@22.3.1(@types/node@24.19.4)(chokidar@6.0.0)':
+  '@angular/cli@22.3.1(@types/node@24.19.4)(chokidar@6.0.1)':
     dependencies:
       '@angular-devkit/architect': 0.2203.1(chokidar@6.0.1)
       '@angular-devkit/core': 22.3.1(chokidar@6.0.0)

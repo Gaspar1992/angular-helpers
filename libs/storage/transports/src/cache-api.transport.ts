@@ -8,8 +8,10 @@ import {
   missingSerializerError,
   NOOP_STORAGE_LOGGER,
   serializeWithStrategies,
+  STORAGE_COMPRESSION,
   STORAGE_CRYPTO,
   STORAGE_SERIALIZERS,
+  type StorageCompressionStrategy,
   type StorageCryptoStrategy,
   type StorageLogger,
   type StorageSerializerStrategy,
@@ -26,6 +28,7 @@ export class CacheApiTransport implements StorageTransport {
   >();
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly compression?: StorageCompressionStrategy;
 
   constructor(
     private readonly secretPassphrase?: string,
@@ -35,10 +38,12 @@ export class CacheApiTransport implements StorageTransport {
     if (strategies) {
       this.crypto = strategies.crypto;
       this.serializers = strategies.serializers;
+      this.compression = strategies.compression;
     } else {
       try {
         this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
         this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+        this.compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
       } catch {
         // Instantiated outside an Angular injection context
       }
@@ -189,6 +194,10 @@ export class CacheApiTransport implements StorageTransport {
         plainText = await response.text();
       }
 
+      if (this.compression) {
+        plainText = await this.compression.decompress(plainText);
+      }
+
       return await deserializeWithStrategies<T>(
         plainText,
         serializerName,
@@ -230,6 +239,9 @@ export class CacheApiTransport implements StorageTransport {
         this.serializers,
         'CacheApiTransport',
       );
+      if (this.compression) {
+        payload = await this.compression.compress(payload);
+      }
       if (encryptData) {
         const passphrase = options?.passphrase ?? this.secretPassphrase;
         if (!passphrase) throw new Error('Encryption passphrase not provided');
@@ -346,6 +358,9 @@ export class CacheApiTransport implements StorageTransport {
             this.serializers,
             'CacheApiTransport',
           );
+          if (this.compression) {
+            payload = await this.compression.compress(payload);
+          }
           if (encryptData) {
             payload = await this.crypto!.encrypt(payload, resolvedPassphrase!);
           }
