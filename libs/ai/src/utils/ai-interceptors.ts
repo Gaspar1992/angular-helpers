@@ -74,7 +74,8 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-function invokeInContext<T>(injector: Injector | null | undefined, fn: () => T): T {
+/** @internal */
+export function invokeInContext<T>(injector: Injector | null | undefined, fn: () => T): T {
   if (injector) {
     return runInInjectionContext(injector, fn);
   }
