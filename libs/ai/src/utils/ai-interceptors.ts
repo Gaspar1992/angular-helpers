@@ -208,6 +208,7 @@ export function wrapAiSessionWithInterceptors(
   }
 
   let shortCircuitUsage: AiTurnUsage | undefined;
+  let lastTurnWasShortCircuited = false;
 
   const createRequest = (
     operation: AiInterceptorOperation,
@@ -244,6 +245,7 @@ export function wrapAiSessionWithInterceptors(
       if (index >= interceptors.length) {
         providerInvoked = true;
         shortCircuitUsage = undefined;
+        lastTurnWasShortCircuited = false;
         try {
           return Promise.resolve(terminal(currentRequest));
         } catch (err) {
@@ -265,6 +267,7 @@ export function wrapAiSessionWithInterceptors(
     return dispatch(0, initialRequest).then((value) => {
       if (!providerInvoked) {
         shortCircuitUsage = { durationMs: 0 };
+        lastTurnWasShortCircuited = true;
       }
       return value as T;
     });
@@ -283,6 +286,7 @@ export function wrapAiSessionWithInterceptors(
       if (index >= interceptors.length) {
         providerInvoked = true;
         shortCircuitUsage = undefined;
+        lastTurnWasShortCircuited = false;
         if (currentRequest.signal?.aborted) {
           return emptyAsyncIterable();
         }
@@ -320,6 +324,7 @@ export function wrapAiSessionWithInterceptors(
           await iterator.return?.();
           if (completed && !providerInvoked && !initialRequest.signal?.aborted) {
             shortCircuitUsage = { durationMs: 0, timeToFirstTokenMs: 0 };
+            lastTurnWasShortCircuited = true;
           }
         }
       },
@@ -352,10 +357,10 @@ export function wrapAiSessionWithInterceptors(
       return baseSession.finishReason;
     },
     get lastTurnReasoning(): string | undefined {
-      return baseSession.lastTurnReasoning;
+      return lastTurnWasShortCircuited ? undefined : baseSession.lastTurnReasoning;
     },
     get lastTurnCitations(): readonly AiCitation[] | undefined {
-      return baseSession.lastTurnCitations;
+      return lastTurnWasShortCircuited ? undefined : baseSession.lastTurnCitations;
     },
 
     prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {
