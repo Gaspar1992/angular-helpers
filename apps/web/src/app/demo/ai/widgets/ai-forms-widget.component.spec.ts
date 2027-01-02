@@ -56,4 +56,91 @@ describe('AiFormsWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('uses aria-disabled on autofill/completion triggers and hands focus off when preview/completion buttons unmount', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiFormsWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiFormsWidgetComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const autofillBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-forms-autofill-btn"]',
+      )!;
+      autofillBtn.focus();
+      autofillBtn.click();
+      fixture.detectChanges();
+
+      expect(autofillBtn.disabled).toBe(false);
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ai-forms-apply-btn"]')).toBeTruthy();
+      });
+
+      // Applying preview mounts Revert Snapshot while keeping Apply mounted and focused
+      const applyBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-forms-apply-btn"]')!;
+      applyBtn.focus();
+      applyBtn.click();
+      fixture.detectChanges();
+
+      const revertBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-forms-revert-btn"]',
+      )!;
+      expect(revertBtn).toBeTruthy();
+      expect(document.activeElement).toBe(applyBtn);
+
+      // Reverting unmounts Revert Snapshot and hands focus to Stream Autofill Preview
+      revertBtn.focus();
+      revertBtn.click();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="ai-forms-revert-btn"]')).toBeNull();
+      expect(document.activeElement).toBe(autofillBtn);
+
+      // Clicking Discard unmounts Discard and hands focus back to Stream Autofill Preview
+      const discardBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-forms-discard-btn"]',
+      )!;
+      expect(discardBtn).toBeTruthy();
+      discardBtn.focus();
+      discardBtn.click();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="ai-forms-discard-btn"]')).toBeNull();
+      expect(document.activeElement).toBe(autofillBtn);
+
+      // Trigger inline bio completion and verify Dismiss hands focus to #ai-forms-bio-input
+      const completeBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-forms-complete-btn"]',
+      )!;
+      const bioInput = host.querySelector<HTMLTextAreaElement>('#ai-forms-bio-input')!;
+      completeBtn.focus();
+      completeBtn.click();
+      expect(completeBtn.disabled).toBe(false);
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ai-forms-dismiss-completion-btn"]')).toBeTruthy();
+      });
+
+      const dismissCompletionBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-forms-dismiss-completion-btn"]',
+      )!;
+      dismissCompletionBtn.focus();
+      dismissCompletionBtn.click();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="ai-forms-completion-banner"]')).toBeNull();
+      expect(document.activeElement).toBe(bioInput);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
+  });
 });

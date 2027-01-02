@@ -1,4 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  FocusHandoffDirective,
+  type FocusHandoffTarget,
+} from '../../shared/directives/focus-handoff.directive';
 
 export type DemoBannerTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -26,6 +30,7 @@ const TONE_ICONS: Record<DemoBannerTone, string> = {
 @Component({
   selector: 'app-demo-status-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusHandoffDirective],
   template: `
     <div
       class="demo-status-banner rounded-xl border px-4 py-3 text-xs flex items-start justify-between gap-3"
@@ -71,6 +76,9 @@ const TONE_ICONS: Record<DemoBannerTone, string> = {
               type="button"
               class="btn btn-xs btn-ghost btn-square"
               aria-label="Dismiss message"
+              [appFocusHandoff]="dismissFocusTarget()"
+              [appFocusHandoffContainer]="dismissContainerSelectors"
+              appFocusHandoffFallback="#main-content"
               (click)="dismiss.emit()"
             >
               <span aria-hidden="true">✕</span>
@@ -106,9 +114,17 @@ export class DemoStatusBannerComponent {
   readonly retryLabel = input<string>('');
   readonly retryDisabled = input<boolean>(false);
   readonly testId = input<string>('');
+  readonly dismissFocusTarget = input<FocusHandoffTarget>(null);
 
   readonly dismiss = output<void>();
   readonly retry = output<void>();
+
+  protected readonly dismissContainerSelectors: readonly string[] = [
+    '[role="tabpanel"]',
+    '.demo-viewer-card',
+    '.card',
+    'section',
+  ];
 
   protected readonly ariaRole = computed(() => (this.tone() === 'error' ? 'alert' : 'status'));
   protected readonly ariaLive = computed(() => (this.tone() === 'error' ? 'assertive' : 'polite'));

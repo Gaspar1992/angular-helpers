@@ -80,4 +80,57 @@ describe('AiTelemetryWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('uses aria-disabled with click guards on telemetry run buttons and retains keyboard focus while running', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiTelemetryWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiTelemetryWidgetComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const streamBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-telemetry-stream-btn"]',
+      )!;
+      const structuredBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-telemetry-structured-btn"]',
+      )!;
+      const redactBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-telemetry-redact-btn"]',
+      )!;
+
+      streamBtn.focus();
+      expect(document.activeElement).toBe(streamBtn);
+
+      streamBtn.click();
+      fixture.detectChanges();
+
+      // While running, buttons use aria-disabled="true" (never native disabled) and keep focus
+      expect(streamBtn.disabled).toBe(false);
+      expect(streamBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(structuredBtn.disabled).toBe(false);
+      expect(structuredBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(redactBtn.disabled).toBe(false);
+      expect(redactBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(streamBtn);
+
+      // Guarded click while running must be prevented
+      const guardedClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+      structuredBtn.dispatchEvent(guardedClick);
+      expect(guardedClick.defaultPrevented).toBe(true);
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(streamBtn.getAttribute('aria-disabled')).toBeNull();
+      });
+      expect(document.activeElement).toBe(streamBtn);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
+  });
 });
