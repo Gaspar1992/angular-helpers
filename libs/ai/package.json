@@ -25,6 +25,8 @@
     "forms",
     "rag",
     "embeddings",
+    "webgpu",
+    "proofreader",
     "signals",
     "ssr"
   ],
@@ -49,7 +51,8 @@
     "./mcp": "./mcp/src/index.ts",
     "./adk": "./adk/src/index.ts",
     "./forms": "./forms/src/index.ts",
-    "./rag": "./rag/src/index.ts"
+    "./rag": "./rag/src/index.ts",
+    "./webgpu": "./webgpu/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
@@ -67,6 +70,8 @@
     "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@angular/forms": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@google/adk": "^2.7.0",
+    "@huggingface/transformers": ">=3.0.0",
+    "@mlc-ai/web-llm": ">=0.2.0",
     "express": "^4.21.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
@@ -74,6 +79,12 @@
       "optional": true
     },
     "@google/adk": {
+      "optional": true
+    },
+    "@huggingface/transformers": {
+      "optional": true
+    },
+    "@mlc-ai/web-llm": {
       "optional": true
     },
     "express": {
