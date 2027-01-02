@@ -23,22 +23,6 @@ export const DEFAULT_MAX_OPEN_PRS = 50;
  */
 export const KNOWN_COLLATERAL_PATHS = [
   {
-    path: 'apps/web/src/app/core/config/packages.generated.ts',
-    reason:
-      'Generated package metadata (frequently drifts from stale main branches; only modify alongside package metadata or generator changes).',
-    isExpectedInPr(allPaths) {
-      if (allPaths.every((p) => p === 'apps/web/src/app/core/config/packages.generated.ts')) {
-        return true;
-      }
-      return allPaths.some(
-        (p) =>
-          p === 'scripts/generate-package-metadata.ts' ||
-          p === 'scripts/generate-package-registry.ts' ||
-          /^libs\/[^/]+\/package\.json$/.test(p),
-      );
-    },
-  },
-  {
     path: 'scripts/publish-packages.mjs',
     reason:
       'Release script (frequently drifts from stale main branches and defeats CI path scoping by triggering run_full=true).',
@@ -756,7 +740,7 @@ export function formatHygieneSummaryMarkdown(
   if (analysis.hasDrift) {
     lines.push('### How to Resolve', '');
     lines.push(
-      '1. **Strip collateral `main` fixes**: Do not piggyback unrelated flaky test edits, lint/import fixes, generated metadata (`packages.generated.ts`), or release script changes onto feature PRs. Revert collateral files (`git checkout origin/main -- <path>`) and rebase onto `main`, or open a single dedicated fix PR.',
+      '1. **Strip collateral `main` fixes**: Do not piggyback unrelated flaky test edits, lint/import fixes, or release script changes onto feature PRs. Revert collateral files (`git checkout origin/main -- <path>`) and rebase onto `main`, or open a single dedicated fix PR.',
     );
     lines.push(
       '2. **Coordinate overlapping PRs**: Batch small concurrent `apps/web` PRs (< 200 LOC) on the same UI surface using `node scripts/group-pr-blocks.mjs`, or merge sequentially following the `mergeAfter` order above.',

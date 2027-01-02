@@ -15,11 +15,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { DEMO_REGISTRY } from '../apps/web/src/app/demo/shared/demo-registry';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
+import { generatePackageMetadata } from './generate-package-metadata.ts';
 import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { NON_TS_DOC_LIBRARIES, assertSnippetLibraryCoverage } from './lib/snippet-coverage.ts';
+
+// Ensure build-time generated package metadata exists before importing web config modules
+// that depend on packages.generated.ts (keeps fresh checkouts working with zero manual steps).
+generatePackageMetadata();
+
+const { HOME_CODE_TABS } = await import('../apps/web/src/app/home/config/home.config');
 
 const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
 
