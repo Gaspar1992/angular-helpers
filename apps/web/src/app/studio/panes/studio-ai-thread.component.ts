@@ -142,6 +142,7 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
             <p class="font-semibold m-0 mb-1">Workspace &amp; docs tools ready:</p>
             <ul class="m-0 pl-4 space-y-0.5">
               <li><code>search_angular_helpers_docs</code> — real Angular Helpers docs RAG</li>
+              <li><code>open_angular_helpers_doc</code> — open any doc page in a pane</li>
               <li><code>search_workspace_docs</code> — search workspace notes</li>
               <li><code>create_document</code> — add a Markdown note</li>
               <li>

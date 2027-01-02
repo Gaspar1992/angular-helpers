@@ -165,7 +165,7 @@ const STUDIO_BASEMAP_ID = 'studio-basemap';
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      class="font-semibold text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                      class="justify-start font-semibold text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                       (click)="workspace.focusMapPin(pin.id)"
                     >
                       {{ pin.title }}

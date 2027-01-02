@@ -208,4 +208,45 @@ describe('StudioComponent', () => {
     cmp.resetLayout();
     expect(workspace.panes().length).toBe(2);
   });
+
+  it('orders Activity Bar as Chats -> Docs -> Items and filters documentation', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const activityButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('nav[aria-label="Activity bar"] button'),
+    ).map((el) => (el as HTMLElement).getAttribute('data-testid'));
+    expect(activityButtons).toEqual(['activity-chats', 'activity-docs', 'activity-explorer']);
+
+    cmp.activateView('docs');
+    fixture.detectChanges();
+    expect(workspace.sidebarView()).toBe('docs');
+    expect(cmp.sidebarAriaLabel()).toBe('Angular Helpers Docs sidebar');
+
+    cmp.docsFilter.set('openlayers');
+    fixture.detectChanges();
+    expect(cmp.filteredDocsLibs().some((lib) => lib.id === 'openlayers')).toBe(true);
+    expect(fixture.nativeElement.querySelectorAll('[data-doc-section]').length).toBeGreaterThan(0);
+
+    // Filter by section title directly
+    cmp.docsFilter.set('Built-in AI Tasks');
+    fixture.detectChanges();
+    const aiLib = cmp.filteredDocsLibs().find((lib) => lib.id === 'ai');
+    expect(aiLib).toBeDefined();
+    expect(aiLib?.sections.map((s) => s.title)).toContain('Built-in AI Tasks');
+    expect(
+      fixture.nativeElement.querySelector('[data-doc-section="Built-in AI Tasks"]'),
+    ).not.toBeNull();
+
+    cmp.docsFilter.set('zzz-no-match-xyz');
+    fixture.detectChanges();
+    expect(cmp.filteredDocsLibs().length).toBe(0);
+
+    workspace.openItem('docs', '/docs/ai');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-studio-docs-viewer-pane')).not.toBeNull();
+    expect(cmp.tabKindBadge('docs')).toBe('DOCS');
+  });
 });

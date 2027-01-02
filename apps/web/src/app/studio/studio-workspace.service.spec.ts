@@ -295,4 +295,34 @@ describe('StudioWorkspaceService', () => {
     service.deleteChatThread(service.chatThreads()[0].id);
     expect(service.chatThreads().length).toBe(1);
   });
+
+  it('resolves Angular Helpers doc routes and opens docs in-pane via AI tools', async () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    expect(service.resolveDocRoute('ai')?.route).toBe('/docs/ai');
+    expect(service.resolveDocRoute('@angular-helpers/openlayers')?.route).toBe('/docs/openlayers');
+    expect(service.resolveDocRoute('   ')).toBeNull();
+    expect(service.resolveDocRoute('nonexistent-xyz-package')).toBeNull();
+
+    service.activateSidebarView('docs');
+    expect(service.sidebarView()).toBe('docs');
+
+    const tools = createStudioTools(service);
+    const openDocTool = tools.find((t) => t.name === 'open_angular_helpers_doc')!;
+    const openedDefault = (await openDocTool.execute({})) as { opened: boolean; route: string };
+    expect(openedDefault.opened).toBe(true);
+    expect(openedDefault.route).toBe('/docs/ai');
+
+    const missing = (await openDocTool.execute({ query: 'nonexistent-xyz-package' })) as {
+      opened: boolean;
+    };
+    expect(missing.opened).toBe(false);
+
+    const openPaneTool = tools.find((t) => t.name === 'open_workspace_pane')!;
+    const openedViaPane = (await openPaneTool.execute({ kind: 'docs', query: 'yjs' })) as {
+      opened: boolean;
+      kind: string;
+    };
+    expect(openedViaPane.opened).toBe(true);
+    expect(openedViaPane.kind).toBe('docs');
+  });
 });

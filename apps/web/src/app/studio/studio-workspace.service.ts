@@ -8,6 +8,8 @@ import {
 import { injectStorageSignal } from '@angular-helpers/storage';
 import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
 import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { PACKAGES } from '../core/config/packages.data';
+import { DOCS_NAV_LIBRARIES } from '../docs/config/docs-nav.data';
 import { buildAngularHelpersKnowledgeEntries } from './studio-docs-knowledge';
 import type {
   StudioChatThread,
@@ -89,7 +91,12 @@ export function parseTabId(tabId: string): { kind: StudioItemKind; itemId: strin
   const kind = tabId.slice(0, separator);
   const itemId = tabId.slice(separator + 1);
   if (
-    (kind === 'doc' || kind === 'list' || kind === 'ai' || kind === 'map' || kind === 'form') &&
+    (kind === 'doc' ||
+      kind === 'list' ||
+      kind === 'ai' ||
+      kind === 'map' ||
+      kind === 'form' ||
+      kind === 'docs') &&
     itemId.length > 0
   ) {
     return { kind, itemId };
@@ -340,6 +347,14 @@ export class StudioWorkspaceService {
             itemId: STUDIO_FORM_ITEM_ID,
             title: 'AI Field Report',
           });
+        } else if (parsed.kind === 'docs') {
+          const resolved = this.resolveDocRoute(parsed.itemId);
+          map.set(tabId, {
+            id: tabId,
+            kind: 'docs',
+            itemId: parsed.itemId,
+            title: resolved?.title ?? parsed.itemId.split('/').pop() ?? 'Docs',
+          });
         } else if (parsed.kind === 'doc') {
           const doc = docsById.get(parsed.itemId);
           if (doc) {
@@ -557,6 +572,53 @@ export class StudioWorkspaceService {
 
   getListById(id: string): StudioTaskList | undefined {
     return this.lists().find((l) => l.id === id);
+  }
+
+  resolveDocRoute(query: string): { readonly route: string; readonly title: string } | null {
+    const trimmed = query.trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+
+    for (const lib of DOCS_NAV_LIBRARIES) {
+      if (lib.overviewRoute.toLowerCase() === lower || lib.id.toLowerCase() === lower) {
+        return { route: lib.overviewRoute, title: lib.label };
+      }
+      for (const section of lib.sections) {
+        for (const item of section.items) {
+          if (item.route.toLowerCase() === lower || item.label.toLowerCase() === lower) {
+            return { route: item.route, title: item.label };
+          }
+        }
+      }
+    }
+
+    for (const pkg of PACKAGES) {
+      if (
+        pkg.name.toLowerCase() === lower ||
+        pkg.npmPackage.toLowerCase() === lower ||
+        pkg.title?.toLowerCase() === lower
+      ) {
+        return { route: pkg.docsLink, title: pkg.npmPackage };
+      }
+    }
+
+    for (const lib of DOCS_NAV_LIBRARIES) {
+      if (lib.label.toLowerCase().includes(lower) || lib.id.toLowerCase().includes(lower)) {
+        return { route: lib.overviewRoute, title: lib.label };
+      }
+      for (const section of lib.sections) {
+        for (const item of section.items) {
+          if (
+            item.label.toLowerCase().includes(lower) ||
+            item.route.toLowerCase().includes(lower)
+          ) {
+            return { route: item.route, title: item.label };
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
   addMapPin(input: {

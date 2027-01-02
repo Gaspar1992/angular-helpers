@@ -1,4 +1,4 @@
-export type StudioItemKind = 'doc' | 'list' | 'ai' | 'map' | 'form';
+export type StudioItemKind = 'doc' | 'list' | 'ai' | 'map' | 'form' | 'docs';
 
 export interface StudioDocument {
   readonly id: string;
@@ -39,7 +39,7 @@ export interface StudioPane {
 
 export type StudioSplitDirection = 'horizontal' | 'vertical';
 
-export type StudioSidebarView = 'explorer' | 'chats';
+export type StudioSidebarView = 'chats' | 'docs' | 'explorer';
 
 export type StudioDropZone = 'center' | 'split-left' | 'split-right';
 

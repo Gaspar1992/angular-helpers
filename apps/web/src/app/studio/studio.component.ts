@@ -11,9 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { injectLiveAnnouncer } from '@angular-helpers/browser-web-apis/a11y';
+import { DOCS_NAV_LIBRARIES } from '../docs/config/docs-nav.data';
 import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
 import { StudioAiPaneComponent } from './panes/studio-ai-pane.component';
 import { StudioDocPaneComponent } from './panes/studio-doc-pane.component';
+import { StudioDocsViewerPaneComponent } from './panes/studio-docs-viewer-pane.component';
 import { StudioFormPaneComponent } from './panes/studio-form-pane.component';
 import { StudioListPaneComponent } from './panes/studio-list-pane.component';
 import { StudioMapPaneComponent } from './panes/studio-map-pane.component';
@@ -28,7 +30,13 @@ import {
   STUDIO_SIDEBAR_MIN_PX,
   StudioWorkspaceService,
 } from './studio-workspace.service';
-import type { StudioDropZone, StudioItemKind, StudioPane, StudioTab } from './studio.models';
+import type {
+  StudioDropZone,
+  StudioItemKind,
+  StudioPane,
+  StudioSidebarView,
+  StudioTab,
+} from './studio.models';
 
 interface DraggedTabState {
   readonly paneId: string;
@@ -48,6 +56,7 @@ interface DropPreviewState {
     ScrollableRegionDirective,
     StudioTruncatedTitleDirective,
     StudioDocPaneComponent,
+    StudioDocsViewerPaneComponent,
     StudioListPaneComponent,
     StudioAiPaneComponent,
     StudioMapPaneComponent,
@@ -117,19 +126,6 @@ interface DropPreviewState {
         >
           <button
             type="button"
-            data-testid="activity-explorer"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
-            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
-            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')"
-            [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
-            aria-controls="studio-explorer-sidebar"
-            (click)="activateView('explorer')"
-          >
-            <span aria-hidden="true">📁</span>
-            <span class="text-[10px] leading-none">Items</span>
-          </button>
-          <button
-            type="button"
             data-testid="activity-chats"
             class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
             [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
@@ -141,6 +137,32 @@ interface DropPreviewState {
             <span aria-hidden="true">✨</span>
             <span class="text-[10px] leading-none">Chats</span>
           </button>
+          <button
+            type="button"
+            data-testid="activity-docs"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')"
+            [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            aria-controls="studio-explorer-sidebar"
+            (click)="activateView('docs')"
+          >
+            <span aria-hidden="true">📚</span>
+            <span class="text-[10px] leading-none">Docs</span>
+          </button>
+          <button
+            type="button"
+            data-testid="activity-explorer"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')"
+            [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            aria-controls="studio-explorer-sidebar"
+            (click)="activateView('explorer')"
+          >
+            <span aria-hidden="true">📁</span>
+            <span class="text-[10px] leading-none">Items</span>
+          </button>
         </nav>
 
         @if (workspace.sidebarOpen()) {
@@ -148,162 +170,262 @@ interface DropPreviewState {
             id="studio-explorer-sidebar"
             class="w-full shrink-0 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 flex flex-col min-h-0 overflow-hidden lg:w-[var(--studio-sidebar-w)]"
             [style.--studio-sidebar-w.px]="workspace.sidebarWidth()"
-            [attr.aria-label]="
-              workspace.sidebarView() === 'explorer' ? 'Workspace explorer' : 'AI Chats sidebar'
-            "
+            [attr.aria-label]="sidebarAriaLabel()"
           >
-            @if (workspace.sidebarView() === 'explorer') {
-              <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto">
-                <section class="p-2.5 border-b border-base-300">
-                  <div class="flex items-center justify-between mb-1.5">
+            @switch (workspace.sidebarView()) {
+              @case ('explorer') {
+                <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto">
+                  <section class="p-2.5 border-b border-base-300">
+                    <div class="flex items-center justify-between mb-1.5">
+                      <h2
+                        class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                      >
+                        Documents
+                      </h2>
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                        aria-label="Create new document"
+                        (click)="createNewDoc()"
+                      >
+                        + Doc
+                      </button>
+                    </div>
+                    <ul class="m-0 p-0 list-none space-y-0.5">
+                      @for (doc of workspace.docs(); track doc.id) {
+                        <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                          <button
+                            type="button"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                            [appStudioTruncatedTitle]="doc.title"
+                            (click)="workspace.openItem('doc', doc.id)"
+                          >
+                            {{ doc.title }}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                            [attr.aria-label]="'Open ' + doc.title + ' in split pane'"
+                            title="Open in split pane"
+                            (click)="openInSplit('doc', doc.id, doc.title)"
+                          >
+                            ◫
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  </section>
+
+                  <section class="p-2.5 border-b border-base-300">
+                    <div class="flex items-center justify-between mb-1.5">
+                      <h2
+                        class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                      >
+                        Lists
+                      </h2>
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                        aria-label="Create new task list"
+                        (click)="createNewList()"
+                      >
+                        + List
+                      </button>
+                    </div>
+                    <ul class="m-0 p-0 list-none space-y-0.5">
+                      @for (list of workspace.lists(); track list.id) {
+                        <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                          <button
+                            type="button"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                            [appStudioTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
+                            (click)="workspace.openItem('list', list.id)"
+                          >
+                            {{ list.title }} ({{ list.items.length }})
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                            [attr.aria-label]="'Open ' + list.title + ' in split pane'"
+                            title="Open in split pane"
+                            (click)="openInSplit('list', list.id, list.title)"
+                          >
+                            ◫
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  </section>
+
+                  <section class="p-2.5">
                     <h2
-                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
                     >
-                      Documents
+                      Views
                     </h2>
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
-                      aria-label="Create new document"
-                      (click)="createNewDoc()"
-                    >
-                      + Doc
-                    </button>
-                  </div>
-                  <ul class="m-0 p-0 list-none space-y-0.5">
-                    @for (doc of workspace.docs(); track doc.id) {
+                    <ul class="m-0 p-0 list-none space-y-0.5">
                       <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
                         <button
                           type="button"
-                          class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                          [appStudioTruncatedTitle]="doc.title"
-                          (click)="workspace.openItem('doc', doc.id)"
+                          class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          [appStudioTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
+                          (click)="workspace.openItem('map', mapItemId)"
                         >
-                          {{ doc.title }}
+                          Field Map ({{ workspace.pins().length }})
                         </button>
                         <button
                           type="button"
                           class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                          [attr.aria-label]="'Open ' + doc.title + ' in split pane'"
+                          aria-label="Open Field Map in split pane"
                           title="Open in split pane"
-                          (click)="openInSplit('doc', doc.id, doc.title)"
+                          (click)="openInSplit('map', mapItemId, 'Field Map')"
                         >
                           ◫
                         </button>
                       </li>
-                    }
-                  </ul>
-                </section>
-
-                <section class="p-2.5 border-b border-base-300">
-                  <div class="flex items-center justify-between mb-1.5">
-                    <h2
-                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
-                    >
-                      Lists
-                    </h2>
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
-                      aria-label="Create new task list"
-                      (click)="createNewList()"
-                    >
-                      + List
-                    </button>
-                  </div>
-                  <ul class="m-0 p-0 list-none space-y-0.5">
-                    @for (list of workspace.lists(); track list.id) {
                       <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
                         <button
                           type="button"
-                          class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                          [appStudioTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
-                          (click)="workspace.openItem('list', list.id)"
+                          class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          [appStudioTruncatedTitle]="
+                            'AI Field Report (' + workspace.reports().length + ')'
+                          "
+                          (click)="workspace.openItem('form', formItemId)"
                         >
-                          {{ list.title }} ({{ list.items.length }})
+                          AI Field Report ({{ workspace.reports().length }})
                         </button>
                         <button
                           type="button"
                           class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                          [attr.aria-label]="'Open ' + list.title + ' in split pane'"
+                          aria-label="Open AI Field Report in split pane"
                           title="Open in split pane"
-                          (click)="openInSplit('list', list.id, list.title)"
+                          (click)="openInSplit('form', formItemId, 'AI Field Report')"
                         >
                           ◫
                         </button>
                       </li>
-                    }
-                  </ul>
-                </section>
-
-                <section class="p-2.5">
-                  <h2
-                    class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
+                    </ul>
+                  </section>
+                </div>
+              }
+              @case ('docs') {
+                <div class="border-b border-base-300 bg-base-200 p-2.5 space-y-1.5">
+                  <span
+                    class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 block"
                   >
-                    Views
-                  </h2>
-                  <ul class="m-0 p-0 list-none space-y-0.5">
-                    <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                      <button
-                        type="button"
-                        class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                        [appStudioTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
-                        (click)="workspace.openItem('map', mapItemId)"
+                    Angular Helpers Docs
+                  </span>
+                  <label class="sr-only" for="studio-docs-filter">Filter documentation</label>
+                  <input
+                    id="studio-docs-filter"
+                    type="search"
+                    class="input input-xs input-bordered w-full bg-base-100"
+                    placeholder="Filter packages or APIs…"
+                    [value]="docsFilter()"
+                    (input)="docsFilter.set($any($event.target).value)"
+                  />
+                </div>
+                <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
+                  @for (lib of filteredDocsLibs(); track lib.id) {
+                    <details
+                      class="rounded border border-base-300 bg-base-100"
+                      [open]="hasDocsFilter()"
+                      [attr.data-doc-lib]="lib.id"
+                    >
+                      <summary
+                        class="flex cursor-pointer items-center justify-between gap-1 px-2 py-1.5 text-xs font-semibold"
                       >
-                        Field Map ({{ workspace.pins().length }})
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                        aria-label="Open Field Map in split pane"
-                        title="Open in split pane"
-                        (click)="openInSplit('map', mapItemId, 'Field Map')"
-                      >
-                        ◫
-                      </button>
-                    </li>
-                    <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                      <button
-                        type="button"
-                        class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                        [appStudioTruncatedTitle]="
-                          'AI Field Report (' + workspace.reports().length + ')'
-                        "
-                        (click)="workspace.openItem('form', formItemId)"
-                      >
-                        AI Field Report ({{ workspace.reports().length }})
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                        aria-label="Open AI Field Report in split pane"
-                        title="Open in split pane"
-                        (click)="openInSplit('form', formItemId, 'AI Field Report')"
-                      >
-                        ◫
-                      </button>
-                    </li>
-                  </ul>
-                </section>
-              </div>
-            } @else {
-              <div
-                class="flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
-              >
-                <span class="text-[11px] font-bold uppercase tracking-wider text-base-content/75">
-                  AI Chats
-                </span>
-                <button
-                  type="button"
-                  class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
-                  aria-label="Pop out AI Copilot into a main pane"
-                  title="Open in main pane"
-                  (click)="openInSplit('ai', aiItemId, 'AI Copilot')"
+                        <span class="truncate">{{ lib.label }}</span>
+                        <span class="text-[10px] text-base-content/70 font-mono shrink-0">{{
+                          lib.totalItems
+                        }}</span>
+                      </summary>
+                      <div class="border-t border-base-300 px-1.5 py-1 space-y-1">
+                        <div class="flex items-center gap-1 rounded hover:bg-base-200 px-1 py-0.5">
+                          <button
+                            type="button"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-medium py-0.5 focus-visible:outline-2 focus-visible:outline-primary"
+                            (click)="workspace.openItem('docs', lib.overviewRoute)"
+                          >
+                            Overview
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost px-1 shrink-0"
+                            [attr.aria-label]="'Open ' + lib.label + ' overview in split pane'"
+                            (click)="openInSplit('docs', lib.overviewRoute, lib.label)"
+                          >
+                            ◫
+                          </button>
+                        </div>
+                        @for (section of lib.sections; track section.title) {
+                          <details
+                            class="ml-1.5 border-l border-base-300 pl-1.5"
+                            [open]="hasDocsFilter()"
+                            [attr.data-doc-section]="section.title"
+                          >
+                            <summary
+                              class="flex cursor-pointer items-center justify-between gap-1 rounded px-1 py-0.5 text-[11px] font-semibold text-base-content/85 hover:bg-base-200"
+                            >
+                              <span class="truncate">{{ section.title }}</span>
+                              <span class="text-[10px] text-base-content/70 font-mono shrink-0">{{
+                                section.items.length
+                              }}</span>
+                            </summary>
+                            <div class="ml-1.5 border-l border-base-300 pl-1.5 space-y-0.5 pt-0.5">
+                              @for (item of section.items; track item.route) {
+                                <div
+                                  class="flex items-center gap-1 rounded hover:bg-base-200 px-1 py-0.5"
+                                >
+                                  <button
+                                    type="button"
+                                    class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-primary"
+                                    [appStudioTruncatedTitle]="item.label"
+                                    (click)="workspace.openItem('docs', item.route)"
+                                  >
+                                    {{ item.label }}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="btn btn-xs btn-ghost px-1 shrink-0"
+                                    [attr.aria-label]="'Open ' + item.label + ' in split pane'"
+                                    (click)="openInSplit('docs', item.route, item.label)"
+                                  >
+                                    ◫
+                                  </button>
+                                </div>
+                              }
+                            </div>
+                          </details>
+                        }
+                      </div>
+                    </details>
+                  } @empty {
+                    <p class="px-2 py-4 text-center text-xs text-base-content/75 m-0">
+                      No docs match "{{ docsFilter() }}".
+                    </p>
+                  }
+                </div>
+              }
+              @default {
+                <div
+                  class="flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
                 >
-                  ◫ Pop-out
-                </button>
-              </div>
-              <app-studio-ai-pane class="block min-h-0 flex-1" />
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-base-content/75">
+                    AI Chats
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label="Pop out AI Copilot into a main pane"
+                    title="Open in main pane"
+                    (click)="openInSplit('ai', aiItemId, 'AI Copilot')"
+                  >
+                    ◫ Pop-out
+                  </button>
+                </div>
+                <app-studio-ai-pane class="block min-h-0 flex-1" />
+              }
             }
           </aside>
 
@@ -423,6 +545,9 @@ interface DropPreviewState {
                     @case ('form') {
                       <app-studio-form-pane />
                     }
+                    @case ('docs') {
+                      <app-studio-docs-viewer-pane [docRoute]="activeTab.itemId" />
+                    }
                   }
                 } @else {
                   <div
@@ -519,6 +644,61 @@ export class StudioComponent {
 
   readonly draggedTab = signal<DraggedTabState | null>(null);
   readonly dropPreview = signal<DropPreviewState | null>(null);
+  readonly docsFilter = signal('');
+
+  readonly sidebarAriaLabel = computed(() => {
+    const view = this.workspace.sidebarView();
+    if (view === 'chats') return 'AI Chats sidebar';
+    if (view === 'docs') return 'Angular Helpers Docs sidebar';
+    return 'Workspace explorer';
+  });
+
+  readonly hasDocsFilter = computed(() => this.docsFilter().trim().length > 0);
+
+  readonly filteredDocsLibs = computed(() => {
+    const q = this.docsFilter().trim().toLowerCase();
+    return DOCS_NAV_LIBRARIES.map((lib) => {
+      if (!q) {
+        const totalItems = lib.sections.reduce((acc, s) => acc + s.items.length, 0);
+        return {
+          id: lib.id,
+          label: lib.label,
+          overviewRoute: lib.overviewRoute,
+          sections: lib.sections,
+          totalItems,
+        };
+      }
+      const libMatches = lib.label.toLowerCase().includes(q) || lib.id.toLowerCase().includes(q);
+      const matchingSections = libMatches
+        ? lib.sections
+        : lib.sections
+            .map((section) => {
+              const sectionMatches = section.title.toLowerCase().includes(q);
+              const items = sectionMatches
+                ? section.items
+                : section.items.filter(
+                    (item) =>
+                      item.label.toLowerCase().includes(q) || item.route.toLowerCase().includes(q),
+                  );
+              if (!sectionMatches && items.length === 0) {
+                return null;
+              }
+              return { title: section.title, items };
+            })
+            .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      if (!libMatches && matchingSections.length === 0) {
+        return null;
+      }
+      const totalItems = matchingSections.reduce((acc, s) => acc + s.items.length, 0);
+      return {
+        id: lib.id,
+        label: lib.label,
+        overviewRoute: lib.overviewRoute,
+        sections: matchingSections,
+        totalItems,
+      };
+    }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  });
 
   private activeDragCleanup: (() => void) | null = null;
 
@@ -571,18 +751,24 @@ export class StudioComponent {
         return 'MAP';
       case 'form':
         return 'FORM';
+      case 'docs':
+        return 'DOCS';
       default:
         return 'AI';
     }
   }
 
-  activateView(view: 'explorer' | 'chats'): void {
+  activateView(view: StudioSidebarView): void {
     this.workspace.activateSidebarView(view);
     if (!this.workspace.sidebarOpen()) {
       this.liveAnnouncer.announce('Sidebar hidden.');
     } else {
       this.liveAnnouncer.announce(
-        view === 'explorer' ? 'Explorer sidebar active.' : 'AI Chats sidebar active.',
+        view === 'explorer'
+          ? 'Items sidebar active.'
+          : view === 'docs'
+            ? 'Docs sidebar active.'
+            : 'AI Chats sidebar active.',
       );
     }
   }
