@@ -5,13 +5,29 @@
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     <description>Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.</description>
     <language>en-us</language>
-    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 02 Jan 2027 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
     <image>
       <url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>
       <title>Angular Helpers Blog</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     </image>
+    <item>
+      <title>Deeply Reactive Signal State &amp; Persistence Without Boilerplate: @angular-helpers/core/state</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync</guid>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 GMT</pubDate>
+      <description>Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" length="187177" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" width="2400" height="1350" />
+      <category>core</category>
+      <category>angular</category>
+      <category>state</category>
+      <category>signals</category>
+      <category>zoneless</category>
+      <category>ssr</category>
+    </item>
     <item>
       <title>Tree-Shakable Client Security and Signal Primitives with @angular-helpers/security</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives</link>
