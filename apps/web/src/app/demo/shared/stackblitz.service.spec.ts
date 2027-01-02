@@ -468,9 +468,9 @@ export class AiToolDemoComponent {}`,
     );
   });
 
-  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 9 /demo/ai snippets', () => {
+  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 10 /demo/ai snippets', () => {
     const snippets = Object.values(AI_SNIPPETS);
-    expect(snippets).toHaveLength(9);
+    expect(snippets).toHaveLength(10);
 
     for (const snippet of snippets) {
       expect(validateRunnableComponentSnippet(snippet.tsCode)).toEqual({
@@ -488,34 +488,52 @@ export class AiToolDemoComponent {}`,
       });
 
       const mainTs = payload.files['src/main.ts'];
-      expect(mainTs).toContain(
-        "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
-      );
-      if (snippet.id === 'ai-tasks-suite') {
+      if (snippet.id === 'ai-rag-retrieval') {
         expect(mainTs).toContain(
-          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+          "import { createDemoFallbackProvider, createDemoEmbeddingProvider } from './app/ai-demo-fallback.provider';",
         );
         expect(mainTs).toContain(
-          "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
-        );
-        expect(mainTs).toContain('withTaskPromptFallback()');
-      } else if (snippet.id === 'ai-persistence-chat') {
-        expect(mainTs).toContain(
-          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider, withChatPersistence } from '@angular-helpers/ai';",
+          "import { provideAi, withBuiltInPrompt, withFallbackProvider, withSsrSupport } from '@angular-helpers/ai';",
         );
         expect(mainTs).toContain(
-          'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withChatPersistence())]',
+          "import { withEmbeddingProvider } from '@angular-helpers/ai/rag';",
+        );
+        expect(mainTs).toContain(
+          'providers: [provideAi(withBuiltInPrompt(), withFallbackProvider(createDemoFallbackProvider), withEmbeddingProvider(createDemoEmbeddingProvider), withSsrSupport({ timeoutMs: 8000 }))]',
         );
       } else {
         expect(mainTs).toContain(
-          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+          "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
         );
-        expect(mainTs).toContain(
-          'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
-        );
+        if (snippet.id === 'ai-tasks-suite') {
+          expect(mainTs).toContain(
+            "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+          );
+          expect(mainTs).toContain(
+            "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
+          );
+          expect(mainTs).toContain('withTaskPromptFallback()');
+        } else if (snippet.id === 'ai-persistence-chat') {
+          expect(mainTs).toContain(
+            "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider, withChatPersistence } from '@angular-helpers/ai';",
+          );
+          expect(mainTs).toContain(
+            'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withChatPersistence())]',
+          );
+        } else {
+          expect(mainTs).toContain(
+            "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+          );
+          expect(mainTs).toContain(
+            'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
+          );
+        }
       }
       const fallbackSource = payload.files['src/app/ai-demo-fallback.provider.ts'];
       expect(fallbackSource).toContain('export function createDemoFallbackProvider(): AiProvider');
+      expect(fallbackSource).toContain(
+        'export function createDemoEmbeddingProvider(): AiEmbeddingProvider',
+      );
       expect(fallbackSource).toContain('async promptToolTurn(');
       expect(fallbackSource).toContain("if (keys.has('type') && keys.has('toolCalls'))");
       expect(fallbackSource).toContain("if (keys.has('detections'))");

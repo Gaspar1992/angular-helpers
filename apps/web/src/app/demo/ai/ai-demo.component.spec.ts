@@ -441,7 +441,7 @@ describe('AiDemoComponent', () => {
     expect(tablist?.classList.contains('tab-strip-list--wrap')).toBe(false);
 
     const tabs = Array.from(tablist!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs).toHaveLength(7);
+    expect(tabs).toHaveLength(8);
     expect(tabs.map((tab) => tab.id)).toEqual([
       'ai-tab-chat',
       'ai-tab-agent',
@@ -450,7 +450,17 @@ describe('AiDemoComponent', () => {
       'ai-tab-forms',
       'ai-tab-persistence',
       'ai-tab-telemetry',
+      'ai-tab-rag',
     ]);
+
+    const ragTab = host.querySelector<HTMLButtonElement>('#ai-tab-rag');
+    expect(ragTab).toBeTruthy();
+    ragTab!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="ai-tab-panel-rag"]')).toBeTruthy();
 
     fixture.destroy();
   });
