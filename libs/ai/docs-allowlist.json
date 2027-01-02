@@ -29,5 +29,6 @@
     "sanitizeSessionId",
     "translateAdkEventToFrames",
     "validateAdkRequest"
-  ]
+  ],
+  "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"]
 }

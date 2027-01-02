@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
+import { FormArray, FormControl, FormGroup, FormRecord, Validators } from '@angular/forms';
+import { form as signalForm, required, validate, validateTree } from '@angular/forms/signals';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   AiSchemaValidationError,
@@ -10,11 +11,12 @@ import {
 } from '@angular-helpers/ai';
 import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
-import type { AiSignalFormField, AiSignalFormValidationError } from '../forms.types';
+import type { AiSignalFormField } from '../forms.types';
 import {
   applyAiSchemaErrorsToForm,
   cloneFormValue,
   collectSkippedDirtyFields,
+  createAiSignalFormErrorBridge,
   isSignalFormField,
   patchFormTarget,
   readFormSnapshot,
@@ -797,50 +799,28 @@ describe('injectAiFormAutofill', () => {
     });
   });
 
-  it('attaches and clears schema validation errors on structurally typed Signal Forms targets without clobbering unrelated errors', () => {
-    const rootErrors = signal<readonly AiSignalFormValidationError[]>([]);
-    const emailErrors = signal<readonly AiSignalFormValidationError[]>([
-      { kind: 'required', message: 'Email is required.' },
-    ]);
-    const zipErrors = signal<readonly AiSignalFormValidationError[]>([
-      { kind: 'pattern', message: 'Must be 5 digits.' },
-    ]);
-    const clearZipSpy = vi.fn((kind?: string) => {
-      zipErrors.update((list) => list.filter((e) => e.kind !== kind));
-    });
+  it('surfaces schema validation errors through Angular Signal Forms readonly FieldState.errors() via createAiSignalFormErrorBridge without setErrors or errors.set', () => {
+    interface ContactModel {
+      email: string;
+      address: {
+        zip: string;
+      };
+    }
 
-    const tree = (() => ({
-      value: signal({ email: '', address: { zip: '' } }),
-      dirty: signal(false),
-      errors: rootErrors,
-    })) as unknown as AiSignalFormField<{ email: string; address: { zip: string } }> &
-      Record<string, unknown>;
+    const aiErrorBridge = createAiSignalFormErrorBridge<ContactModel>();
+    const model = signal<ContactModel>({ email: '', address: { zip: '' } });
 
-    // Writable errors signal hook on `email`
-    Object.defineProperty(tree, 'email', {
-      value: () => ({
-        value: signal(''),
-        dirty: signal(false),
-        errors: emailErrors,
+    const contactForm = TestBed.runInInjectionContext(() =>
+      signalForm(model, (path) => {
+        required(path.email, { message: 'Email is required.' });
+        validateTree(path, aiErrorBridge.validateTree);
       }),
-      enumerable: true,
-    });
+    );
 
-    // setErrors + clearErrors hooks on `address.zip`
-    const zipField = (() => ({
-      value: signal(''),
-      dirty: signal(false),
-      errors: zipErrors.asReadonly(),
-      setErrors: (next: readonly AiSignalFormValidationError[]) => zipErrors.set(next),
-      clearErrors: clearZipSpy,
-    })) as unknown as AiSignalFormField<string>;
-
-    const addressField = (() => ({
-      value: signal({ zip: '' }),
-      dirty: signal(false),
-    })) as unknown as AiSignalFormField<{ zip: string }> & Record<string, unknown>;
-    Object.defineProperty(addressField, 'zip', { value: zipField, enumerable: true });
-    Object.defineProperty(tree, 'address', { value: addressField, enumerable: true });
+    // Pre-existing native required error on readonly FieldState.errors()
+    expect(contactForm.email().errors()).toEqual([
+      expect.objectContaining({ kind: 'required', message: 'Email is required.' }),
+    ]);
 
     const schemaError = new AiSchemaValidationError({}, [
       { path: ['email'], message: 'Expected valid email string' },
@@ -848,38 +828,104 @@ describe('injectAiFormAutofill', () => {
       { message: 'Root payload mismatch' },
     ]);
 
-    const mapped = applyAiSchemaErrorsToForm(tree, schemaError);
+    const mapped = applyAiSchemaErrorsToForm(contactForm, schemaError);
 
-    expect(emailErrors()).toEqual([
-      { kind: 'required', message: 'Email is required.' },
-      {
+    expect(contactForm.email().errors()).toEqual([
+      expect.objectContaining({ kind: 'required', message: 'Email is required.' }),
+      expect.objectContaining({
         kind: 'aiSchema',
         message: 'Expected valid email string',
         issues: [{ path: ['email'], message: 'Expected valid email string' }],
-      },
+      }),
     ]);
-    expect(zipErrors()).toEqual([
-      { kind: 'pattern', message: 'Must be 5 digits.' },
-      {
+    expect(contactForm.address.zip().errors()).toEqual([
+      expect.objectContaining({
         kind: 'aiSchema',
         message: 'Expected postal code',
         issues: [{ path: ['address', 'zip'], message: 'Expected postal code' }],
-      },
+      }),
     ]);
-    expect(rootErrors()).toEqual([
-      {
+    expect(contactForm().errors()).toEqual([
+      expect.objectContaining({
         kind: 'aiSchema',
         message: 'Root payload mismatch',
         issues: [{ message: 'Root payload mismatch' }],
-      },
+      }),
     ]);
+    expect(contactForm.address.zip().invalid()).toBe(true);
 
+    // Clearing removes only AI schema errors and preserves native required error
     mapped.clear();
 
-    expect(clearZipSpy).toHaveBeenCalledWith('aiSchema');
-    expect(emailErrors()).toEqual([{ kind: 'required', message: 'Email is required.' }]);
-    expect(zipErrors()).toEqual([{ kind: 'pattern', message: 'Must be 5 digits.' }]);
-    expect(rootErrors()).toEqual([]);
+    expect(contactForm.email().errors()).toEqual([
+      expect.objectContaining({ kind: 'required', message: 'Email is required.' }),
+    ]);
+    expect(contactForm.address.zip().errors()).toEqual([]);
+    expect(contactForm().errors()).toEqual([]);
+    expect(contactForm.address.zip().invalid()).toBe(false);
+
+    // Also supports field-level validate(path.field, bridge.validateField()) and bind()
+    const fieldBridge = createAiSignalFormErrorBridge<ContactModel>();
+    const fieldModel = signal<ContactModel>({ email: '', address: { zip: '' } });
+    const fieldLevelForm = TestBed.runInInjectionContext(() =>
+      signalForm(fieldModel, (path) => {
+        validate(path.email, fieldBridge.validateField('email'));
+        validate(path.address.zip, fieldBridge.validateField());
+      }),
+    );
+    fieldBridge.bind(fieldLevelForm);
+
+    const fieldMapped = applyAiSchemaErrorsToForm(fieldLevelForm, schemaError);
+    expect(fieldLevelForm.email().errors()).toEqual([
+      expect.objectContaining({
+        kind: 'aiSchema',
+        message: 'Expected valid email string',
+      }),
+    ]);
+    expect(fieldLevelForm.address.zip().errors()).toEqual([
+      expect.objectContaining({
+        kind: 'aiSchema',
+        message: 'Expected postal code',
+      }),
+    ]);
+    fieldMapped.clear();
+    expect(fieldLevelForm.email().errors()).toEqual([]);
+    expect(fieldLevelForm.address.zip().errors()).toEqual([]);
+
+    // Structural Angular 21 `ctx.field` compatibility when `fieldTree` is absent
+    const v21Bridge = createAiSignalFormErrorBridge<{ email: string }>();
+    const v21EmailField = (() => ({
+      value: signal(''),
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<string>;
+    const v21RootField = (() => ({
+      value: signal({ email: '' }),
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<{
+      email: string;
+    }> &
+      Record<string, unknown>;
+    Object.defineProperty(v21RootField, 'email', { value: v21EmailField, enumerable: true });
+
+    const v21Mapped = applyAiSchemaErrorsToForm(
+      v21RootField,
+      new AiSchemaValidationError({}, [{ path: ['email'], message: 'Invalid v21 email' }]),
+    );
+    const v21Errors = v21Bridge.validateTree({
+      value: signal({ email: '' }),
+      field: v21RootField,
+    });
+    expect(v21Errors).toEqual([
+      expect.objectContaining({
+        kind: 'aiSchema',
+        message: 'Invalid v21 email',
+        field: v21EmailField,
+      }),
+    ]);
+    v21Mapped.clear();
+    expect(v21Bridge.validateTree({ value: signal({ email: '' }), field: v21RootField })).toEqual(
+      [],
+    );
   });
 
   it('supports wildcard arrayItemFactories for nested FormArrays, raw snapshot fallbacks, and defensive utilities', () => {
@@ -982,7 +1028,7 @@ describe('injectAiFormAutofill', () => {
     expect(isSignalFormField(throwingCallable)).toBe(false);
   });
 
-  it('shrinks Signal Form arrays while preserving dirty extra items, merges plain-object leaf fields, and handles setErrors-only schema clearing', () => {
+  it('shrinks Signal Form arrays while preserving dirty extra items, merges plain-object leaf fields, and routes unresolved schema paths to root', () => {
     const rootValue = signal<{
       meta: Record<string, unknown>;
       items: string[];
@@ -1024,26 +1070,17 @@ describe('injectAiFormAutofill', () => {
     Object.defineProperty(itemsField, '2', { value: makeItemField(2, false), enumerable: true });
     Object.defineProperty(itemsField, 'length', { value: 3, enumerable: false });
 
-    const rootErrors = signal<readonly AiSignalFormValidationError[]>([]);
-    const metaErrors = signal<readonly AiSignalFormValidationError[]>([
-      { kind: 'custom', message: 'Existing error' },
-    ]);
+    const metaField = (() => ({
+      value: metaValue,
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<Record<string, unknown>>;
 
     const tree = (() => ({
       value: rootValue,
       dirty: signal(false),
-      errors: rootErrors,
     })) as unknown as AiSignalFormField<{ meta: Record<string, unknown>; items: string[] }> &
       Record<string, unknown>;
-    Object.defineProperty(tree, 'meta', {
-      value: () => ({
-        value: metaValue,
-        dirty: signal(false),
-        errors: metaErrors.asReadonly(),
-        setErrors: (next: readonly AiSignalFormValidationError[]) => metaErrors.set(next),
-      }),
-      enumerable: true,
-    });
+    Object.defineProperty(tree, 'meta', { value: metaField, enumerable: true });
     Object.defineProperty(tree, 'items', { value: itemsField, enumerable: true });
 
     // collectSkippedDirtyFields detects dirty extra Signal Form array item
@@ -1069,25 +1106,33 @@ describe('injectAiFormAutofill', () => {
       items: ['updated', 'dirty-extra'],
     });
 
-    // applyAiSchemaErrorsToForm: unresolved path falls back to root, and setErrors-only field clears via setErrors
+    // applyAiSchemaErrorsToForm + bridge: unresolved path falls back to root, and clearing removes only aiSchema
+    const bridge = createAiSignalFormErrorBridge<{
+      meta: Record<string, unknown>;
+      items: string[];
+    }>();
     const schemaError = new AiSchemaValidationError({}, [
       { path: ['meta'], message: 'Meta schema issue' },
       { path: ['missing', 'deep'], message: 'Unresolved path issue' },
     ]);
     const mapped = applyAiSchemaErrorsToForm(tree, schemaError);
 
-    expect(metaErrors()).toHaveLength(2);
-    expect(rootErrors()).toEqual([
-      {
+    const treeErrors = bridge.validateTree({ value: rootValue, fieldTree: tree });
+    expect(treeErrors).toEqual([
+      expect.objectContaining({
+        kind: 'aiSchema',
+        message: 'Meta schema issue',
+        fieldTree: metaField,
+      }),
+      expect.objectContaining({
         kind: 'aiSchema',
         message: 'Unresolved path issue',
-        issues: [{ path: ['missing', 'deep'], message: 'Unresolved path issue' }],
-      },
+        fieldTree: tree,
+      }),
     ]);
 
     mapped.clear();
-    expect(metaErrors()).toEqual([{ kind: 'custom', message: 'Existing error' }]);
-    expect(rootErrors()).toEqual([]);
+    expect(bridge.validateTree({ value: rootValue, fieldTree: tree })).toEqual([]);
 
     // Reactive form external error clearing before mapped.clear()
     const reactiveForm = new FormGroup({ name: new FormControl('') });
@@ -1420,5 +1465,269 @@ describe('injectAiFormAutofill', () => {
     // Distinct Date instance falls back to Object.is (false) and patches cleanly
     patchFormTarget(form, { when: dateB }, { preserveDirty: true });
     expect(whenPatchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves existing FormArray and Signal Form array items during mode: live partial chunks and reconciles length only after streaming completes', async () => {
+    const LINE_ITEMS_SCHEMA = {
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['items'],
+    } as const;
+
+    // 1. Reactive FormArray
+    let releaseReactiveChunk2!: () => void;
+    let releaseReactiveFinal!: () => void;
+    const reactiveGate1 = new Promise<void>((resolve) => {
+      releaseReactiveChunk2 = resolve;
+    });
+    const reactiveGate2 = new Promise<void>((resolve) => {
+      releaseReactiveFinal = resolve;
+    });
+
+    const reactiveSession = createMockAiSession({
+      promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
+        yield { items: ['Updated 1'] };
+        await reactiveGate1;
+        yield { items: ['Updated 1', 'Updated 2'] };
+        await reactiveGate2;
+        yield { items: ['Updated 1', 'Updated 2'] };
+      }),
+    });
+
+    @Component({
+      selector: 'test-live-array-reactive',
+      template: '',
+    })
+    class LiveArrayReactiveHost {
+      readonly form = new FormGroup({
+        items: new FormArray([
+          new FormControl('Row 1'),
+          new FormControl('Row 2'),
+          new FormControl('Row 3'),
+        ]),
+      });
+      readonly autofill = injectAiFormAutofill({
+        form: this.form,
+        schema: LINE_ITEMS_SCHEMA,
+        mode: 'live',
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: reactiveSession }))),
+      ],
+    });
+
+    const reactiveFixture = TestBed.createComponent(LiveArrayReactiveHost);
+    const reactiveHost = reactiveFixture.componentInstance;
+
+    const reactivePending = reactiveHost.autofill.autofill('Update invoice lines');
+
+    // Partial chunk 1 (1 item): Row 1 updated, Rows 2 and 3 preserved mid-stream
+    await new Promise((r) => setTimeout(r, 0));
+    reactiveFixture.detectChanges();
+    expect(reactiveHost.form.controls.items.length).toBe(3);
+    expect(reactiveHost.form.controls.items.getRawValue()).toEqual(['Updated 1', 'Row 2', 'Row 3']);
+
+    // Partial chunk 2 (2 items): Row 2 updated, Row 3 still preserved mid-stream
+    releaseReactiveChunk2();
+    await new Promise((r) => setTimeout(r, 0));
+    reactiveFixture.detectChanges();
+    expect(reactiveHost.form.controls.items.length).toBe(3);
+    expect(reactiveHost.form.controls.items.getRawValue()).toEqual([
+      'Updated 1',
+      'Updated 2',
+      'Row 3',
+    ]);
+
+    // Stream settles with 2 items: final reconciliation trims Row 3 cleanly
+    releaseReactiveFinal();
+    await reactivePending;
+    reactiveFixture.detectChanges();
+    expect(reactiveHost.form.controls.items.length).toBe(2);
+    expect(reactiveHost.form.controls.items.getRawValue()).toEqual(['Updated 1', 'Updated 2']);
+
+    // One-step revert restores all 3 original rows accurately
+    expect(reactiveHost.autofill.revert()).toBe(true);
+    expect(reactiveHost.form.controls.items.length).toBe(3);
+    expect(reactiveHost.form.controls.items.getRawValue()).toEqual(['Row 1', 'Row 2', 'Row 3']);
+
+    // 2. Real Angular 22 Signal Form array
+    TestBed.resetTestingModule();
+
+    let releaseSignalChunk2!: () => void;
+    let releaseSignalFinal!: () => void;
+    const signalGate1 = new Promise<void>((resolve) => {
+      releaseSignalChunk2 = resolve;
+    });
+    const signalGate2 = new Promise<void>((resolve) => {
+      releaseSignalFinal = resolve;
+    });
+
+    const signalSession = createMockAiSession({
+      promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
+        yield { items: ['Alpha'] };
+        await signalGate1;
+        yield { items: ['Alpha', 'Beta'] };
+        await signalGate2;
+        yield { items: ['Alpha', 'Beta'] };
+      }),
+    });
+
+    @Component({
+      selector: 'test-live-array-signal',
+      template: '',
+    })
+    class LiveArraySignalHost {
+      readonly model = signal<{ items: string[] }>({
+        items: ['One', 'Two', 'Three'],
+      });
+      readonly form = signalForm(this.model);
+      readonly autofill = injectAiFormAutofill({
+        form: this.form,
+        schema: LINE_ITEMS_SCHEMA,
+        mode: 'live',
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: signalSession }))),
+      ],
+    });
+
+    const signalFixture = TestBed.createComponent(LiveArraySignalHost);
+    const signalHost = signalFixture.componentInstance;
+
+    const signalPending = signalHost.autofill.autofill('Update signal lines');
+
+    // Partial chunk 1: updates index 0 while retaining indices 1 and 2
+    await new Promise((r) => setTimeout(r, 0));
+    signalFixture.detectChanges();
+    expect(signalHost.model().items).toEqual(['Alpha', 'Two', 'Three']);
+
+    // Partial chunk 2: updates index 1 while retaining index 2
+    releaseSignalChunk2();
+    await new Promise((r) => setTimeout(r, 0));
+    signalFixture.detectChanges();
+    expect(signalHost.model().items).toEqual(['Alpha', 'Beta', 'Three']);
+
+    // Stream finishes: final reconciliation trims index 2
+    releaseSignalFinal();
+    await signalPending;
+    signalFixture.detectChanges();
+    expect(signalHost.model().items).toEqual(['Alpha', 'Beta']);
+
+    // One-step revert restores all 3 original items
+    expect(signalHost.autofill.revert()).toBe(true);
+    expect(signalHost.model().items).toEqual(['One', 'Two', 'Three']);
+  });
+
+  it('preserves FormRecord identity across snapshot restore and populates dynamic keys via recordEntryFactories or default FormControl', async () => {
+    // 1. FormRecord inside FormArray retains instanceof FormRecord and validators when cloned/restored
+    const recordValidator = Validators.required;
+    const arrayWithRecords = new FormGroup({
+      records: new FormArray([
+        new FormRecord({ env: new FormControl('prod') }, { validators: recordValidator }),
+        new FormRecord({ region: new FormControl('us-east') }),
+      ]),
+    });
+
+    const arraySnapshot = readFormSnapshot(arrayWithRecords);
+    patchFormTarget(arrayWithRecords, { records: [{ env: 'staging' }] }, { preserveDirty: true });
+    expect(arrayWithRecords.controls.records.length).toBe(1);
+
+    restoreFormSnapshot(arrayWithRecords, arraySnapshot);
+    expect(arrayWithRecords.controls.records.length).toBe(2);
+    expect(arrayWithRecords.controls.records.at(0)).toBeInstanceOf(FormRecord);
+    expect(arrayWithRecords.controls.records.at(1)).toBeInstanceOf(FormRecord);
+    expect(arrayWithRecords.controls.records.at(0).validator).toBe(recordValidator);
+    expect(arrayWithRecords.getRawValue()).toEqual({
+      records: [{ env: 'prod' }, { region: 'us-east' }],
+    });
+
+    // 2. Autofill adds missing dynamic keys to FormRecord (default FormControl + custom recordEntryFactories) and revert() restores exact keys
+    const METADATA_SCHEMA = {
+      type: 'object',
+      properties: {
+        metadata: { type: 'object' },
+        groups: { type: 'object' },
+      },
+      required: ['metadata'],
+    } as const;
+
+    const session = createMockAiSession({
+      structuredResponse: {
+        metadata: {
+          owner: 'Ada',
+          tier: 'gold',
+          region: 'eu-west',
+        },
+        groups: {
+          alpha: { label: 'Alpha', weight: 10 },
+        },
+      },
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const metadataRecord = new FormRecord<FormControl<string | null>>({
+      owner: new FormControl('Existing Owner'),
+    });
+    metadataRecord.controls['owner'].markAsDirty();
+
+    const groupsRecord = new FormRecord<FormGroup>({});
+    const form = new FormGroup({
+      metadata: metadataRecord,
+      groups: groupsRecord,
+    });
+
+    const autofill = TestBed.runInInjectionContext(() =>
+      injectAiFormAutofill({
+        form,
+        schema: METADATA_SCHEMA,
+        recordEntryFactories: {
+          groups: () =>
+            new FormGroup({
+              label: new FormControl(''),
+              weight: new FormControl(0),
+            }),
+        },
+      }),
+    );
+
+    await autofill.autofill('Populate dynamic metadata');
+    const applyRes = autofill.apply();
+
+    expect(applyRes.skippedFields).toEqual(['metadata.owner']);
+    expect(applyRes.appliedFields).toContain('metadata.tier');
+    expect(applyRes.appliedFields).toContain('metadata.region');
+    expect(applyRes.appliedFields).toContain('groups.alpha.label');
+    expect(applyRes.appliedFields).toContain('groups.alpha.weight');
+
+    expect(form.controls.metadata).toBeInstanceOf(FormRecord);
+    expect(form.controls.groups).toBeInstanceOf(FormRecord);
+    expect(form.controls.metadata.getRawValue()).toEqual({
+      owner: 'Existing Owner',
+      tier: 'gold',
+      region: 'eu-west',
+    });
+    expect(form.controls.groups.getRawValue()).toEqual({
+      alpha: { label: 'Alpha', weight: 10 },
+    });
+
+    // Revert removes newly added dynamic keys while keeping FormRecord identity intact
+    expect(autofill.revert()).toBe(true);
+    expect(form.controls.metadata).toBeInstanceOf(FormRecord);
+    expect(form.controls.groups).toBeInstanceOf(FormRecord);
+    expect(Object.keys(form.controls.metadata.controls)).toEqual(['owner']);
+    expect(Object.keys(form.controls.groups.controls)).toEqual([]);
+    expect(form.controls.metadata.controls['owner'].value).toBe('Existing Owner');
   });
 });
