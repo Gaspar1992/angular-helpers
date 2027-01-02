@@ -2,11 +2,8 @@ import { Component, signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import {
-  DEMO_CARD_HIDE_DOCS_LINK,
-  DemoCardComponent,
-  type DemoCardConfig,
-} from './demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../shared/tokens/demo-card.tokens';
+import { DemoCardComponent, type DemoCardConfig } from './demo-card.component';
 import { DemoDeepLinkService } from './demo-deep-link.service';
 import { StackBlitzService } from './stackblitz.service';
 

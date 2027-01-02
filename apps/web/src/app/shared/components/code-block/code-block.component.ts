@@ -11,8 +11,8 @@ import {
   signal,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
-import { injectClipboardCopy } from '../../../shared/utils/clipboard-copy';
+import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
+import { injectClipboardCopy } from '../../utils/clipboard-copy';
 import {
   CodeHighlighterService,
   createCodeHighlightKey,

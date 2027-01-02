@@ -1,4 +1,4 @@
-import { slugifyHeading } from '../toc/docs-toc.utils';
+import { slugifyHeading } from '../../../shared/components/toc/docs-toc.utils';
 
 export interface ApiSymbolTarget {
   /** Angular Router commands (e.g. `[]` for same-page fragment or `['/docs/storage/storage-resource']`). */

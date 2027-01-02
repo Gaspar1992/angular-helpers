@@ -25,9 +25,9 @@ import {
   type ReleaseChannel,
 } from '../../../core/config/release-channel';
 import { LocaleService } from '../../../core/services/locale.service';
-import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
-import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
-import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
+import { DocsTocScrollSpyService } from '../../../shared/components/toc/docs-toc-scroll-spy.service';
+import { DocsTocComponent } from '../../../shared/components/toc/docs-toc.component';
+import type { DocsTocItem } from '../../../shared/components/toc/docs-toc.utils';
 import { ES_PACKAGES } from '../../../es/es-packages.data';
 import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';

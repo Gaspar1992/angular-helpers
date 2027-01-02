@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { DEMO_CARD_HIDE_DOCS_LINK } from '../../demo/shared/demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../shared/tokens/demo-card.tokens';
 import { DEMO_ROUTES } from '../../demo/demo.routes';
 import { DEMO_REGISTRY } from '../../demo/shared/demo-registry';
 import {

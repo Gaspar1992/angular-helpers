@@ -12,7 +12,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../tokens/demo-card.tokens';
 import {
   DOCS_DEMO_RESOLVER,
   type DocsDemoEntry,

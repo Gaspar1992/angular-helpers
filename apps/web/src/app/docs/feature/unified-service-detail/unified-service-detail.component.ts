@@ -18,7 +18,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DemoStylesComponent } from '../../../demo/services/demo-styles.component';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../../shared/components/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
 import {
@@ -30,13 +30,13 @@ import {
 import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
-import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
-import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
+import { DocsTocComponent } from '../../../shared/components/toc/docs-toc.component';
+import { DocsTocScrollSpyService } from '../../../shared/components/toc/docs-toc-scroll-spy.service';
 import {
   type DocsTocItem,
   deduplicateTocItems,
   slugifyHeading,
-} from '../../../docs/shared/toc/docs-toc.utils';
+} from '../../../shared/components/toc/docs-toc.utils';
 import { PACKAGES } from '../../../core/config/packages.data';
 import { resolveReleaseChannel, type ReleaseChannel } from '../../../core/config/release-channel';
 import {
@@ -46,7 +46,7 @@ import {
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
-import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../shared/tokens/demo-card.tokens';
 import {
   StackBlitzService,
   isRunnableComponentSnippet,

@@ -1,17 +1,10 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  InjectionToken,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { resolveReleaseChannel, type ReleaseChannel } from '../../core/config/release-channel';
-import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../shared/tokens/demo-card.tokens';
 import { DemoDeepLinkService } from './demo-deep-link.service';
 import { StackBlitzService, type DemoProviderConfig } from './stackblitz.service';
 
@@ -34,8 +27,6 @@ export interface DemoCardConfig {
   readonly tsCode: string;
   readonly htmlCode: string;
 }
-
-export const DEMO_CARD_HIDE_DOCS_LINK = new InjectionToken<boolean>('DEMO_CARD_HIDE_DOCS_LINK');
 
 const GITHUB_REPO_BASE = 'https://github.com/Gaspar1992/angular-helpers';
 

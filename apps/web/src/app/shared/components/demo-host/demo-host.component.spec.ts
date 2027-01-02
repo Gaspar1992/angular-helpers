@@ -1,7 +1,7 @@
 import { Component, InjectionToken, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
+import { DEMO_CARD_HIDE_DOCS_LINK } from '../../tokens/demo-card.tokens';
 import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../../docs/services/docs-demo-registry';
 import { DemoHostComponent } from './demo-host.component';
 

@@ -11,7 +11,7 @@ import {
   formatCodeLines,
   parseCodeFenceInfo,
   parseHighlightLines,
-} from '../../docs/shared/code-block/code-line-formatter';
+} from '../../shared/components/code-block/code-line-formatter';
 
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('ts', typescript);

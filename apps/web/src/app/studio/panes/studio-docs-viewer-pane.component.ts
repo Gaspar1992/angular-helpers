@@ -12,7 +12,7 @@ import { PACKAGES } from '../../core/config/packages.data';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../../docs/services/docs-demo-registry';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
-import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 

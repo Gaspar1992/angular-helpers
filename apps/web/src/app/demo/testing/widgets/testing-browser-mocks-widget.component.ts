@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { createUniversalLocation, createUniversalNavigator } from '@angular-helpers/core';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../../shared/components/code-block/code-block.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { TESTING_SNIPPETS } from '../testing.snippets';
 
