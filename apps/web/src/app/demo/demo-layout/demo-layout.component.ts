@@ -22,6 +22,10 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
 import { PackageManagerSwitcherComponent } from '../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../shared/components/share-actions/share-actions.component';
 import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
+import {
+  formatPackageWithChannel,
+  getPackageReleaseChannel,
+} from '../../core/config/release-channel';
 import { getDemoPackageContext, type DemoPackageContext } from '../config/demo.config';
 import { DemoStylesComponent } from '../services/demo-styles.component';
 
@@ -618,7 +622,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           aria-modal="true"
           [appDialogFocusTrap]="installPopoverSource() === source"
           [restoreFocus]="false"
-          [attr.aria-label]="'Install ' + activePackage().npmPackage"
+          [attr.aria-label]="'Install ' + activeInstallTarget()"
           [class]="
             source === 'desktop'
               ? 'demo-install-popover absolute top-full right-0 mt-2 z-120'
@@ -636,7 +640,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
             "
           >
             <code class="text-xs font-mono font-semibold text-primary truncate">
-              {{ activePackage().npmPackage }}
+              {{ activeInstallTarget() }}
             </code>
             <button
               #installPopoverClose
@@ -678,9 +682,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         background: color-mix(in oklab, var(--ah-bg-main), transparent 12%);
         backdrop-filter: blur(20px) saturate(1.4);
         border-block-end: 1px solid var(--ah-border-subtle);
-        box-shadow:
-          0 1px 0 color-mix(in oklab, white, transparent 97%),
-          0 4px 16px rgba(0, 0, 0, 0.25);
+        box-shadow: var(--ah-shadow-surface);
       }
 
       /* ─── Desktop Slim Subnav Items ───────────────────── */
@@ -775,9 +777,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         background: var(--ah-bg-elevated);
         border: 1px solid var(--ah-border);
         border-radius: var(--ah-radius-2xl);
-        box-shadow:
-          0 24px 48px -12px rgba(0, 0, 0, 0.55),
-          0 0 0 1px color-mix(in oklab, white, transparent 96%);
+        box-shadow: var(--ah-shadow-popover);
         animation: dropdown-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
@@ -830,10 +830,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         background: var(--ah-bg-elevated);
         border: 1px solid var(--ah-border);
         border-radius: var(--ah-radius-2xl);
-        box-shadow:
-          0 24px 48px -12px rgba(0, 0, 0, 0.5),
-          0 0 0 1px color-mix(in oklab, white, transparent 96%),
-          0 0 40px color-mix(in oklab, var(--ah-primary), transparent 92%);
+        box-shadow: var(--ah-shadow-popover);
         animation: dropdown-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
@@ -962,7 +959,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         background: var(--ah-bg-elevated);
         border: 1px solid var(--ah-border);
         border-radius: var(--ah-radius-2xl);
-        box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.45);
+        box-shadow: var(--ah-shadow-popover);
         animation: dropdown-enter 160ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
@@ -1117,6 +1114,11 @@ export class DemoLayoutComponent {
   protected readonly activePackage = computed<DemoPackageContext>(() =>
     getDemoPackageContext(this.currentUrl()),
   );
+
+  protected readonly activeInstallTarget = computed(() => {
+    const npmPackage = this.activePackage().npmPackage;
+    return formatPackageWithChannel(npmPackage, getPackageReleaseChannel(npmPackage));
+  });
 
   protected readonly shareTitle = computed(() =>
     this.activePackage().isPackageDemo
