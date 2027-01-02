@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Component, DOCUMENT, PLATFORM_ID } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { Component, DOCUMENT, PLATFORM_ID, signal } from '@angular/core';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { App } from './app';
@@ -10,6 +10,7 @@ import {
   SPANISH_BANNER_STORAGE_KEY,
 } from './core/services/global-banner-coordinator.service';
 import { SearchService } from './core/services/search.service';
+import { PAGE_RELOAD_FN } from './shared/utils/page-reload';
 
 @Component({ template: '' })
 class DummyRouteComponent {}
@@ -243,5 +244,80 @@ describe('App', () => {
 
     expect(observerCtor).not.toHaveBeenCalled();
     expect(document.documentElement.style.getPropertyValue('--app-header-offset')).toBe('');
+  });
+
+  it('renders @loading and @error fallbacks for search modal with Retry remount, Reload Page, Close, and Escape', async () => {
+    const isOpen = signal(true);
+    const close = vi.fn(() => isOpen.set(false));
+    const reloadSpy = vi.fn();
+
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      imports: [App],
+      providers: [
+        provideRouter([]),
+        { provide: PAGE_RELOAD_FN, useValue: reloadSpy },
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen: isOpen.asReadonly(),
+            toggle: vi.fn(),
+            close,
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const [initialDefer] = await fixture.getDeferBlocks();
+    expect(initialDefer).toBeTruthy();
+
+    await initialDefer.render(DeferBlockState.Loading);
+    const loadingEl = host.querySelector('[data-testid="search-modal-loading"]');
+    expect(loadingEl?.getAttribute('role')).toBe('status');
+    expect(loadingEl?.getAttribute('aria-live')).toBe('polite');
+
+    await initialDefer.render(DeferBlockState.Error);
+    const errorDialog = host.querySelector('[data-testid="search-modal-error-dialog"]');
+    expect(errorDialog?.getAttribute('role')).toBe('dialog');
+    expect(errorDialog?.querySelector('[role="alert"]')).toBeTruthy();
+
+    // Reload Page triggers document reload
+    const reloadBtn = host.querySelector<HTMLButtonElement>('[data-testid="search-error-reload"]')!;
+    reloadBtn.click();
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+    // Retry remounts the @defer block
+    const retryBtn = host.querySelector<HTMLButtonElement>('[data-testid="search-error-retry"]')!;
+    retryBtn.click();
+    fixture.detectChanges();
+
+    const [remountedDefer] = await fixture.getDeferBlocks();
+    expect(remountedDefer).toBeTruthy();
+    await remountedDefer.render(DeferBlockState.Error);
+    expect(host.querySelector('[data-testid="search-modal-error-dialog"]')).toBeTruthy();
+
+    // Escape closes the search modal and resets isOpen() to false
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(isOpen()).toBe(false);
+    expect(host.querySelector('[data-testid="search-modal-error-dialog"]')).toBeNull();
+
+    // Re-open and verify Close button also closes search
+    isOpen.set(true);
+    fixture.detectChanges();
+    const [reopenedDefer] = await fixture.getDeferBlocks();
+    await reopenedDefer.render(DeferBlockState.Error);
+    const closeBtn = host.querySelector<HTMLButtonElement>('[data-testid="search-error-close"]')!;
+    closeBtn.click();
+    fixture.detectChanges();
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(isOpen()).toBe(false);
+
+    fixture.destroy();
   });
 });

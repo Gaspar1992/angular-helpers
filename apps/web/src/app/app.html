@@ -17,6 +17,95 @@
   </div>
   <router-outlet />
 </div>
-@defer (when search.isOpen()) {
+@for (attempt of [searchRetryAttempt()]; track attempt) { @defer (when search.isOpen()) {
 <app-search-modal />
-}
+} @loading { @if (search.isOpen()) {
+<div
+  class="fixed inset-0 z-[200] flex items-start justify-center px-4 py-4 sm:py-[8vh]"
+  (click)="onSearchFallbackBackdropClick($event)"
+  (keydown.escape)="closeSearchFallback()"
+  tabindex="-1"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Loading search"
+>
+  <!-- design-token-allow: modal-scrim -->
+  <div class="fixed inset-0 bg-black/60 backdrop-blur-md pointer-events-none"></div>
+  <div
+    class="surface-elevated relative w-full max-w-[480px] rounded-2xl p-6 text-center text-sm text-base-content/75"
+    role="status"
+    aria-live="polite"
+    data-testid="search-modal-loading"
+  >
+    Loading search…
+  </div>
+</div>
+} } @error { @if (search.isOpen()) {
+<div
+  class="fixed inset-0 z-[200] flex items-start justify-center px-4 py-4 sm:py-[8vh]"
+  (click)="onSearchFallbackBackdropClick($event)"
+  (keydown.escape)="closeSearchFallback()"
+  tabindex="-1"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="search-error-title"
+  data-testid="search-modal-error-dialog"
+>
+  <!-- design-token-allow: modal-scrim -->
+  <div class="fixed inset-0 bg-black/60 backdrop-blur-md pointer-events-none"></div>
+  <div
+    class="surface-elevated relative w-full max-w-[480px] rounded-2xl border border-error/30 p-6 text-base-content shadow-2xl"
+    role="alert"
+  >
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0 flex-1 space-y-1">
+        <span class="text-[11px] font-black uppercase tracking-widest text-error/90">
+          Global Search
+        </span>
+        <h2 id="search-error-title" class="text-base sm:text-lg font-bold m-0 leading-snug">
+          Unable to load search
+        </h2>
+        <p class="text-sm text-base-content/80 m-0 leading-relaxed">
+          A required script could not be downloaded. Check your connection and try again, or reload
+          the page.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        aria-label="Close search error dialog"
+        data-testid="search-error-close-icon"
+        (click)="closeSearchFallback()"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-2.5">
+      <button
+        type="button"
+        class="btn btn-sm btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        data-testid="search-error-retry"
+        (click)="retrySearchLoad()"
+      >
+        Retry
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        data-testid="search-error-reload"
+        (click)="reloadPage()"
+      >
+        Reload Page
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        data-testid="search-error-close"
+        (click)="closeSearchFallback()"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+</div>
+} } }

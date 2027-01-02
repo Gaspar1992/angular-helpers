@@ -464,4 +464,39 @@ describe('AiDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('renders @defer @error fallback with remount retry when a deferred AI tab chunk fails', async () => {
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-agent')!.click();
+    fixture.detectChanges();
+
+    const [agentDefer] = await fixture.getDeferBlocks();
+    await agentDefer.render(DeferBlockState.Error);
+
+    const panel = host.querySelector('[data-testid="ai-tab-panel-agent"]')!;
+    const alert = panel.querySelector('[role="alert"]');
+    expect(alert).toBeTruthy();
+    expect(alert?.textContent).toContain('Agent & Tools');
+    expect(alert?.textContent).toContain('Unable to load this section');
+    expect(alert?.textContent).toContain('Reload Page');
+
+    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+
+    const [retriedDefer] = await fixture.getDeferBlocks();
+    await retriedDefer.render(DeferBlockState.Complete);
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+    expect(panel.querySelector('app-ai-agent-widget')).toBeTruthy();
+
+    fixture.destroy();
+  });
 });

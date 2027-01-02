@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WidgetErrorFallbackComponent } from './widget-error-fallback.component';
+import { PAGE_RELOAD_FN } from '../../utils/page-reload';
 
 @Component({
   selector: 'app-test-crashy-widget',
@@ -140,5 +141,36 @@ describe('WidgetErrorFallbackComponent', () => {
     expect(fixture.componentInstance.resetSpy).toHaveBeenCalledTimes(1);
     expect(isolated.querySelector('[role="alert"]')).toBeNull();
     expect(isolated.textContent).toContain('Widget healthy');
+  });
+
+  it('renders chunk-load preset copy from mapFriendlyError with a Reload Page action', () => {
+    const reloadSpy = vi.fn();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [WidgetErrorFallbackComponent],
+      providers: [provideRouter([]), { provide: PAGE_RELOAD_FN, useValue: reloadSpy }],
+    });
+
+    const fixture = TestBed.createComponent(WidgetErrorFallbackComponent);
+    fixture.componentRef.setInput('preset', 'chunk-load');
+    fixture.componentRef.setInput('widgetName', 'Agent & Tools');
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain('Agent & Tools');
+    expect(alert.textContent).toContain('Unable to load this section');
+    expect(alert.textContent).toContain('script could not be downloaded');
+    expect(alert.querySelector('details')).toBeNull();
+
+    const buttons = Array.from(alert.querySelectorAll<HTMLButtonElement>('button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Retry', 'Reload Page']);
+
+    const reloadOutputSpy = vi.fn();
+    fixture.componentInstance.reloadPage.subscribe(reloadOutputSpy);
+    buttons[1].click();
+
+    expect(reloadOutputSpy).toHaveBeenCalledTimes(1);
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 });
