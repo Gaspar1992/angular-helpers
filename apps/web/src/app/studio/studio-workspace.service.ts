@@ -8,7 +8,9 @@ import {
 import { injectStorageSignal } from '@angular-helpers/storage';
 import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
 import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { buildAngularHelpersKnowledgeEntries } from './studio-docs-knowledge';
 import type {
+  StudioChatThread,
   StudioDocument,
   StudioFieldReport,
   StudioItemKind,
@@ -26,6 +28,7 @@ import type {
 } from './studio.models';
 
 export const STUDIO_AI_ITEM_ID = 'copilot';
+export const STUDIO_DEFAULT_THREAD_ID = 'studio-thread-main';
 export const STUDIO_MAP_ITEM_ID = 'field-map';
 export const STUDIO_FORM_ITEM_ID = 'field-report';
 export const STUDIO_STORAGE_KEY = 'angular-helpers:studio:layout:v1';
@@ -232,7 +235,17 @@ export const DEFAULT_STUDIO_LAYOUT: StudioWorkbenchLayout = {
 interface StudioChunkMetadata extends Record<string, unknown> {
   readonly docId: string;
   readonly title: string;
+  readonly source: 'workspace' | 'angular-helpers-docs';
+  readonly route?: string;
 }
+
+const INITIAL_THREADS: readonly StudioChatThread[] = [
+  {
+    id: STUDIO_DEFAULT_THREAD_ID,
+    title: 'General Copilot',
+    createdAt: 1_735_824_300_000,
+  },
+];
 
 @Injectable()
 export class StudioWorkspaceService {
@@ -245,6 +258,8 @@ export class StudioWorkspaceService {
   private readonly listsArray = this.yjsDocService.getArray<StudioTaskList>('studio-lists');
   private readonly pinsArray = this.yjsDocService.getArray<StudioMapPin>('studio-pins');
   private readonly reportsArray = this.yjsDocService.getArray<StudioFieldReport>('studio-reports');
+  private readonly threadsArray = this.yjsDocService.getArray<StudioChatThread>('studio-threads');
+  private readonly docsKnowledgeEntries = buildAngularHelpersKnowledgeEntries();
   private readonly vectorStore = createInMemoryVectorStore<StudioChunkMetadata>();
   private indexGeneration = 0;
 
@@ -265,6 +280,12 @@ export class StudioWorkspaceService {
   readonly reports = yjsSignal<readonly StudioFieldReport[]>(this.reportsArray, {
     initialValue: INITIAL_REPORTS,
   });
+
+  readonly chatThreads = yjsSignal<readonly StudioChatThread[]>(this.threadsArray, {
+    initialValue: INITIAL_THREADS,
+  });
+
+  readonly activeChatThreadId = signal<string>(STUDIO_DEFAULT_THREAD_ID);
 
   readonly mapCenter = signal<[number, number]>([-3.7038, 40.4168]);
   readonly mapZoom = signal<number>(3);
@@ -365,6 +386,9 @@ export class StudioWorkspaceService {
       if (this.reportsArray.length === 0) {
         this.reportsArray.insert(0, [...INITIAL_REPORTS]);
       }
+      if (this.threadsArray.length === 0) {
+        this.threadsArray.insert(0, [...INITIAL_THREADS]);
+      }
     }, 'studio-seed');
   }
 
@@ -373,15 +397,32 @@ export class StudioWorkspaceService {
     this.isIndexing.set(true);
 
     try {
-      const chunks = docs.flatMap((doc) =>
+      const workspaceChunks = docs.flatMap((doc) =>
         chunkMarkdown(`# ${doc.title}\n\n${doc.content}`, { chunkSize: 360, overlap: 40 }).map(
           (chunk) => ({
             id: `${doc.id}#${chunk.index}`,
             content: chunk.content,
-            metadata: { docId: doc.id, title: doc.title },
+            metadata: {
+              docId: doc.id,
+              title: doc.title,
+              source: 'workspace' as const,
+            },
           }),
         ),
       );
+      const knowledgeChunks = this.docsKnowledgeEntries.flatMap((entry) =>
+        chunkMarkdown(entry.content, { chunkSize: 420, overlap: 40 }).map((chunk) => ({
+          id: `${entry.id}#${chunk.index}`,
+          content: chunk.content,
+          metadata: {
+            docId: entry.id,
+            title: entry.title,
+            source: entry.source,
+            route: entry.route,
+          },
+        })),
+      );
+      const chunks = [...workspaceChunks, ...knowledgeChunks];
 
       if (generation !== this.indexGeneration) {
         return;
@@ -447,7 +488,11 @@ export class StudioWorkspaceService {
     return vec;
   }
 
-  async searchDocs(query: string, topK = 4): Promise<readonly StudioSearchHit[]> {
+  async searchDocs(
+    query: string,
+    topK = 4,
+    sourceFilter?: 'workspace' | 'angular-helpers-docs',
+  ): Promise<readonly StudioSearchHit[]> {
     const trimmed = query.trim();
     if (!trimmed) {
       return [];
@@ -461,6 +506,7 @@ export class StudioWorkspaceService {
     const results = await this.vectorStore.query(vector, {
       topK,
       queryText: trimmed,
+      ...(sourceFilter ? { filter: { source: sourceFilter } } : {}),
     });
 
     return results.map((res) => ({
@@ -468,7 +514,41 @@ export class StudioWorkspaceService {
       title: String(res.document.metadata?.title ?? 'Untitled'),
       snippet: res.document.content.slice(0, 220),
       score: Math.round(res.score * 1000) / 1000,
+      source: res.document.metadata?.source,
+      route: res.document.metadata?.route,
     }));
+  }
+
+  createChatThread(title?: string): StudioChatThread {
+    const nextNumber = this.chatThreads().length + 1;
+    const thread: StudioChatThread = {
+      id: createId('studio-thread'),
+      title: title?.trim() || `Chat ${nextNumber}`,
+      createdAt: Date.now(),
+    };
+    this.threadsArray.push([thread]);
+    this.activeChatThreadId.set(thread.id);
+    return thread;
+  }
+
+  selectChatThread(threadId: string): void {
+    if (this.chatThreads().some((t) => t.id === threadId)) {
+      this.activeChatThreadId.set(threadId);
+    }
+  }
+
+  deleteChatThread(threadId: string): void {
+    const current = this.threadsArray.toArray();
+    if (current.length <= 1) return;
+    const index = current.findIndex((t) => t.id === threadId);
+    if (index === -1) return;
+    this.threadsArray.delete(index, 1);
+    if (this.activeChatThreadId() === threadId) {
+      const fallback = this.threadsArray.toArray()[0];
+      if (fallback) {
+        this.activeChatThreadId.set(fallback.id);
+      }
+    }
   }
 
   getDocumentById(id: string): StudioDocument | undefined {

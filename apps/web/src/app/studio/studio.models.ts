@@ -58,6 +58,14 @@ export interface StudioSearchHit {
   readonly title: string;
   readonly snippet: string;
   readonly score: number;
+  readonly source?: 'workspace' | 'angular-helpers-docs';
+  readonly route?: string;
+}
+
+export interface StudioChatThread {
+  readonly id: string;
+  readonly title: string;
+  readonly createdAt: number;
 }
 
 export type StudioMapPinCategory = 'site' | 'incident' | 'note';

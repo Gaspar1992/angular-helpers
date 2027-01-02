@@ -237,4 +237,62 @@ describe('StudioWorkspaceService', () => {
       false,
     );
   });
+
+  it('indexes real Angular Helpers docs, manages chat threads, and reports geocoding limitation', async () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    // Real docs RAG search
+    const tools = createStudioTools(service);
+    const docsTool = tools.find((t) => t.name === 'search_angular_helpers_docs')!;
+    const docsResult = (await docsTool.execute({ query: 'OpenLayers map' })) as {
+      count: number;
+      hits: readonly { source?: string; route?: string }[];
+    };
+    expect(docsResult.count).toBeGreaterThan(0);
+    expect(docsResult.hits[0].source).toBe('angular-helpers-docs');
+    expect(docsResult.hits[0].route).toContain('/docs/');
+
+    // Resilient when small on-device models omit `query`
+    const emptyDocsResult = (await docsTool.execute({})) as { count: number };
+    expect(emptyDocsResult.count).toBeGreaterThan(0);
+
+    const workspaceSearchTool = tools.find((t) => t.name === 'search_workspace_docs')!;
+    const emptyWorkspaceResult = (await workspaceSearchTool.execute({})) as { count: number };
+    expect(emptyWorkspaceResult.count).toBeGreaterThan(0);
+
+    // Honest geocoding limitation on dummy or missing coords
+    const addPinTool = tools.find((t) => t.name === 'add_map_pin')!;
+    const dummyZero = (await addPinTool.execute({ title: 'Tokio', lon: 0, lat: 0 })) as {
+      added: boolean;
+      limitation?: string;
+    };
+    expect(dummyZero.added).toBe(false);
+    expect(dummyZero.limitation).toContain('geocoder');
+
+    const dummyThree = (await addPinTool.execute({ title: 'Paris', lon: 3, lat: 3 })) as {
+      added: boolean;
+      limitation?: string;
+    };
+    expect(dummyThree.added).toBe(false);
+
+    const missingCoords = (await addPinTool.execute({ title: 'Rome' })) as { added: boolean };
+    expect(missingCoords.added).toBe(false);
+
+    // Multi-chat thread CRUD
+    expect(service.chatThreads().length).toBe(1);
+    const thread2 = service.createChatThread('RAG Questions');
+    expect(service.chatThreads().length).toBe(2);
+    expect(service.activeChatThreadId()).toBe(thread2.id);
+
+    service.selectChatThread(service.chatThreads()[0].id);
+    expect(service.activeChatThreadId()).toBe(service.chatThreads()[0].id);
+
+    service.deleteChatThread(thread2.id);
+    expect(service.chatThreads().length).toBe(1);
+    // Cannot delete last remaining thread
+    service.deleteChatThread(service.chatThreads()[0].id);
+    expect(service.chatThreads().length).toBe(1);
+  });
 });
