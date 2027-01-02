@@ -265,6 +265,48 @@ export const BROWSER_WEB_APIS_NAV: LibraryNav = {
           since: AngularVersion.v22,
         },
         {
+          label: 'injectLiveAnnouncer',
+          route: '/docs/browser-web-apis/inject-live-announcer',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectRovingTabindex',
+          route: '/docs/browser-web-apis/inject-roving-tabindex',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectFocusModality',
+          route: '/docs/browser-web-apis/inject-focus-modality',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectFocusWithin',
+          route: '/docs/browser-web-apis/inject-focus-within',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectInertOutside',
+          route: '/docs/browser-web-apis/inject-inert-outside',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectPrefersContrast',
+          route: '/docs/browser-web-apis/inject-prefers-contrast',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectForcedColors',
+          route: '/docs/browser-web-apis/inject-forced-colors',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
           label: 'injectScrollLock',
           route: '/docs/browser-web-apis/inject-scroll-lock',
           hasFn: true,
