@@ -16,6 +16,13 @@ const { PACKAGE_DOC_DATASETS } = await tsImport('./lib/docs-datasets.ts', import
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERIFY_SNIPPETS_PATH = path.join(REPO_ROOT, 'scripts', 'verify-snippets.ts');
+const EXHAUSTIVE_CHECKS_WORKFLOW_PATH = path.join(
+  REPO_ROOT,
+  '.github',
+  'workflows',
+  'exhaustive-checks.yml',
+);
+const PACKAGE_JSON_PATH = path.join(REPO_ROOT, 'package.json');
 const DEMO_REGISTRY_PATH = path.join(
   REPO_ROOT,
   'apps',
@@ -190,6 +197,86 @@ describe('verify-snippets opt-out discovery and workspace library parity', () =>
         assert.match(error.message, /unknown workspace library dataset\(s\): ghost-lib/);
         return true;
       },
+    );
+  });
+
+  it('generates build-time web metadata before importing home.config in scripts/verify-snippets.ts', () => {
+    const source = fs.readFileSync(VERIFY_SNIPPETS_PATH, 'utf8');
+
+    assert.doesNotMatch(
+      source,
+      /^\s*import\s+.*from\s+['"]\.\.\/apps\/web\/src\/app\/home\/config\/home\.config['"]/m,
+      'scripts/verify-snippets.ts must not statically import home.config before metadata codegen',
+    );
+    assert.match(
+      source,
+      /import\s*\{\s*generatePackageMetadata\s*\}\s*from\s*'\.\/generate-package-metadata\.ts'/,
+    );
+
+    const codegenIndex = source.indexOf('generatePackageMetadata()');
+    const dynamicImportIndex = source.indexOf(
+      "await import('../apps/web/src/app/home/config/home.config')",
+    );
+
+    assert.notEqual(
+      codegenIndex,
+      -1,
+      'Expected verify-snippets.ts to call generatePackageMetadata()',
+    );
+    assert.notEqual(
+      dynamicImportIndex,
+      -1,
+      'Expected verify-snippets.ts to dynamically import home.config',
+    );
+    assert.ok(
+      codegenIndex < dynamicImportIndex,
+      'Expected generatePackageMetadata() to run before dynamically importing home.config',
+    );
+  });
+
+  it('generates web metadata and docs source map before verify:snippets in exhaustive-checks.yml', () => {
+    const workflow = fs.readFileSync(EXHAUSTIVE_CHECKS_WORKFLOW_PATH, 'utf8');
+    const jobMatch = /snippets-and-npm-parity:[\s\S]*?(?=\n {2}[a-z0-9_-]+:|\s*$)/i.exec(workflow);
+    assert.ok(jobMatch, 'Expected snippets-and-npm-parity job in exhaustive-checks.yml');
+
+    const jobYaml = jobMatch[0];
+    const codegenCommand =
+      'pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web';
+    const verifyCommand = 'pnpm run verify:snippets';
+
+    const codegenIndex = jobYaml.indexOf(codegenCommand);
+    const verifyIndex = jobYaml.indexOf(verifyCommand);
+
+    assert.notEqual(
+      codegenIndex,
+      -1,
+      'Expected snippets-and-npm-parity to run both web metadata and docs source map Nx targets',
+    );
+    assert.notEqual(verifyIndex, -1, 'Expected snippets-and-npm-parity to run verify:snippets');
+    assert.ok(
+      codegenIndex < verifyIndex,
+      'Expected metadata codegen step to run before pnpm run verify:snippets',
+    );
+  });
+
+  it('generates web metadata and docs source map before Vitest in package.json test:ci', () => {
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf8'));
+    const testCi = pkg.scripts?.['test:ci'] ?? '';
+
+    const codegenCommand =
+      'pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web';
+    const codegenIndex = testCi.indexOf(codegenCommand);
+    const vitestIndex = testCi.indexOf('vitest run');
+
+    assert.notEqual(
+      codegenIndex,
+      -1,
+      'Expected package.json test:ci to generate web metadata and docs source map',
+    );
+    assert.notEqual(vitestIndex, -1, 'Expected package.json test:ci to run Vitest');
+    assert.ok(
+      codegenIndex < vitestIndex,
+      'Expected metadata codegen to run before Vitest in package.json test:ci',
     );
   });
 });

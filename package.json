@@ -9,7 +9,7 @@
     "build:packages": "nx run-many -t build",
     "build:packages:prod": "nx run-many -t build:prod",
     "test": "nx run-many -t test",
-    "test:ci": "vitest run --coverage && nx test @angular-helpers/schematics",
+    "test:ci": "pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web && vitest run --coverage && nx test @angular-helpers/schematics",
     "bench": "vitest bench --run",
     "bench:baseline": "vitest bench --run --outputJson .bench-baseline.json",
     "bench:compare": "vitest bench --run --compare .bench-baseline.json",
