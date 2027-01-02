@@ -15,6 +15,7 @@ import {
 } from '@angular/common/http';
 import {
   mutationSignal,
+  type MutationCallOptions,
   type MutationSignal,
   type MutationSignalOptions,
 } from '@angular-helpers/core';
@@ -132,7 +133,8 @@ export interface WorkerHttpMutation<
   TInput,
   TResult,
   TError = HttpErrorResponse,
-> extends MutationSignal<TInput, TResult, TError> {
+  TContext = unknown,
+> extends MutationSignal<TInput, TResult, TError, TContext> {
   /** Whether the latest settled mutation was enqueued offline (synthetic HTTP 202). */
   readonly isQueued: Signal<boolean>;
   /**
@@ -140,7 +142,9 @@ export interface WorkerHttpMutation<
    * or rejects with the error on failure.
    */
   readonly mutateAsync: (
-    ...args: TInput extends void ? [input?: TInput] : [input: TInput]
+    ...args: TInput extends void
+      ? [input?: TInput, options?: MutationCallOptions<TResult, TError, TInput, TContext>]
+      : [input: TInput, options?: MutationCallOptions<TResult, TError, TInput, TContext>]
   ) => Promise<TResult>;
 }
 
@@ -330,7 +334,7 @@ export function workerHttpMutation<
 >(
   requestFactory: WorkerHttpMutationRequestFactory<TInput>,
   options?: WorkerHttpMutationOptions<TResult, TError, TInput, TContext>,
-): WorkerHttpMutation<TInput, TResult, TError> {
+): WorkerHttpMutation<TInput, TResult, TError, TContext> {
   if (!options?.injector) {
     assertInInjectionContext(workerHttpMutation);
   }
@@ -491,6 +495,7 @@ export function workerHttpMutation<
 
   const runMutation = (
     input: TInput | undefined,
+    callOptions?: MutationCallOptions<TResult, TError, TInput, TContext>,
   ): { tracker: InvocationTracker; promise: Promise<TResult | undefined> } => {
     const tracker: InvocationTracker = {
       hasError: false,
@@ -501,16 +506,27 @@ export function workerHttpMutation<
       isQueuedSig.set(false);
       currentTracker = tracker;
     }
-    const promise = (mutation.mutate as (arg?: TInput) => Promise<TResult | undefined>)(input);
+    const promise = (
+      mutation.mutate as (
+        arg?: TInput,
+        opts?: MutationCallOptions<TResult, TError, TInput, TContext>,
+      ) => Promise<TResult | undefined>
+    )(input, callOptions);
     return { tracker, promise };
   };
 
-  const mutate = (input?: TInput): Promise<TResult | undefined> => {
-    return runMutation(input).promise;
+  const mutate = (
+    input?: TInput,
+    callOptions?: MutationCallOptions<TResult, TError, TInput, TContext>,
+  ): Promise<TResult | undefined> => {
+    return runMutation(input, callOptions).promise;
   };
 
-  const mutateAsync = async (input?: TInput): Promise<TResult> => {
-    const { tracker, promise } = runMutation(input);
+  const mutateAsync = async (
+    input?: TInput,
+    callOptions?: MutationCallOptions<TResult, TError, TInput, TContext>,
+  ): Promise<TResult> => {
+    const { tracker, promise } = runMutation(input, callOptions);
     const result = await promise;
     if (tracker.hasError) {
       throw tracker.error;
@@ -529,9 +545,15 @@ export function workerHttpMutation<
     isPending: mutation.isPending,
     value: mutation.value,
     error: mutation.error,
+    variables: mutation.variables,
     isQueued: isQueuedSig.asReadonly(),
-    mutate: mutate as WorkerHttpMutation<TInput, TResult, TError>['mutate'],
-    mutateAsync: mutateAsync as WorkerHttpMutation<TInput, TResult, TError>['mutateAsync'],
+    mutate: mutate as WorkerHttpMutation<TInput, TResult, TError, TContext>['mutate'],
+    mutateAsync: mutateAsync as WorkerHttpMutation<
+      TInput,
+      TResult,
+      TError,
+      TContext
+    >['mutateAsync'],
     reset,
   };
 }

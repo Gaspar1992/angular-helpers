@@ -404,4 +404,252 @@ describe('mutationSignal', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(onSettled).not.toHaveBeenCalled();
   });
+
+  it('should track the latest input in variables() and clear it on reset()', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const first = createDeferred<string>();
+    const second = createDeferred<string>();
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal((payload: { id: number }) =>
+        payload.id === 1 ? first.promise : second.promise,
+      ),
+    );
+
+    expect(mutation.variables()).toBeUndefined();
+
+    const p1 = mutation.mutate({ id: 1 });
+    expect(mutation.variables()).toEqual({ id: 1 });
+
+    first.resolve('ok-1');
+    await p1;
+    expect(mutation.variables()).toEqual({ id: 1 });
+
+    const p2 = mutation.mutate({ id: 2 });
+    expect(mutation.variables()).toEqual({ id: 2 });
+
+    mutation.reset();
+    expect(mutation.variables()).toBeUndefined();
+    second.resolve('late-2');
+    expect(await p2).toBeUndefined();
+    expect(mutation.variables()).toBeUndefined();
+  });
+
+  it('should run per-call onSuccess, onError, and onSettled after factory callbacks with inferred TContext', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const order: string[] = [];
+    const failure = new Error('save-failed');
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal(
+        async (name: string) => {
+          if (name === 'boom') {
+            throw failure;
+          }
+          return `saved:${name}`;
+        },
+        {
+          onMutate: (name) => ({ token: `ctx:${name}` }),
+          onSuccess: (value, input, context) => {
+            order.push(`factory:success:${value}:${input}:${context?.token}`);
+          },
+          onError: (err, input, context) => {
+            order.push(`factory:error:${(err as Error).message}:${input}:${context?.token}`);
+          },
+          onSettled: (value, err, input, context) => {
+            order.push(
+              `factory:settled:${value ?? 'none'}:${(err as Error | undefined)?.message ?? 'none'}:${input}:${context?.token}`,
+            );
+          },
+        },
+      ),
+    );
+
+    await mutation.mutate('alice', {
+      onSuccess: (value, input, context) => {
+        const token: string | undefined = context?.token;
+        order.push(`call:success:${value}:${input}:${token}`);
+      },
+      onSettled: (value, err, input, context) => {
+        order.push(
+          `call:settled:${value ?? 'none'}:${(err as Error | undefined)?.message ?? 'none'}:${input}:${context?.token}`,
+        );
+      },
+    });
+
+    expect(order).toEqual([
+      'factory:success:saved:alice:alice:ctx:alice',
+      'call:success:saved:alice:alice:ctx:alice',
+      'factory:settled:saved:alice:none:alice:ctx:alice',
+      'call:settled:saved:alice:none:alice:ctx:alice',
+    ]);
+
+    order.length = 0;
+    await mutation.mutate('boom', {
+      onError: (err, input, context) => {
+        order.push(`call:error:${(err as Error).message}:${input}:${context?.token}`);
+      },
+      onSettled: (value, err, input, context) => {
+        order.push(
+          `call:settled:${value ?? 'none'}:${(err as Error | undefined)?.message ?? 'none'}:${input}:${context?.token}`,
+        );
+      },
+    });
+
+    expect(order).toEqual([
+      'factory:error:save-failed:boom:ctx:boom',
+      'call:error:save-failed:boom:ctx:boom',
+      'factory:settled:none:save-failed:boom:ctx:boom',
+      'call:settled:none:save-failed:boom:ctx:boom',
+    ]);
+  });
+
+  it('should invoke per-call onError and onSettled when onMutate rejects', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const order: string[] = [];
+    const failure = new Error('optimistic-fail');
+
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal(async (id: number) => `ok:${id}`, {
+        onMutate: async () => {
+          throw failure;
+        },
+        onError: () => order.push('factory:error'),
+        onSettled: () => order.push('factory:settled'),
+      }),
+    );
+
+    const callOnError = vi.fn(() => order.push('call:error'));
+    const callOnSettled = vi.fn(() => order.push('call:settled'));
+
+    await mutation.mutate(7, { onError: callOnError, onSettled: callOnSettled });
+
+    expect(order).toEqual(['factory:error', 'call:error', 'factory:settled', 'call:settled']);
+    expect(callOnError).toHaveBeenCalledWith(failure, 7, undefined);
+    expect(callOnSettled).toHaveBeenCalledWith(undefined, failure, 7, undefined);
+  });
+
+  it('should support void mutations with mutate() and mutate(undefined, callOptions)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    let count = 0;
+    const mutation = TestBed.runInInjectionContext(() =>
+      mutationSignal<void, number>(async () => ++count),
+    );
+
+    expect(await mutation.mutate()).toBe(1);
+
+    const onSuccess = vi.fn();
+    const onSettled = vi.fn();
+    expect(await mutation.mutate(undefined, { onSuccess, onSettled })).toBe(2);
+    expect(onSuccess).toHaveBeenCalledWith(2, undefined, undefined);
+    expect(onSettled).toHaveBeenCalledWith(2, undefined, undefined, undefined);
+  });
+
+  it('should isolate per-call callbacks across rapid calls and suppress them on supersede, reset, or destroy', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+
+    const d1 = createDeferred<string>();
+    const d2 = createDeferred<string>();
+    const d3 = createDeferred<string>();
+    const d4 = createDeferred<string>();
+
+    let mutation!: ReturnType<typeof mutationSignal<number, string>>;
+    runInInjectionContext(childInjector, () => {
+      mutation = mutationSignal((id: number) => {
+        if (id === 1) return d1.promise;
+        if (id === 2) return d2.promise;
+        if (id === 3) return d3.promise;
+        return d4.promise;
+      });
+    });
+
+    const cb1Success = vi.fn();
+    const cb1Settled = vi.fn();
+    const cb2Success = vi.fn();
+    const cb2Settled = vi.fn();
+
+    // Mutating the options object after calling mutate must not cross-wire callbacks
+    const sharedOptions = { onSuccess: cb1Success, onSettled: cb1Settled };
+    const p1 = mutation.mutate(1, sharedOptions);
+    sharedOptions.onSuccess = cb2Success;
+    sharedOptions.onSettled = cb2Settled;
+    const p2 = mutation.mutate(2, sharedOptions);
+
+    expect(mutation.variables()).toBe(2);
+
+    d1.resolve('stale-1');
+    expect(await p1).toBeUndefined();
+    expect(cb1Success).not.toHaveBeenCalled();
+    expect(cb1Settled).not.toHaveBeenCalled();
+
+    d2.resolve('fresh-2');
+    expect(await p2).toBe('fresh-2');
+    expect(cb1Success).not.toHaveBeenCalled();
+    expect(cb2Success).toHaveBeenCalledTimes(1);
+    expect(cb2Success).toHaveBeenCalledWith('fresh-2', 2, undefined);
+    expect(cb2Settled).toHaveBeenCalledWith('fresh-2', undefined, 2, undefined);
+
+    // Suppress on reset()
+    const cb3Success = vi.fn();
+    const cb3Settled = vi.fn();
+    const p3 = mutation.mutate(3, { onSuccess: cb3Success, onSettled: cb3Settled });
+    mutation.reset();
+    d3.resolve('after-reset');
+    expect(await p3).toBeUndefined();
+    expect(cb3Success).not.toHaveBeenCalled();
+    expect(cb3Settled).not.toHaveBeenCalled();
+
+    // Suppress on DestroyRef teardown
+    const cb4Error = vi.fn();
+    const cb4Settled = vi.fn();
+    const p4 = mutation.mutate(4, { onError: cb4Error, onSettled: cb4Settled });
+    childInjector.destroy();
+    d4.reject(new Error('after-destroy'));
+    expect(await p4).toBeUndefined();
+    expect(cb4Error).not.toHaveBeenCalled();
+    expect(cb4Settled).not.toHaveBeenCalled();
+  });
+
+  it('should suppress call-site callbacks if factory onSuccess calls reset()', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const callOnSuccess = vi.fn();
+    const callOnSettled = vi.fn();
+    const factoryOnSettled = vi.fn();
+
+    const mutation: ReturnType<typeof mutationSignal<string, string>> =
+      TestBed.runInInjectionContext(() =>
+        mutationSignal(async (x: string) => x.toUpperCase(), {
+          onSuccess: () => {
+            mutation.reset();
+          },
+          onSettled: factoryOnSettled,
+        }),
+      );
+
+    await mutation.mutate('hi', { onSuccess: callOnSuccess, onSettled: callOnSettled });
+    expect(mutation.status()).toBe('idle');
+    expect(mutation.variables()).toBeUndefined();
+    expect(callOnSuccess).not.toHaveBeenCalled();
+    expect(factoryOnSettled).not.toHaveBeenCalled();
+    expect(callOnSettled).not.toHaveBeenCalled();
+  });
 });

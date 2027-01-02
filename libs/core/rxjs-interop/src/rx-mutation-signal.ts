@@ -51,7 +51,7 @@ function observableToPromise<TResult>(
 
 /**
  * Wraps an imperative async workflow returning an RxJS `Observable<TResult>` or `Promise<TResult>`
- * with reactive Angular signals (`status`, `isPending`, `value`, `error`) and automatic cancellation.
+ * with reactive Angular signals (`status`, `isPending`, `value`, `error`, `variables`) and automatic cancellation.
  *
  * Calling `mutate()` while a previous request is in flight, calling `reset()`, or destroying
  * the owning `DestroyRef` unsubscribes from the active `Observable` (aborting underlying
@@ -63,7 +63,7 @@ function observableToPromise<TResult>(
 export function rxMutationSignal<TInput, TResult, TError = unknown, TContext = unknown>(
   mutationFn: (input: TInput, context: MutationContext) => RxMutationResult<TResult>,
   options?: MutationSignalOptions<TResult, TError, TInput, TContext>,
-): MutationSignal<TInput, TResult, TError> {
+): MutationSignal<TInput, TResult, TError, TContext> {
   if (!options?.injector) {
     assertInInjectionContext(rxMutationSignal);
   }
