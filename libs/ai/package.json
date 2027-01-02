@@ -46,6 +46,7 @@
     "./tasks": "./tasks/src/index.ts",
     "./testing": "./testing/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts",
+    "./mcp": "./mcp/src/index.ts",
     "./adk": "./adk/src/index.ts",
     "./forms": "./forms/src/index.ts",
     "./rag": "./rag/src/index.ts"
