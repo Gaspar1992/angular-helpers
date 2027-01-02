@@ -119,12 +119,28 @@ interface SelectModeState {
   focusedFeature: OLFeature | null;
 }
 
+export interface AccessibleDrawSketchContext {
+  reason: 'move' | 'vertex' | 'undo';
+  vertexCount: number;
+  cursor: [number, number] | null;
+}
+
+export interface AccessibleDrawCallbacks {
+  onSketchChange?: (
+    geometry: Point | LineString | Polygon | CircleGeom | null,
+    context: AccessibleDrawSketchContext,
+  ) => void;
+  onDrawEnd?: (feature: OLFeature, geometry: Point | LineString | Polygon | CircleGeom) => void;
+  onDrawCancel?: () => void;
+}
+
 interface DrawModeState {
   kind: 'draw';
   id: string;
   map: OLMap;
   source: VectorSource;
   config: DrawConfig;
+  callbacks?: AccessibleDrawCallbacks;
   cursor: [number, number] | null;
   vertices: [number, number][];
   sketchFeature: OLFeature | null;
@@ -429,7 +445,13 @@ export class OlAccessibleInteractionBridge {
    * Attaches keyboard crosshair movement and discrete geometry vertex placement for Draw.
    * Respects the WCAG 2.2 SC 2.1.1 path-dependent exception when `config.freehand` is true.
    */
-  attachDraw(id: string, map: OLMap, source: VectorSource, config: DrawConfig): () => void {
+  attachDraw(
+    id: string,
+    map: OLMap,
+    source: VectorSource,
+    config: DrawConfig,
+    callbacks?: AccessibleDrawCallbacks,
+  ): () => void {
     if (config.accessibility?.enabled === false || config.freehand === true) {
       return () => {};
     }
@@ -444,6 +466,7 @@ export class OlAccessibleInteractionBridge {
       map,
       source,
       config,
+      callbacks,
       cursor: initialCursor,
       vertices: [],
       sketchFeature: null,
@@ -947,6 +970,13 @@ export class OlAccessibleInteractionBridge {
       }
       mode.cursor = [mode.cursor[0] + delta[0], mode.cursor[1] + delta[1]];
       this.renderDrawOverlay(mode);
+      if (mode.vertices.length > 0) {
+        mode.callbacks?.onSketchChange?.(this.buildPreviewGeometry(mode, true), {
+          reason: 'move',
+          vertexCount: mode.vertices.length,
+          cursor: [mode.cursor[0], mode.cursor[1]],
+        });
+      }
       return true;
     }
 
@@ -1035,6 +1065,11 @@ export class OlAccessibleInteractionBridge {
       ? messages.vertexPlaced(mode.vertices.length, geomType)
       : `Placed vertex ${mode.vertices.length} for ${geomType}.`;
     this.announce(mode.map, placedMsg);
+    mode.callbacks?.onSketchChange?.(this.buildPreviewGeometry(mode, false), {
+      reason: 'vertex',
+      vertexCount: mode.vertices.length,
+      cursor: mode.cursor ? [mode.cursor[0], mode.cursor[1]] : null,
+    });
   }
 
   private handleDrawUndo(
@@ -1053,6 +1088,11 @@ export class OlAccessibleInteractionBridge {
       ? messages.vertexUndone(mode.vertices.length)
       : `Undid last vertex. ${mode.vertices.length} remaining.`;
     this.announce(mode.map, undoMsg);
+    mode.callbacks?.onSketchChange?.(this.buildPreviewGeometry(mode, false), {
+      reason: 'undo',
+      vertexCount: mode.vertices.length,
+      cursor: mode.cursor ? [mode.cursor[0], mode.cursor[1]] : null,
+    });
   }
 
   private canFinishDraw(mode: DrawModeState): boolean {
@@ -1098,6 +1138,7 @@ export class OlAccessibleInteractionBridge {
       ? messages.drawFinished(geomType)
       : `Finished drawing ${geomType}.`;
     this.announce(mode.map, finishedMsg);
+    mode.callbacks?.onDrawEnd?.(olFeature, finalGeometry);
   }
 
   private cancelDrawGeometry(
@@ -1116,6 +1157,7 @@ export class OlAccessibleInteractionBridge {
       ? messages.drawCancelled(mode.config.type)
       : `Cancelled drawing ${mode.config.type}.`;
     this.announce(mode.map, cancelMsg);
+    mode.callbacks?.onDrawCancel?.();
   }
 
   private buildDrawGeometry(
@@ -1148,6 +1190,19 @@ export class OlAccessibleInteractionBridge {
     }
   }
 
+  private buildPreviewGeometry(
+    mode: DrawModeState,
+    includeCursor: boolean,
+  ): Point | LineString | Polygon | CircleGeom | null {
+    if (mode.vertices.length === 0) return null;
+    const coords: [number, number][] =
+      includeCursor && mode.cursor ? [...mode.vertices, mode.cursor] : [...mode.vertices];
+    if (mode.config.type === 'Polygon' && coords.length < 3) {
+      return new LineString(coords);
+    }
+    return this.buildDrawGeometry(mode.config.type, coords);
+  }
+
   private renderDrawOverlay(mode: DrawModeState): void {
     const overlaySource = this.ensureOverlaySource(mode.map);
     if (!overlaySource) return;
@@ -1160,16 +1215,12 @@ export class OlAccessibleInteractionBridge {
     }
 
     if (mode.vertices.length > 0 && mode.cursor) {
-      const previewCoords: [number, number][] = [...mode.vertices, mode.cursor];
-      let previewGeom: Point | LineString | Polygon | CircleGeom;
-      if (mode.config.type === 'Polygon' && previewCoords.length < 3) {
-        previewGeom = new LineString(previewCoords);
-      } else {
-        previewGeom = this.buildDrawGeometry(mode.config.type, previewCoords);
+      const previewGeom = this.buildPreviewGeometry(mode, true);
+      if (previewGeom) {
+        const previewFeature = new Feature({ geometry: previewGeom });
+        previewFeature.setStyle(OVERLAY_CROSSHAIR_STYLE);
+        overlaySource.addFeature(previewFeature);
       }
-      const previewFeature = new Feature({ geometry: previewGeom });
-      previewFeature.setStyle(OVERLAY_CROSSHAIR_STYLE);
-      overlaySource.addFeature(previewFeature);
     }
   }
 
