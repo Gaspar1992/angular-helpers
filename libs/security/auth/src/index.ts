@@ -23,6 +23,7 @@ export * from './services/csrf.service';
 export * from './services/oauth-pkce.service';
 export * from './fns/inject-oauth-pkce';
 export * from './interceptors/bearer-token.interceptor';
+export * from './interceptors/token-refresh.interceptor';
 
 export function withJwt(): { readonly kind: 'jwt'; readonly providers: Provider[] } {
   return { kind: 'jwt', providers: [JwtService] };

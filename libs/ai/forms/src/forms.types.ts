@@ -1,4 +1,4 @@
-import type { Injector, Signal, WritableSignal } from '@angular/core';
+import type { Injector, ResourceRef, Signal, WritableSignal } from '@angular/core';
 import type { AbstractControl, FormGroup, ValidationErrors } from '@angular/forms';
 import type {
   AiAvailability,
@@ -7,6 +7,7 @@ import type {
   AiResourceBaseOptions,
   AiResourceStatus,
   AiSchema,
+  AiSchemaValidationError,
   AiSchemaValidationIssue,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
@@ -37,20 +38,77 @@ export interface AiSignalFormState<T = unknown> {
   readonly value: WritableSignal<T>;
   readonly dirty: Signal<boolean>;
   /**
-   * Optional reactive error list compatible with Angular Signal Forms `FieldState.errors`.
-   * When backed by a `WritableSignal`, `applyAiSchemaErrorsToForm()` can update it directly.
+   * Optional disabled state signal matching Angular Signal Forms `FieldState.disabled`.
+   */
+  readonly disabled?: Signal<boolean>;
+  /**
+   * Optional readonly reactive error list matching Angular Signal Forms `FieldState.errors`.
    */
   readonly errors?: Signal<readonly AiSignalFormValidationError[]>;
+}
+
+/**
+ * Structural validation error entry targeted to a specific Signal Form field tree,
+ * compatible with Angular 22 `ValidationError.WithOptionalFieldTree` (`fieldTree`)
+ * and Angular 21 `ValidationError.WithOptionalField` (`field`).
+ */
+export interface AiSignalFormTreeValidationError<
+  TFieldTree = AiSignalFormField<unknown>,
+> extends AiSignalFormValidationError {
+  readonly fieldTree?: TFieldTree;
+  readonly field?: TFieldTree;
+}
+
+/**
+ * Structural `validate(path, logic)` validator function for a single Angular Signal Forms field.
+ */
+export type AiSignalFormFieldValidatorFn<T = unknown> = (
+  ctx: AiSignalFormValidatorContext<T>,
+) => readonly AiSignalFormValidationError[];
+
+/**
+ * Structural `validateTree(path, logic)` validator function for an Angular Signal Forms tree.
+ */
+export type AiSignalFormTreeValidatorFn<T = unknown> = <TFieldTree = AiSignalFormField<T>>(ctx: {
+  readonly value: Signal<T>;
+  readonly fieldTree?: TFieldTree;
+  readonly field?: TFieldTree;
+  readonly pathKeys?: Signal<readonly string[]>;
+}) => readonly AiSignalFormTreeValidationError<TFieldTree>[];
+
+/**
+ * Structural Signal Forms schema error bridge that surfaces AI schema validation errors
+ * through Angular 21 and 22 `validate()` / `validateTree()` rules into native readonly
+ * `FieldState.errors()` signals without statically importing `@angular/forms/signals`.
+ */
+export interface AiSignalFormErrorBridge<T = unknown> {
+  /** Reactive path-indexed map of active AI validation errors (using `''` for root). */
+  readonly errors: Signal<Readonly<Record<string, readonly AiSignalFormValidationError[]>>>;
   /**
-   * Optional error-binding hook invoked by `applyAiSchemaErrorsToForm()` to attach or update
-   * validation errors on this Signal Form field without clobbering unrelated errors.
+   * `validateTree`-compatible schema validator that routes errors to matching child fields
+   * and integrates automatically with `applyAiSchemaErrorsToForm()` and `injectAiFormAutofill()`.
    */
-  readonly setErrors?: (errors: readonly AiSignalFormValidationError[]) => void;
+  readonly validateTree: AiSignalFormTreeValidatorFn<T>;
   /**
-   * Optional error-clearing hook invoked by `applyAiSchemaErrorsToForm().clear()` to remove
-   * validation errors matching the given error `kind`.
+   * Returns a `validate`-compatible field schema validator for a single dot-delimited field path.
+   * When `path` is omitted, derives the path from `ctx.pathKeys?.()`.
    */
-  readonly clearErrors?: (kind?: string) => void;
+  validateField<TField = unknown>(path?: string): AiSignalFormFieldValidatorFn<TField>;
+  /**
+   * Associates a Signal Form `FieldTree` with this bridge so `applyAiSchemaErrorsToForm(form, err)`
+   * and `injectAiFormAutofill({ form })` write directly into this bridge.
+   */
+  bind(target: AiSignalFormField<T>): void;
+  /** Applies an `AiSchemaValidationError` onto this bridge and returns the grouped issues and cleanup handle. */
+  applySchemaError(
+    error: AiSchemaValidationError,
+    errorKey?: string,
+  ): {
+    readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>;
+    readonly clear: () => void;
+  };
+  /** Clears errors matching `errorKey`, or all errors when `errorKey` is omitted. */
+  clear(errorKey?: string): void;
 }
 
 /**
@@ -93,6 +151,12 @@ export type AiFormAutofillMode = 'preview' | 'live';
  */
 export type AiFormArrayItemFactory = (item?: unknown, index?: number) => AbstractControl;
 
+/**
+ * Factory function creating a new Angular Reactive `AbstractControl` entry for a `FormRecord`
+ * during autofill expansion or snapshot restoration.
+ */
+export type AiFormRecordEntryFactory = (value?: unknown, key?: string) => AbstractControl;
+
 /** Options for `injectAiFormAutofill()`. */
 export interface AiFormAutofillOptions<
   Schema extends AiSchema,
@@ -120,6 +184,13 @@ export interface AiFormAutofillOptions<
    * when autofill populates empty or growing `FormArray` controls or restores array lengths on `revert()`.
    */
   readonly arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>;
+  /**
+   * Optional map of dot-delimited `FormRecord` paths (e.g. `''` for a root `FormRecord`,
+   * `'metadata'`, or `'items.*.attributes'`) to factory functions that create new
+   * `AbstractControl` instances when autofill adds missing dynamic keys to a `FormRecord`.
+   * When omitted for a path, a default `FormControl` is created for each new key.
+   */
+  readonly recordEntryFactories?: Readonly<Record<string, AiFormRecordEntryFactory>>;
 }
 
 /** Options passed to `AiFormAutofillHandle.apply()`. */
@@ -321,7 +392,12 @@ export interface AiAsyncValidatorOptions<T = unknown> extends LanguageModelOptio
  */
 export interface AiSignalFormValidatorContext<T = unknown> {
   readonly value: Signal<T>;
-  readonly fieldTree?: AiSignalFormField<T>;
+  readonly state?: {
+    readonly disabled?: Signal<boolean>;
+  };
+  readonly fieldTree?: unknown;
+  readonly field?: unknown;
+  readonly pathKeys?: Signal<readonly string[]>;
 }
 
 /**
@@ -333,10 +409,47 @@ export type AiSignalFormValidatorTarget<T = unknown> =
   | AiSignalFormValidatorContext<T>
   | Signal<T>;
 
-/** Debounced, abortable semantic async validator function for Angular Signal Forms. */
-export type AiSignalFormAsyncValidatorFn<T = unknown> = (
+/** Parameters passed to the `Resource` created by `AiSignalFormAsyncValidatorSchemaOptions.factory`. */
+export interface AiSignalFormAsyncValidatorParams<T = unknown> {
+  readonly value: T;
+  readonly context: AiSignalFormValidatorContext<T>;
+}
+
+/**
+ * Structural `AsyncValidatorOptions`-compatible object accepted by Angular 21 and 22
+ * Signal Forms `validateAsync(path, opts)` without statically importing `@angular/forms/signals`.
+ */
+export interface AiSignalFormAsyncValidatorSchemaOptions<T = unknown> {
+  readonly params: (
+    ctx: AiSignalFormValidatorContext<T>,
+  ) => AiSignalFormAsyncValidatorParams<T> | undefined;
+  readonly factory: (
+    params: Signal<AiSignalFormAsyncValidatorParams<T> | undefined>,
+  ) => ResourceRef<AiSignalFormValidationError | null | undefined>;
+  readonly onSuccess: (
+    result: AiSignalFormValidationError | null,
+    ctx: AiSignalFormValidatorContext<T>,
+  ) => AiSignalFormValidationError | null;
+  readonly onError: (
+    error: unknown,
+    ctx: AiSignalFormValidatorContext<T>,
+  ) => AiSignalFormValidationError | null;
+}
+
+/**
+ * Debounced, abortable semantic async validator for Angular Signal Forms.
+ * Callable directly as an async runner, and exposes `asSchemaValidator()` for direct
+ * registration inside Angular 21 and 22 Signal Form schemas via `validateAsync()`.
+ */
+export type AiSignalFormAsyncValidatorFn<T = unknown> = ((
   target: AiSignalFormValidatorTarget<T>,
-) => Promise<AiSignalFormValidationError | null>;
+) => Promise<AiSignalFormValidationError | null>) & {
+  /**
+   * Returns a structural `validateAsync(path, opts)` options object for registering this
+   * AI semantic validator directly inside Angular 21 and 22 Signal Form schemas.
+   */
+  readonly asSchemaValidator: () => AiSignalFormAsyncValidatorSchemaOptions<T>;
+};
 
 /** Options for `createAiSignalFormValidator()`. */
 export interface AiSignalFormAsyncValidatorOptions<T = unknown> extends LanguageModelOptions {
