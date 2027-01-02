@@ -28,7 +28,8 @@
     "secure-channel",
     "auth",
     "forms",
-    "signal-forms"
+    "signal-forms",
+    "router"
   ],
   "author": "Angular Helpers Team",
   "license": "MIT",
@@ -50,7 +51,8 @@
     "./regex": "./regex/src/index.ts",
     "./session": "./session/src/index.ts",
     "./forms": "./forms/src/index.ts",
-    "./signal-forms": "./signal-forms/src/index.ts"
+    "./signal-forms": "./signal-forms/src/index.ts",
+    "./router": "./router/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
@@ -68,10 +70,14 @@
     "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@angular/forms": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "@angular/platform-browser": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@angular/router": "^20.0.0 || ^21.0.0 || ^22.0.0",
     "rxjs": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@angular/forms": {
+      "optional": true
+    },
+    "@angular/router": {
       "optional": true
     }
   },

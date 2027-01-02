@@ -52,9 +52,16 @@ export const AI_FORMS_SERVICES: ServiceDoc[] = [
         signature:
           'applyAiSchemaErrorsToForm<T>(target: AiFormTarget<T>, error: AiSchemaValidationError, errorKey?: string): { readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>; readonly clear: () => void }',
         description:
-          'Maps `AiSchemaValidationError` issues onto matching Angular Reactive Form controls or structurally typed Signal Form fields by path without clobbering unrelated control errors.',
+          'Maps `AiSchemaValidationError` issues onto matching Angular Reactive Form controls or Signal Form schema error stores by path without clobbering unrelated control errors.',
         returns:
           '{ readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>; readonly clear: () => void }',
+      },
+      {
+        name: 'createAiSignalFormErrorBridge',
+        signature: 'createAiSignalFormErrorBridge<T = unknown>(): AiSignalFormErrorBridge<T>',
+        description:
+          'Creates a structural Angular 21–22 Signal Forms schema error bridge exposing `validateTree`, `validateField()`, `bind()`, `applySchemaError()`, and `clear()` so AI schema validation errors surface through native readonly `FieldState.errors()` signals without statically importing `@angular/forms/signals`.',
+        returns: 'AiSignalFormErrorBridge<T>',
       },
       {
         name: 'groupAiSchemaIssuesByPath',

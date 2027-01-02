@@ -41,7 +41,21 @@
       "{workspaceRoot}/tsconfig.build.json",
       "{workspaceRoot}/tsconfig.schematics.base.json",
       "{workspaceRoot}/scripts/post-build.js",
-      "{workspaceRoot}/scripts/schematics/**/*"
+      "{workspaceRoot}/scripts/schematics/**/*",
+      "{workspaceRoot}/scripts/lib/schematics-require-validator.mjs"
+    ],
+    "webDocGeneratorInputs": [
+      "{workspaceRoot}/scripts/generate-docs-source-map.ts",
+      "{workspaceRoot}/scripts/generate-package-metadata.ts",
+      "{workspaceRoot}/scripts/lib/discover-packages.ts",
+      "{workspaceRoot}/scripts/lib/docs-datasets.ts",
+      "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
+      "{workspaceRoot}/scripts/lib/ts-package-helpers.ts",
+      "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
+      "{workspaceRoot}/libs/schematics/collection.json",
+      "{workspaceRoot}/libs/*/package.json",
+      "{workspaceRoot}/libs/*/ng-package.json",
+      "{workspaceRoot}/libs/*/*/ng-package.json"
     ],
     "default": ["{projectRoot}/**/*", "sharedGlobals"],
     "production": [

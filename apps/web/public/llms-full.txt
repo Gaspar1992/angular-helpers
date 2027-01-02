@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 58 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 63 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -28,7 +28,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (58 Entry Points)
+## Complete Secondary Entry Point Index (63 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -56,6 +56,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/security/crypto` (source: `libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (source: `libs/security/forms/src/index.ts`)
 - `@angular-helpers/security/regex` (source: `libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/router` (source: `libs/security/router/src/index.ts`)
 - `@angular-helpers/security/sanitization` (source: `libs/security/sanitization/src/index.ts`)
 - `@angular-helpers/security/session` (source: `libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (source: `libs/security/signal-forms/src/index.ts`)
@@ -76,17 +77,21 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/openlayers/testing` (source: `libs/openlayers/testing/src/public-api.ts`)
 - `@angular-helpers/openlayers/webgl` (source: `libs/openlayers/webgl/src/index.ts`)
 - `@angular-helpers/testing/forms` (source: `libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/matchers` (source: `libs/testing/matchers/src/index.ts`)
 - `@angular-helpers/testing/router` (source: `libs/testing/router/src/index.ts`)
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/broadcast-channel` (source: `libs/yjs/broadcast-channel/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
+- `@angular-helpers/yjs/transfer-state` (source: `libs/yjs/transfer-state/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
 - `@angular-helpers/ai/adk` (source: `libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/forms` (source: `libs/ai/forms/src/index.ts`)
+- `@angular-helpers/ai/mcp` (source: `libs/ai/mcp/src/index.ts`)
 - `@angular-helpers/ai/providers` (source: `libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/rag` (source: `libs/ai/rag/src/index.ts`)
 - `@angular-helpers/ai/tasks` (source: `libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (source: `libs/ai/testing/src/index.ts`)
+- `@angular-helpers/ai/webgpu` (source: `libs/ai/webgpu/src/index.ts`)
 - `@angular-helpers/ai/webmcp` (source: `libs/ai/webmcp/src/index.ts`)
 
 ---
@@ -285,6 +290,7 @@ export class UserPreferencesComponent {
 - `@angular-helpers/security/crypto` (`libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (`libs/security/forms/src/index.ts`)
 - `@angular-helpers/security/regex` (`libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/router` (`libs/security/router/src/index.ts`)
 - `@angular-helpers/security/sanitization` (`libs/security/sanitization/src/index.ts`)
 - `@angular-helpers/security/session` (`libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (`libs/security/signal-forms/src/index.ts`)
@@ -418,6 +424,7 @@ export class InteractiveMapComponent {}
 ### Secondary Entry Points
 
 - `@angular-helpers/testing/forms` (`libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/matchers` (`libs/testing/matchers/src/index.ts`)
 - `@angular-helpers/testing/router` (`libs/testing/router/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
@@ -450,6 +457,7 @@ describe('MyComponent', () => {
 - `@angular-helpers/yjs/awareness` (`libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/broadcast-channel` (`libs/yjs/broadcast-channel/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (`libs/yjs/indexeddb/src/index.ts`)
+- `@angular-helpers/yjs/transfer-state` (`libs/yjs/transfer-state/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (`libs/yjs/websocket/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
@@ -486,10 +494,12 @@ export class CollaborativeEditorComponent {
 
 - `@angular-helpers/ai/adk` (`libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/forms` (`libs/ai/forms/src/index.ts`)
+- `@angular-helpers/ai/mcp` (`libs/ai/mcp/src/index.ts`)
 - `@angular-helpers/ai/providers` (`libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/rag` (`libs/ai/rag/src/index.ts`)
 - `@angular-helpers/ai/tasks` (`libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (`libs/ai/testing/src/index.ts`)
+- `@angular-helpers/ai/webgpu` (`libs/ai/webgpu/src/index.ts`)
 - `@angular-helpers/ai/webmcp` (`libs/ai/webmcp/src/index.ts`)
 
 ---
