@@ -93,7 +93,23 @@ export const AI_RAG_SERVICES: ServiceDoc[] = [
         name: 'chunkText',
         signature: 'chunkText(text: string, options?: ChunkTextOptions): readonly TextChunk[]',
         description:
-          'Deterministically splits text into overlapping character-bounded chunks with optional word-boundary preservation and custom separators.',
+          'Deterministically splits text into overlapping character-bounded chunks with optional word-boundary preservation, custom separators, and structure-aware `markdown` / `code` modes.',
+        returns: 'readonly TextChunk[]',
+      },
+      {
+        name: 'chunkMarkdown',
+        signature:
+          "chunkMarkdown(text: string, options?: Omit<ChunkTextOptions, 'mode'>): readonly TextChunk[]",
+        description:
+          'Splits Markdown text into structure-aware chunks that preserve heading boundaries, paragraphs, and fenced code blocks without breaking mid-block when sections fit within `chunkSize`.',
+        returns: 'readonly TextChunk[]',
+      },
+      {
+        name: 'chunkCode',
+        signature:
+          "chunkCode(text: string, options?: Omit<ChunkTextOptions, 'mode'>): readonly TextChunk[]",
+        description:
+          'Splits source code into structure-aware chunks that respect top-level declarations, comments/decorators, blank lines, and brace boundaries.',
         returns: 'readonly TextChunk[]',
       },
       {
@@ -103,6 +119,14 @@ export const AI_RAG_SERVICES: ServiceDoc[] = [
         description:
           'Formats retrieved vector search results into a deterministic context block suitable for grounding `injectChat()` or `injectAiAgent()` prompts.',
         returns: 'string',
+      },
+      {
+        name: 'toRagCitations',
+        signature:
+          'toRagCitations<TMetadata extends Record<string, unknown> = Record<string, unknown>>(results: readonly AiVectorSearchResult<TMetadata>[], options?: ToRagCitationsOptions<TMetadata>): readonly AiCitation[]',
+        description:
+          'Maps retrieved `AiVectorSearchResult` items into structured `AiCitation` records populated with accessible titles, optional source URLs, normalized snippets, and retrieval metadata.',
+        returns: 'readonly AiCitation[]',
       },
     ],
     example: `import { provideAi } from '@angular-helpers/ai';
