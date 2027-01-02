@@ -7,6 +7,7 @@ import {
 } from '@angular-helpers/storage/worker';
 import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
+import { isExpiredStorageEnvelope, isQuotaExceededError } from './quota-eviction.utils';
 import {
   findSerializer,
   isPlaceholderPassphrase,
@@ -15,14 +16,21 @@ import {
   missingStorageTypeError,
   NOOP_STORAGE_LOGGER,
   SECURE_STORAGE_PASSPHRASE,
+  STORAGE_COMPRESSION,
   STORAGE_CRYPTO,
   STORAGE_LOGGER,
+  STORAGE_QUOTA_NOTIFIER,
+  STORAGE_QUOTA_POLICY,
   STORAGE_SERIALIZERS,
   STORAGE_TRANSPORT_ENTRIES,
   STORAGE_WORKER_TRANSPORT,
   STORAGE_WORKER_TYPES,
   type StorageBackendType,
+  type StorageCompressionStrategy,
   type StorageCryptoStrategy,
+  type StorageEvictionEvent,
+  type StorageQuotaNotifier,
+  type StorageQuotaPolicy,
   type StorageSerializerStrategy,
   type StorageTransportEntry,
 } from './storage.tokens';
@@ -30,6 +38,7 @@ import {
 const DEFAULT_DB_NAME = 'ah_db';
 const DEFAULT_STORE_NAME = 'kv';
 const DEFAULT_CACHE_NAME = 'ah_cache';
+const DEFAULT_MAX_EVICTIONS = 10;
 
 interface BroadcastMessage {
   type?: string;
@@ -66,12 +75,20 @@ export class StorageTransportRouter implements StorageTransport {
   private readonly workerTypes: ReadonlySet<StorageBackendType>;
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly compression?: StorageCompressionStrategy;
+  private readonly quotaPolicy?: StorageQuotaPolicy;
+  private readonly quotaNotifier?: StorageQuotaNotifier;
   private readonly secretPassphrase?: string;
   private readonly inMemory: InMemoryStorageTransport;
   private readonly broadcastChannel?: BroadcastChannel;
   private readonly broadcastListeners = new Map<string, Set<BroadcastSubscription>>();
   private broadcastListenerAttached = false;
   private readonly isBrowser: boolean;
+  private accessSeq = 0;
+  private readonly keyUsage = new Map<
+    string,
+    Map<string, { insertedSeq: number; accessedSeq: number }>
+  >();
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
     const data = event.data as BroadcastMessage | null | undefined;
@@ -300,12 +317,16 @@ export class StorageTransportRouter implements StorageTransport {
     );
     this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
     this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+    this.compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
+    this.quotaPolicy = inject(STORAGE_QUOTA_POLICY, { optional: true }) ?? undefined;
+    this.quotaNotifier = inject(STORAGE_QUOTA_NOTIFIER, { optional: true }) ?? undefined;
     this.secretPassphrase = inject(SECURE_STORAGE_PASSPHRASE, { optional: true }) ?? undefined;
     const logger = inject(STORAGE_LOGGER, { optional: true }) ?? NOOP_STORAGE_LOGGER;
 
     this.inMemory = new InMemoryStorageTransport(this.secretPassphrase, logger, {
       crypto: this.crypto,
       serializers: this.serializers,
+      compression: this.compression,
     });
 
     if (isBrowser && globalWindow && 'BroadcastChannel' in globalWindow) {
@@ -481,12 +502,14 @@ export class StorageTransportRouter implements StorageTransport {
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     this.assertCapabilities(options);
 
-    if (this.shouldUseWorker(options?.storageType)) {
-      return this.workerTransport!.read<T>(key, options);
-    }
+    const value = this.shouldUseWorker(options?.storageType)
+      ? await this.workerTransport!.read<T>(key, options)
+      : await this.resolveTransport(options?.storageType).read<T>(key, options);
 
-    const transport = this.resolveTransport(options?.storageType);
-    return transport.read<T>(key, options);
+    if (value !== undefined) {
+      this.recordKeyRead(key, options);
+    }
+    return value;
   }
 
   private buildBroadcastMessage(
@@ -604,16 +627,258 @@ export class StorageTransportRouter implements StorageTransport {
     return JSON.stringify([storageType, namespace, encrypt, serializerName, passphrase]);
   }
 
+  private getUsageScopeKey(options?: StorageSignalOptions): string {
+    const storageType = options?.storageType ?? 'local';
+    const prefix = options?.prefix ?? '';
+    if (storageType === 'indexeddb') {
+      return `${storageType}:${options?.dbName ?? DEFAULT_DB_NAME}:${options?.storeName ?? DEFAULT_STORE_NAME}:${prefix}`;
+    }
+    if (storageType === 'cacheapi') {
+      return `${storageType}:${options?.cacheName ?? DEFAULT_CACHE_NAME}:${prefix}`;
+    }
+    return `${storageType}:${prefix}`;
+  }
+
+  private recordKeyWrite(key: string, options?: StorageSignalOptions): void {
+    if (!this.quotaPolicy) {
+      return;
+    }
+    const scopeKey = this.getUsageScopeKey(options);
+    let scopeMap = this.keyUsage.get(scopeKey);
+    if (!scopeMap) {
+      scopeMap = new Map();
+      this.keyUsage.set(scopeKey, scopeMap);
+    }
+    const seq = ++this.accessSeq;
+    const existing = scopeMap.get(key);
+    if (existing) {
+      existing.accessedSeq = seq;
+    } else {
+      scopeMap.set(key, { insertedSeq: seq, accessedSeq: seq });
+    }
+  }
+
+  private recordKeyRead(key: string, options?: StorageSignalOptions): void {
+    if (!this.quotaPolicy) {
+      return;
+    }
+    const scopeKey = this.getUsageScopeKey(options);
+    let scopeMap = this.keyUsage.get(scopeKey);
+    if (!scopeMap) {
+      scopeMap = new Map();
+      this.keyUsage.set(scopeKey, scopeMap);
+    }
+    const seq = ++this.accessSeq;
+    const existing = scopeMap.get(key);
+    if (existing) {
+      existing.accessedSeq = seq;
+    } else {
+      scopeMap.set(key, { insertedSeq: seq, accessedSeq: seq });
+    }
+  }
+
+  private recordKeyDelete(key: string, options?: StorageSignalOptions): void {
+    if (!this.quotaPolicy) {
+      return;
+    }
+    const scopeKey = this.getUsageScopeKey(options);
+    const scopeMap = this.keyUsage.get(scopeKey);
+    if (scopeMap) {
+      scopeMap.delete(key);
+      if (scopeMap.size === 0) {
+        this.keyUsage.delete(scopeKey);
+      }
+    }
+  }
+
+  private recordScopeClear(options?: StorageSignalOptions): void {
+    if (!this.quotaPolicy) {
+      return;
+    }
+    if (options?.prefix) {
+      this.keyUsage.delete(this.getUsageScopeKey(options));
+      return;
+    }
+    const storageType = options?.storageType ?? 'local';
+    const baseScopePrefix =
+      storageType === 'indexeddb'
+        ? `${storageType}:${options?.dbName ?? DEFAULT_DB_NAME}:${options?.storeName ?? DEFAULT_STORE_NAME}:`
+        : storageType === 'cacheapi'
+          ? `${storageType}:${options?.cacheName ?? DEFAULT_CACHE_NAME}:`
+          : `${storageType}:`;
+    for (const scopeKey of Array.from(this.keyUsage.keys())) {
+      if (scopeKey.startsWith(baseScopePrefix)) {
+        this.keyUsage.delete(scopeKey);
+      }
+    }
+  }
+
+  private async executeWithQuotaRecovery(
+    transport: StorageTransport,
+    targetPhysicalKeys: ReadonlySet<string>,
+    options: StorageSignalOptions | undefined,
+    executeWrite: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await executeWrite();
+      return;
+    } catch (error) {
+      if (!this.quotaPolicy || !isQuotaExceededError(error)) {
+        throw error;
+      }
+
+      const policy = this.quotaPolicy;
+      const strategy = policy.strategy ?? 'expired-only';
+      const maxEvictions = policy.maxEvictions ?? DEFAULT_MAX_EVICTIONS;
+      if (maxEvictions <= 0 || !transport.keys) {
+        throw error;
+      }
+
+      const storageType = (options?.storageType ?? 'local') as StorageBackendType;
+      const prefix = options?.prefix;
+      const keyPrefix = prefix ? `${prefix}:` : undefined;
+      const toPhysicalKey = (logicalKey: string): string =>
+        keyPrefix ? `${keyPrefix}${logicalKey}` : logicalKey;
+
+      const emitEviction = (logicalKey: string, reason: 'expired' | 'fifo' | 'lru'): void => {
+        const event: StorageEvictionEvent = {
+          key: logicalKey,
+          reason,
+          storageType,
+          ...(prefix ? { prefix } : {}),
+        };
+        try {
+          policy.onEvict?.(event);
+        } catch {
+          // Ignore callback errors during quota recovery
+        }
+        try {
+          this.quotaNotifier?.notify(event);
+        } catch {
+          // Ignore notifier errors during quota recovery
+        }
+      };
+
+      const logicalKeys = await transport.keys(options);
+      let evictedCount = 0;
+      const evictedLogicalKeys = new Set<string>();
+      const now = Date.now();
+
+      // Phase 1: Sweep expired StorageEnvelope entries within the active namespace
+      for (const logicalKey of logicalKeys) {
+        if (evictedCount >= maxEvictions) {
+          break;
+        }
+        const physicalKey = toPhysicalKey(logicalKey);
+        if (targetPhysicalKeys.has(physicalKey)) {
+          continue;
+        }
+
+        let value: unknown;
+        try {
+          value = await transport.read<unknown>(physicalKey, options);
+        } catch {
+          continue;
+        }
+
+        if (isExpiredStorageEnvelope(value, now)) {
+          await transport.delete(physicalKey, options);
+          this.recordKeyDelete(physicalKey, options);
+          evictedLogicalKeys.add(logicalKey);
+          evictedCount++;
+          emitEviction(logicalKey, 'expired');
+        }
+      }
+
+      let lastError: unknown = error;
+
+      // Retry write once if expired entries were freed before considering live-key eviction
+      if (evictedCount > 0) {
+        try {
+          await executeWrite();
+          return;
+        } catch (retryError) {
+          if (!isQuotaExceededError(retryError)) {
+            throw retryError;
+          }
+          lastError = retryError;
+        }
+      }
+
+      // Phase 2: Optional stale-key eviction ('fifo' or 'lru') within the active prefix
+      if ((strategy === 'fifo' || strategy === 'lru') && evictedCount < maxEvictions) {
+        const preserveSet = new Set(policy.preserveKeys ?? []);
+        const scopeMap = this.keyUsage.get(this.getUsageScopeKey(options));
+
+        const candidates: Array<{
+          logicalKey: string;
+          physicalKey: string;
+          order: number;
+          index: number;
+        }> = [];
+
+        for (let i = 0; i < logicalKeys.length; i++) {
+          const logicalKey = logicalKeys[i];
+          if (evictedLogicalKeys.has(logicalKey)) {
+            continue;
+          }
+          const physicalKey = toPhysicalKey(logicalKey);
+          if (targetPhysicalKeys.has(physicalKey)) {
+            continue;
+          }
+          if (preserveSet.has(logicalKey) || preserveSet.has(physicalKey)) {
+            continue;
+          }
+          const usage = scopeMap?.get(physicalKey);
+          const order = strategy === 'fifo' ? (usage?.insertedSeq ?? 0) : (usage?.accessedSeq ?? 0);
+          candidates.push({ logicalKey, physicalKey, order, index: i });
+        }
+
+        candidates.sort((a, b) => a.order - b.order || a.index - b.index);
+
+        for (const candidate of candidates) {
+          if (evictedCount >= maxEvictions) {
+            break;
+          }
+          await transport.delete(candidate.physicalKey, options);
+          this.recordKeyDelete(candidate.physicalKey, options);
+          evictedLogicalKeys.add(candidate.logicalKey);
+          evictedCount++;
+          emitEviction(candidate.logicalKey, strategy);
+
+          try {
+            await executeWrite();
+            return;
+          } catch (retryError) {
+            if (!isQuotaExceededError(retryError)) {
+              throw retryError;
+            }
+            lastError = retryError;
+          }
+        }
+      }
+
+      throw lastError;
+    }
+  }
+
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.assertCapabilities(options);
 
     if (this.shouldUseWorker(options?.storageType)) {
-      await this.workerTransport!.write<T>(key, data, options);
+      const workerTransport = this.workerTransport!;
+      await this.executeWithQuotaRecovery(workerTransport, new Set([key]), options, () =>
+        workerTransport.write<T>(key, data, options),
+      );
+      this.recordKeyWrite(key, options);
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
-    await transport.write<T>(key, data, options);
+    await this.executeWithQuotaRecovery(transport, new Set([key]), options, () =>
+      transport.write<T>(key, data, options),
+    );
+    this.recordKeyWrite(key, options);
     if (this.shouldUseAsyncChangeSync(options?.storageType)) {
       this.notifyLocalBroadcastListeners(key, options, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
@@ -623,11 +888,13 @@ export class StorageTransportRouter implements StorageTransport {
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
     if (this.shouldUseWorker(options?.storageType)) {
       await this.workerTransport!.delete(key, options);
+      this.recordKeyDelete(key, options);
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
+    this.recordKeyDelete(key, options);
     if (this.shouldUseAsyncChangeSync(options?.storageType)) {
       this.notifyLocalBroadcastListeners(key, options, undefined, false);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, options));
@@ -644,11 +911,19 @@ export class StorageTransportRouter implements StorageTransport {
       ? this.workerTransport!
       : this.resolveTransport(options?.storageType);
 
-    if (transport.readMany) {
-      return transport.readMany<T>(keys, options);
+    const values = transport.readMany
+      ? await transport.readMany<T>(keys, options)
+      : await Promise.all(keys.map((key) => transport.read<T>(key, options)));
+
+    if (this.quotaPolicy) {
+      for (let i = 0; i < keys.length; i++) {
+        if (values[i] !== undefined) {
+          this.recordKeyRead(keys[i], options);
+        }
+      }
     }
 
-    return Promise.all(keys.map((key) => transport.read<T>(key, options)));
+    return values;
   }
 
   async writeMany<T = unknown>(
@@ -657,28 +932,41 @@ export class StorageTransportRouter implements StorageTransport {
   ): Promise<void> {
     this.assertCapabilities(options);
 
+    const targetKeys = new Set(entries.map(([key]) => key));
+
     if (this.shouldUseWorker(options?.storageType)) {
-      if (this.workerTransport!.writeMany) {
-        await this.workerTransport!.writeMany<T>(entries, options);
-      } else {
-        await ɵrunKeyedBatch(
-          entries,
-          ([key]) => key,
-          ([key, data]) => this.workerTransport!.write<T>(key, data, options),
-        );
+      const workerTransport = this.workerTransport!;
+      await this.executeWithQuotaRecovery(workerTransport, targetKeys, options, async () => {
+        if (workerTransport.writeMany) {
+          await workerTransport.writeMany<T>(entries, options);
+        } else {
+          await ɵrunKeyedBatch(
+            entries,
+            ([key]) => key,
+            ([key, data]) => workerTransport.write<T>(key, data, options),
+          );
+        }
+      });
+      for (const [key] of entries) {
+        this.recordKeyWrite(key, options);
       }
       return;
     }
 
     const transport = this.resolveTransport(options?.storageType);
-    if (transport.writeMany) {
-      await transport.writeMany<T>(entries, options);
-    } else {
-      await ɵrunKeyedBatch(
-        entries,
-        ([key]) => key,
-        ([key, data]) => transport.write<T>(key, data, options),
-      );
+    await this.executeWithQuotaRecovery(transport, targetKeys, options, async () => {
+      if (transport.writeMany) {
+        await transport.writeMany<T>(entries, options);
+      } else {
+        await ɵrunKeyedBatch(
+          entries,
+          ([key]) => key,
+          ([key, data]) => transport.write<T>(key, data, options),
+        );
+      }
+    });
+    for (const [key] of entries) {
+      this.recordKeyWrite(key, options);
     }
 
     if (this.shouldUseAsyncChangeSync(options?.storageType) && entries.length > 0) {
@@ -700,6 +988,9 @@ export class StorageTransportRouter implements StorageTransport {
       } else {
         await Promise.all(keys.map((key) => this.workerTransport!.delete(key, options)));
       }
+      for (const key of keys) {
+        this.recordKeyDelete(key, options);
+      }
       return;
     }
 
@@ -708,6 +999,9 @@ export class StorageTransportRouter implements StorageTransport {
       await transport.deleteMany(keys, options);
     } else {
       await Promise.all(keys.map((key) => transport.delete(key, options)));
+    }
+    for (const key of keys) {
+      this.recordKeyDelete(key, options);
     }
 
     if (this.shouldUseAsyncChangeSync(options?.storageType) && keys.length > 0) {
@@ -731,6 +1025,7 @@ export class StorageTransportRouter implements StorageTransport {
         );
       }
       await this.workerTransport!.clear(options);
+      this.recordScopeClear(options);
       return;
     }
 
@@ -742,6 +1037,7 @@ export class StorageTransportRouter implements StorageTransport {
     }
 
     await transport.clear(options);
+    this.recordScopeClear(options);
     if (this.shouldUseAsyncChangeSync(options?.storageType)) {
       this.notifyLocalBroadcastClear(options);
       this.broadcastChannel?.postMessage(this.buildClearBroadcastMessage(options));

@@ -1,4 +1,5 @@
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializerStrategy,
   StorageSignalOptions,
@@ -23,6 +24,7 @@ export interface StorageWorkerHandlerOptions {
   transport?: StorageWorkerTransportLike;
   crypto?: StorageCryptoStrategy;
   serializers?: readonly StorageSerializerStrategy[];
+  compression?: StorageCompressionStrategy;
   channelName?: string;
   resolveOptions?: (options?: WorkerStorageRequest['options']) => StorageSignalOptions | undefined;
   onWarn?: (message: string, error?: unknown) => void;
@@ -207,6 +209,7 @@ export function createStorageWorkerHandler(
     new IndexedDBTransport(undefined, {
       crypto,
       serializers,
+      compression: handlerOptions?.compression,
       runtimeContext: 'worker',
     });
   const channelName = handlerOptions?.channelName ?? 'ah-storage-sync-channel';
