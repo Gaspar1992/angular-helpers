@@ -1,3 +1,4 @@
 {
-  "yjs": ["getSnapshot"]
+  "yjs": ["getSnapshot"],
+  "yjs/transfer-state": ["decodeYjsDocSnapshot", "encodeYjsDocSnapshot", "injectYjsTransferState"]
 }
