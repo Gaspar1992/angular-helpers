@@ -6,6 +6,7 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -15,6 +16,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+import { HorizontalScrollButtonDirective } from '../../shared/directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../../shared/directives/horizontal-scroll-strip.directive';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
@@ -117,6 +119,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
     RouterOutlet,
     PackageIconComponent,
     DialogFocusTrapDirective,
+    HorizontalScrollButtonDirective,
     HorizontalScrollStripDirective,
     WidgetErrorFallbackComponent,
     ResetBoundaryOnNavDirective,
@@ -143,85 +146,139 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         class="demo-header hidden lg:block sticky top-[56px] z-[90] h-[44px]"
       >
         <div class="max-width-container h-full flex items-center justify-between gap-2 xl:gap-3">
-          <nav
-            #desktopNavScroll="appHorizontalScroll"
-            appHorizontalScroll
-            class="demo-nav-scroll flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar scroll-px-6"
-            [class.demo-nav-scroll--fade-right]="
-              desktopNavScroll.canScrollRight() && !desktopNavScroll.canScrollLeft()
-            "
-            [class.demo-nav-scroll--fade-left]="
-              desktopNavScroll.canScrollLeft() && !desktopNavScroll.canScrollRight()
-            "
-            [class.demo-nav-scroll--fade-both]="
-              desktopNavScroll.canScrollLeft() && desktopNavScroll.canScrollRight()
-            "
-            aria-label="Demo sections"
-            (scroll)="onDesktopNavScroll()"
-            (focusin)="onDesktopNavFocusIn($event, desktopNavScroll)"
-          >
-            @for (group of groups; track group.label) {
-              @if (group.items) {
-                <!-- Dropdown Group -->
-                <div
-                  class="relative shrink-0"
-                  tabindex="-1"
-                  data-demo-dropdown-root
-                  (mouseenter)="openDropdown(group.label, menuTrigger)"
-                  (mouseleave)="scheduleClose(group.label)"
-                  (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
+          <div class="min-w-0 flex-1 flex items-center gap-1">
+            @if (desktopNavScroll.hasOverflow()) {
+              <button
+                type="button"
+                class="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center border border-border-control bg-base-100/75 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:cursor-not-allowed cursor-pointer"
+                data-testid="demo-nav-scroll-left"
+                aria-label="Scroll demo sections left"
+                [appHorizontalScrollButton]="desktopNavScroll"
+                direction="left"
+              >
+                <svg
+                  aria-hidden="true"
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.25"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                 >
-                  <button
-                    #menuTrigger
-                    type="button"
-                    class="demo-nav-item"
-                    [class.demo-nav-item--active]="isActiveGroup(group)"
-                    [attr.aria-expanded]="openGroup() === group.label"
-                    [attr.aria-controls]="
-                      openGroup() === group.label ? 'desktop-dropdown-menu' : null
-                    "
-                    aria-haspopup="menu"
-                    (click)="toggleGroup(group.label, menuTrigger)"
-                    (keydown.tab)="onTriggerTab($event, group.label)"
-                    (keydown.arrowDown)="
-                      $event.preventDefault(); openMenuAndFocusFirst(group.label, menuTrigger)
-                    "
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+            }
+
+            <nav
+              #desktopNavScroll="appHorizontalScroll"
+              appHorizontalScroll
+              class="demo-nav-scroll flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar scroll-px-6"
+              [class.demo-nav-scroll--fade-right]="
+                desktopNavScroll.canScrollRight() && !desktopNavScroll.canScrollLeft()
+              "
+              [class.demo-nav-scroll--fade-left]="
+                desktopNavScroll.canScrollLeft() && !desktopNavScroll.canScrollRight()
+              "
+              [class.demo-nav-scroll--fade-both]="
+                desktopNavScroll.canScrollLeft() && desktopNavScroll.canScrollRight()
+              "
+              aria-label="Demo sections"
+              (scroll)="onDesktopNavScroll()"
+              (focusin)="onDesktopNavFocusIn($event, desktopNavScroll)"
+            >
+              @for (group of groups; track group.label) {
+                @if (group.items) {
+                  <!-- Dropdown Group -->
+                  <div
+                    class="relative shrink-0"
+                    tabindex="-1"
+                    data-demo-dropdown-root
+                    (mouseenter)="openDropdown(group.label, menuTrigger)"
+                    (mouseleave)="scheduleClose(group.label)"
+                    (keydown.escape)="closeMenuAndRestoreFocus(menuTrigger)"
+                  >
+                    <button
+                      #menuTrigger
+                      type="button"
+                      class="demo-nav-item"
+                      [class.demo-nav-item--active]="isActiveGroup(group)"
+                      [attr.aria-expanded]="openGroup() === group.label"
+                      [attr.aria-controls]="
+                        openGroup() === group.label ? 'desktop-dropdown-menu' : null
+                      "
+                      aria-haspopup="menu"
+                      (click)="toggleGroup(group.label, menuTrigger)"
+                      (keydown.tab)="onTriggerTab($event, group.label)"
+                      (keydown.arrowDown)="
+                        $event.preventDefault(); openMenuAndFocusFirst(group.label, menuTrigger)
+                      "
+                    >
+                      <app-package-icon [pkg]="groupIconId(group)" [size]="15" />
+                      <span>{{ group.label }}</span>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        class="ml-0.5 opacity-40 transition-transform"
+                        [class.rotate-180]="dropdownOpen() === group.label"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                } @else {
+                  <!-- Simple Link -->
+                  <a
+                    [routerLink]="group.path"
+                    routerLinkActive="demo-nav-item--active"
+                    ariaCurrentWhenActive="page"
+                    [routerLinkActiveOptions]="{ exact: group.path === '/demo' }"
+                    class="demo-nav-item shrink-0"
                   >
                     <app-package-icon [pkg]="groupIconId(group)" [size]="15" />
                     <span>{{ group.label }}</span>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="10"
-                      height="10"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="3"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      class="ml-0.5 opacity-40 transition-transform"
-                      [class.rotate-180]="dropdownOpen() === group.label"
-                      aria-hidden="true"
-                    >
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
-                </div>
-              } @else {
-                <!-- Simple Link -->
-                <a
-                  [routerLink]="group.path"
-                  routerLinkActive="demo-nav-item--active"
-                  ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: group.path === '/demo' }"
-                  class="demo-nav-item shrink-0"
-                >
-                  <app-package-icon [pkg]="groupIconId(group)" [size]="15" />
-                  <span>{{ group.label }}</span>
-                </a>
+                  </a>
+                }
               }
+            </nav>
+
+            @if (desktopNavScroll.hasOverflow()) {
+              <button
+                type="button"
+                class="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center border border-border-control bg-base-100/75 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:cursor-not-allowed cursor-pointer"
+                data-testid="demo-nav-scroll-right"
+                aria-label="Scroll demo sections right"
+                [appHorizontalScrollButton]="desktopNavScroll"
+                direction="right"
+              >
+                <svg
+                  aria-hidden="true"
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.25"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
             }
-          </nav>
+          </div>
 
           <!-- Contextual Package Docs, Quick Install & Share Actions -->
           <div
@@ -1083,6 +1140,12 @@ export class DemoLayoutComponent {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly desktopHeader = viewChild<ElementRef<HTMLElement>>('desktopHeader');
+  private readonly desktopNavScroll = viewChild('desktopNavScroll', {
+    read: HorizontalScrollStripDirective,
+  });
+  private readonly desktopNavElement = viewChild('desktopNavScroll', {
+    read: ElementRef,
+  });
   private readonly activeMenu = viewChild('desktopDropdownMenu', {
     read: RovingFocusDirective,
   });
@@ -1158,6 +1221,34 @@ export class DemoLayoutComponent {
           this.closeMobileSheet();
         }
       });
+
+    effect((onCleanup) => {
+      this.currentUrl();
+      const strip = this.desktopNavScroll();
+      const navEl = this.desktopNavElement()?.nativeElement as HTMLElement | undefined;
+      if (!strip || !navEl) return;
+
+      let cancelled = false;
+      const renderRef = afterNextRender(
+        () => {
+          queueMicrotask(() => {
+            if (cancelled) return;
+            const activeItem = navEl.querySelector<HTMLElement>('.demo-nav-item--active');
+            if (activeItem) {
+              strip.scrollElementIntoView(activeItem);
+            } else {
+              strip.refresh();
+            }
+          });
+        },
+        { injector: this.injector },
+      );
+
+      onCleanup(() => {
+        cancelled = true;
+        renderRef.destroy();
+      });
+    });
   }
 
   protected groupIconId(group: {
