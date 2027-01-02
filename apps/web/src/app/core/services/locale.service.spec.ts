@@ -45,6 +45,17 @@ describe('LocaleService', () => {
     expect(service.hasSpanishOrigin()).toBe(false);
     expect(service.messages().nav.docs).toBe('Docs');
     expect(service.messages().nav.searchPlaceholder).toBe('Search...');
+    expect(service.messages().packageManagerSwitcher.copyFailedLabel).toBe('Copy failed');
+    expect(service.messages().packageManagerSwitcher.copyFailedAriaLabel).toBe(
+      'Copy failed for install command',
+    );
+    expect(
+      service
+        .messages()
+        .packageManagerSwitcher.copyFailedAriaLabel.startsWith(
+          service.messages().packageManagerSwitcher.copyFailedLabel,
+        ),
+    ).toBe(true);
     expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
       'Prerelease (@next)',
     );
@@ -85,6 +96,17 @@ describe('LocaleService', () => {
     expect(service.messages().nav.searchPlaceholder).toBe('Buscar...');
     expect(service.messages().nav.docs).toBe('Documentación');
     expect(service.messages().nav.demo).toBe('Demos');
+    expect(service.messages().packageManagerSwitcher.copyFailedLabel).toBe('Error al copiar');
+    expect(service.messages().packageManagerSwitcher.copyFailedAriaLabel).toBe(
+      'Error al copiar el comando de instalación',
+    );
+    expect(
+      service
+        .messages()
+        .packageManagerSwitcher.copyFailedAriaLabel.startsWith(
+          service.messages().packageManagerSwitcher.copyFailedLabel,
+        ),
+    ).toBe(true);
     expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
       'Prelanzamiento (@next)',
     );
