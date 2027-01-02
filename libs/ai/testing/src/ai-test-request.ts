@@ -1,5 +1,6 @@
 import {
   type AiAgentTurnResult,
+  type AiCitation,
   type AiPromptInput,
   type AiPromptOptions,
   type AiSessionOptions,
@@ -54,6 +55,8 @@ export class AiTestRequest {
 
   private _settled = false;
   private _aborted = false;
+  private readonly emittedReasoningDeltas: string[] = [];
+  private readonly emittedCitations: AiCitation[] = [];
 
   // Promise-based request state
   private resolvePromise?: (value: unknown) => void;
@@ -204,6 +207,28 @@ export class AiTestRequest {
   }
 
   /**
+   * Emits an incremental reasoning/thinking text delta to `options.onReasoningDelta`
+   * without settling the request. Emitted deltas also populate `session.lastTurnReasoning`
+   * when the request is flushed or completed unless overridden by explicit flush metadata.
+   */
+  emitReasoningDelta(delta: string): void {
+    this.assertOpen('emitReasoningDelta');
+    this.emittedReasoningDeltas.push(delta);
+    this.options?.onReasoningDelta?.(delta);
+  }
+
+  /**
+   * Emits a grounded source citation to `options.onCitation` without settling the request.
+   * Emitted citations also populate `session.lastTurnCitations` when the request is flushed
+   * or completed unless overridden by explicit flush metadata.
+   */
+  emitCitation(citation: AiCitation): void {
+    this.assertOpen('emitCitation');
+    this.emittedCitations.push(citation);
+    this.options?.onCitation?.(citation);
+  }
+
+  /**
    * Resolves a `promptStructured()` request with `value`, or emits `value` and completes
    * a `promptStructuredStreaming()` request.
    */
@@ -319,9 +344,30 @@ export class AiTestRequest {
   }
 
   private applyMetadata(metadata?: AiTestRequestFlushMetadata): void {
-    if (metadata !== undefined) {
-      this.onMetadata?.(metadata);
+    const hasEmittedReasoning = this.emittedReasoningDeltas.length > 0;
+    const hasEmittedCitations = this.emittedCitations.length > 0;
+    if (metadata === undefined && !hasEmittedReasoning && !hasEmittedCitations) {
+      return;
     }
+
+    const reasoning =
+      metadata?.reasoning !== undefined
+        ? metadata.reasoning
+        : hasEmittedReasoning
+          ? this.emittedReasoningDeltas.join('')
+          : undefined;
+    const citations =
+      metadata?.citations !== undefined
+        ? metadata.citations
+        : hasEmittedCitations
+          ? [...this.emittedCitations]
+          : undefined;
+
+    this.onMetadata?.({
+      ...metadata,
+      ...(reasoning !== undefined ? { reasoning } : {}),
+      ...(citations !== undefined ? { citations } : {}),
+    });
   }
 
   private assertOpen(action: string): void {
