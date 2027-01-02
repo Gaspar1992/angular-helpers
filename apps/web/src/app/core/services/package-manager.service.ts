@@ -1,4 +1,4 @@
-import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Injectable, PLATFORM_ID, afterNextRender, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
   formatPackageWithChannel,
@@ -17,21 +17,34 @@ const VALID_PMS: readonly PackageManager[] = PACKAGE_MANAGERS;
 })
 export class PackageManagerService {
   private readonly platformId = inject(PLATFORM_ID);
-  readonly current = signal<PackageManager>(this.loadInitial());
+  private hasUserSelection = false;
+  readonly current = signal<PackageManager>('pnpm');
 
-  private loadInitial(): PackageManager {
-    if (!isPlatformBrowser(this.platformId)) {
-      return 'pnpm';
+  constructor() {
+    if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => {
+        if (this.hasUserSelection) {
+          return;
+        }
+        const saved = this.readSavedPreference();
+        if (saved) {
+          this.current.set(saved);
+        }
+      });
     }
+  }
+
+  private readSavedPreference(): PackageManager | null {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY) as PackageManager | null;
-      return saved && VALID_PMS.includes(saved) ? saved : 'pnpm';
+      return saved && VALID_PMS.includes(saved) ? saved : null;
     } catch {
-      return 'pnpm';
+      return null;
     }
   }
 
   setPackageManager(pm: PackageManager): void {
+    this.hasUserSelection = true;
     this.current.set(pm);
     if (isPlatformBrowser(this.platformId)) {
       try {

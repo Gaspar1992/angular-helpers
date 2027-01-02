@@ -5,6 +5,7 @@ import {
   DestroyRef,
   ElementRef,
   PLATFORM_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -119,7 +120,7 @@ function isMacPlatform(): boolean {
             aria-hidden="true"
             class="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/10 text-[9px] font-black text-base-content/70"
           >
-            <span>{{ isMac ? '⌘' : 'Ctrl' }}</span
+            <span>{{ isMac() ? '⌘' : 'Ctrl' }}</span
             ><span>K</span>
           </kbd>
         </button>
@@ -383,7 +384,7 @@ export class AppNavComponent {
   private readonly mobileMenuClose = viewChild<ElementRef<HTMLButtonElement>>('mobileMenuClose');
   private readonly desktopThemeSwitcher = viewChild<ThemeSwitcherComponent>('desktopThemeSwitcher');
 
-  protected readonly isMac = isPlatformBrowser(this.platformId) && isMacPlatform();
+  protected readonly isMac = signal(false);
   protected readonly githubUrl = GITHUB_REPO_URL;
   protected readonly releasesUrl = GITHUB_RELEASES_URL;
   protected readonly releaseLabel = formatReleaseTag(GENERATED_METADATA.version);
@@ -479,6 +480,10 @@ export class AppNavComponent {
     });
 
     if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => {
+        this.isMac.set(isMacPlatform());
+      });
+
       if (typeof window.matchMedia === 'function') {
         const desktopQuery = window.matchMedia(`(min-width: ${DESKTOP_NAV_BREAKPOINT_PX}px)`);
         const handleBreakpointChange = (event: MediaQueryListEvent) => {

@@ -721,6 +721,27 @@ describe('AppNavComponent', () => {
       return searchKbd.textContent?.replace(/\s+/g, '') ?? '';
     }
 
+    it('initializes isMac to false before afterNextRender and updates to ⌘K on macOS', () => {
+      withNavigatorOverrides(
+        {
+          userAgentData: { platform: 'macOS' },
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        },
+        () => {
+          const fixture = TestBed.createComponent(AppNavComponent);
+          const component = fixture.componentInstance as unknown as { isMac: () => boolean };
+          expect(component.isMac()).toBe(false);
+
+          fixture.detectChanges();
+          expect(component.isMac()).toBe(true);
+          const searchKbd = fixture.nativeElement.querySelector(
+            'button[aria-keyshortcuts="Control+K"] kbd',
+          ) as HTMLElement;
+          expect(searchKbd.textContent?.replace(/\s+/g, '')).toBe('⌘K');
+        },
+      );
+    });
+
     it('renders ⌘K when navigator.userAgentData.platform reports macOS', () => {
       withNavigatorOverrides(
         {

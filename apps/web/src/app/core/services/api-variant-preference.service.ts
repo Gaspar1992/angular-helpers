@@ -1,4 +1,4 @@
-import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Injectable, PLATFORM_ID, afterNextRender, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 
 export type ApiVariant = 'service' | 'fn';
@@ -11,12 +11,24 @@ const VALID_VARIANTS: readonly ApiVariant[] = ['service', 'fn'];
 })
 export class ApiVariantPreferenceService {
   private readonly platformId = inject(PLATFORM_ID);
-  readonly preferred = signal<ApiVariant | null>(this.loadInitial());
+  private hasUserSelection = false;
+  readonly preferred = signal<ApiVariant | null>(null);
 
-  private loadInitial(): ApiVariant | null {
-    if (!isPlatformBrowser(this.platformId)) {
-      return null;
+  constructor() {
+    if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => {
+        if (this.hasUserSelection) {
+          return;
+        }
+        const saved = this.readSavedVariant();
+        if (saved) {
+          this.preferred.set(saved);
+        }
+      });
     }
+  }
+
+  private readSavedVariant(): ApiVariant | null {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY) as ApiVariant | null;
       return saved && VALID_VARIANTS.includes(saved) ? saved : null;
@@ -26,6 +38,7 @@ export class ApiVariantPreferenceService {
   }
 
   setVariant(variant: ApiVariant): void {
+    this.hasUserSelection = true;
     this.preferred.set(variant);
     if (isPlatformBrowser(this.platformId)) {
       try {

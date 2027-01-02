@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Injectable, PLATFORM_ID, afterNextRender, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
@@ -35,12 +35,8 @@ export class GlobalBannerCoordinatorService {
   private readonly router = inject(Router);
   private readonly locale = inject(LocaleService);
 
-  private readonly spanishDismissed = signal<boolean>(
-    this.readDismissedState(SPANISH_BANNER_STORAGE_KEY),
-  );
-  private readonly releaseDismissed = signal<boolean>(
-    this.readDismissedState(RELEASE_BANNER_STORAGE_KEY),
-  );
+  private readonly spanishDismissed = signal<boolean>(false);
+  private readonly releaseDismissed = signal<boolean>(false);
   private readonly currentUrl = signal<string>(this.readInitialUrl());
 
   readonly spanishOrientationEligible = computed<boolean>(() => {
@@ -81,6 +77,17 @@ export class GlobalBannerCoordinatorService {
       .subscribe((event) => {
         this.currentUrl.set(event.urlAfterRedirects);
       });
+
+    if (this.isBrowser) {
+      afterNextRender(() => {
+        if (this.readDismissedState(SPANISH_BANNER_STORAGE_KEY)) {
+          this.spanishDismissed.set(true);
+        }
+        if (this.readDismissedState(RELEASE_BANNER_STORAGE_KEY)) {
+          this.releaseDismissed.set(true);
+        }
+      });
+    }
   }
 
   dismiss(bannerId: GlobalBannerId): void {
