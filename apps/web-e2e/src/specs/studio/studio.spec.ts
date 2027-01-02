@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('AI Studio (/studio)', () => {
-  test('renders multi-pane workbench, opens Field Map and AI Field Report, and resizes sidebar via keyboard', async ({
+  test('renders multi-pane workbench, switches Activity Bar to AI Chats, opens views, and resizes sidebar via keyboard', async ({
     page,
   }) => {
     await page.goto('/studio');
@@ -13,12 +13,19 @@ test.describe('AI Studio (/studio)', () => {
       'SSR',
     );
 
+    // Resize sidebar via keyboard
     const sidebarResizer = page.getByTestId('sidebar-resizer');
     await expect(sidebarResizer).toBeVisible();
     const before = Number(await sidebarResizer.getAttribute('aria-valuenow'));
     await sidebarResizer.focus();
     await sidebarResizer.press('ArrowRight');
     await expect(sidebarResizer).toHaveAttribute('aria-valuenow', String(before + 16));
+
+    // Switch Activity Bar from Explorer to AI Chats and back
+    await page.getByTestId('activity-chats').click();
+    await expect(page.locator('#studio-explorer-sidebar app-studio-ai-pane')).toBeVisible();
+    await page.getByTestId('activity-explorer').click();
+    await expect(page.getByRole('button', { name: /Field Map/i }).first()).toBeVisible();
 
     await page
       .getByRole('button', { name: /Field Map/i })

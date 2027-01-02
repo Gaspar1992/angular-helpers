@@ -17,6 +17,7 @@ import type {
   StudioPane,
   StudioReportSeverity,
   StudioSearchHit,
+  StudioSidebarView,
   StudioTab,
   StudioTaskItem,
   StudioTaskList,
@@ -216,13 +217,14 @@ export const DEFAULT_STUDIO_LAYOUT: StudioWorkbenchLayout = {
     },
     {
       id: 'pane-2',
-      tabIds: [buildTabId('list', SEED_LIST_1_ID), buildTabId('ai', STUDIO_AI_ITEM_ID)],
+      tabIds: [buildTabId('list', SEED_LIST_1_ID)],
       activeTabId: buildTabId('list', SEED_LIST_1_ID),
     },
   ],
   activePaneId: 'pane-1',
   splitDirection: 'horizontal',
   sidebarOpen: true,
+  sidebarView: 'explorer',
   sidebarWidth: STUDIO_SIDEBAR_DEFAULT_PX,
   paneSizes: [50, 50],
 };
@@ -280,6 +282,7 @@ export class StudioWorkspaceService {
   readonly activePaneId = computed(() => this.layout().activePaneId);
   readonly splitDirection = computed(() => this.layout().splitDirection);
   readonly sidebarOpen = computed(() => this.layout().sidebarOpen);
+  readonly sidebarView = computed<StudioSidebarView>(() => this.layout().sidebarView ?? 'explorer');
   readonly sidebarWidth = computed(() =>
     clampNumber(
       this.layout().sidebarWidth ?? STUDIO_SIDEBAR_DEFAULT_PX,
@@ -799,6 +802,172 @@ export class StudioWorkspaceService {
       ...current,
       sidebarOpen: !current.sidebarOpen,
     }));
+  }
+
+  activateSidebarView(view: StudioSidebarView): void {
+    this.layout.update((current) => {
+      const currentView = current.sidebarView ?? 'explorer';
+      if (current.sidebarOpen && currentView === view) {
+        return { ...current, sidebarOpen: false };
+      }
+      return { ...current, sidebarOpen: true, sidebarView: view };
+    });
+  }
+
+  setSidebarView(view: StudioSidebarView): void {
+    this.layout.update((current) => ({
+      ...current,
+      sidebarOpen: true,
+      sidebarView: view,
+    }));
+  }
+
+  moveTab(fromPaneId: string, tabId: string, targetPaneId: string, targetIndex?: number): void {
+    this.layout.update((current) => {
+      const sourcePane = current.panes.find((p) => p.id === fromPaneId);
+      const targetPane = current.panes.find((p) => p.id === targetPaneId);
+      if (!sourcePane || !targetPane || !sourcePane.tabIds.includes(tabId)) {
+        return current;
+      }
+
+      if (fromPaneId === targetPaneId) {
+        const without = sourcePane.tabIds.filter((id) => id !== tabId);
+        const clampedIdx =
+          targetIndex === undefined ? without.length : clampNumber(targetIndex, 0, without.length);
+        const reordered = [...without.slice(0, clampedIdx), tabId, ...without.slice(clampedIdx)];
+        return {
+          ...current,
+          activePaneId: targetPaneId,
+          panes: current.panes.map((p) =>
+            p.id === targetPaneId ? { ...p, tabIds: reordered, activeTabId: tabId } : p,
+          ),
+        };
+      }
+
+      const nextPanes: StudioPane[] = [];
+      for (const pane of current.panes) {
+        if (pane.id === fromPaneId) {
+          const remaining = pane.tabIds.filter((id) => id !== tabId);
+          if (remaining.length === 0 && current.panes.length > 1) {
+            continue;
+          }
+          const nextActive =
+            pane.activeTabId === tabId
+              ? (remaining[remaining.length - 1] ?? null)
+              : pane.activeTabId;
+          nextPanes.push({ ...pane, tabIds: remaining, activeTabId: nextActive });
+        } else if (pane.id === targetPaneId) {
+          const withoutDup = pane.tabIds.filter((id) => id !== tabId);
+          const clampedIdx =
+            targetIndex === undefined
+              ? withoutDup.length
+              : clampNumber(targetIndex, 0, withoutDup.length);
+          const inserted = [
+            ...withoutDup.slice(0, clampedIdx),
+            tabId,
+            ...withoutDup.slice(clampedIdx),
+          ];
+          nextPanes.push({ ...pane, tabIds: inserted, activeTabId: tabId });
+        } else {
+          nextPanes.push(pane);
+        }
+      }
+
+      const countChanged = nextPanes.length !== current.panes.length;
+      const targetStillExists = nextPanes.some((p) => p.id === targetPaneId);
+      return {
+        ...current,
+        activePaneId: targetStillExists ? targetPaneId : (nextPanes[0]?.id ?? 'pane-1'),
+        panes: nextPanes,
+        ...(countChanged ? { paneSizes: equalPaneSizes(nextPanes.length) } : {}),
+      };
+    });
+  }
+
+  splitTabToPane(
+    fromPaneId: string,
+    tabId: string,
+    targetPaneId: string,
+    side: 'left' | 'right',
+  ): void {
+    const current = this.layout();
+    if (current.panes.length >= STUDIO_MAX_PANES) {
+      this.moveTab(fromPaneId, tabId, targetPaneId);
+      return;
+    }
+
+    this.layout.update((state) => {
+      const sourcePane = state.panes.find((p) => p.id === fromPaneId);
+      if (!sourcePane || !sourcePane.tabIds.includes(tabId)) {
+        return state;
+      }
+
+      const newPaneId = createId('pane');
+      const newPane: StudioPane = {
+        id: newPaneId,
+        tabIds: [tabId],
+        activeTabId: tabId,
+      };
+
+      const updated: StudioPane[] = [];
+      for (const pane of state.panes) {
+        let nextPane = pane;
+        if (pane.id === fromPaneId) {
+          const remaining = pane.tabIds.filter((id) => id !== tabId);
+          if (remaining.length === 0 && state.panes.length > 1) {
+            if (pane.id === targetPaneId) {
+              updated.push(newPane);
+            }
+            continue;
+          }
+          const nextActive =
+            pane.activeTabId === tabId
+              ? (remaining[remaining.length - 1] ?? null)
+              : pane.activeTabId;
+          nextPane = { ...pane, tabIds: remaining, activeTabId: nextActive };
+        }
+
+        if (pane.id === targetPaneId && side === 'left') {
+          updated.push(newPane, nextPane);
+        } else if (pane.id === targetPaneId && side === 'right') {
+          updated.push(nextPane, newPane);
+        } else {
+          updated.push(nextPane);
+        }
+      }
+
+      return {
+        ...state,
+        activePaneId: newPaneId,
+        panes: updated,
+        paneSizes: equalPaneSizes(updated.length),
+      };
+    });
+  }
+
+  moveTabByStep(paneId: string, tabId: string, direction: -1 | 1): string | null {
+    const panes = this.panes();
+    const paneIndex = panes.findIndex((p) => p.id === paneId);
+    if (paneIndex === -1) return null;
+    const pane = panes[paneIndex];
+    const tabIndex = pane.tabIds.indexOf(tabId);
+    if (tabIndex === -1) return null;
+
+    const nextIndex = tabIndex + direction;
+    if (nextIndex >= 0 && nextIndex < pane.tabIds.length) {
+      this.moveTab(paneId, tabId, paneId, nextIndex);
+      return `Moved tab to position ${nextIndex + 1} in pane ${paneIndex + 1}.`;
+    }
+
+    const neighborIndex = paneIndex + direction;
+    if (neighborIndex >= 0 && neighborIndex < panes.length) {
+      const neighbor = panes[neighborIndex];
+      const insertAt = direction === 1 ? 0 : neighbor.tabIds.length;
+      this.moveTab(paneId, tabId, neighbor.id, insertAt);
+      return `Moved tab to pane ${neighborIndex + 1}.`;
+    }
+
+    return null;
   }
 
   setSidebarWidth(widthPx: number): void {

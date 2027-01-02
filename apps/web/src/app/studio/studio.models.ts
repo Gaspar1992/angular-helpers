@@ -39,11 +39,16 @@ export interface StudioPane {
 
 export type StudioSplitDirection = 'horizontal' | 'vertical';
 
+export type StudioSidebarView = 'explorer' | 'chats';
+
+export type StudioDropZone = 'center' | 'split-left' | 'split-right';
+
 export interface StudioWorkbenchLayout {
   readonly panes: readonly StudioPane[];
   readonly activePaneId: string;
   readonly splitDirection: StudioSplitDirection;
   readonly sidebarOpen: boolean;
+  readonly sidebarView?: StudioSidebarView;
   readonly sidebarWidth?: number;
   readonly paneSizes?: readonly number[];
 }

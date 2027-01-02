@@ -36,7 +36,7 @@ describe('StudioComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('main#main-content')).not.toBeNull();
     expect(host.querySelectorAll('[data-pane-id]').length).toBe(2);
-    expect(host.querySelectorAll('[role="tab"]').length).toBe(4);
+    expect(host.querySelectorAll('[role="tab"]').length).toBe(3);
   });
 
   it('opens AI Copilot tab when clicked in the Explorer and toggles split direction', () => {
@@ -103,5 +103,27 @@ describe('StudioComponent', () => {
 
     paneResizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     expect(workspace.paneSizes()[0]).toBe(55);
+  });
+
+  it('switches the Activity Bar to AI Chats sidebar and moves tabs with Shift+ArrowRight', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    fixture.detectChanges();
+
+    const chatsBtn = fixture.nativeElement.querySelector(
+      '[data-testid="activity-chats"]',
+    ) as HTMLButtonElement;
+    chatsBtn.click();
+    fixture.detectChanges();
+
+    expect(workspace.sidebarView()).toBe('chats');
+    expect(
+      fixture.nativeElement.querySelector('#studio-explorer-sidebar app-studio-ai-pane'),
+    ).not.toBeNull();
+
+    const firstTab = fixture.nativeElement.querySelector('[role="tab"]') as HTMLElement;
+    const beforeFirstTabId = workspace.panes()[0].tabIds[0];
+    firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
+    expect(workspace.panes()[0].tabIds[1]).toBe(beforeFirstTabId);
   });
 });

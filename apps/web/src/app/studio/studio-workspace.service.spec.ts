@@ -146,4 +146,35 @@ describe('StudioWorkspaceService', () => {
     expect(service.sidebarWidth()).toBe(240);
     expect(service.paneSizes()).toEqual([50, 50]);
   });
+
+  it('switches sidebar view between explorer and chats and supports tab drag/move/split', () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    expect(service.sidebarView()).toBe('explorer');
+
+    service.activateSidebarView('chats');
+    expect(service.sidebarView()).toBe('chats');
+    expect(service.sidebarOpen()).toBe(true);
+
+    // Clicking active view toggles sidebar closed
+    service.activateSidebarView('chats');
+    expect(service.sidebarOpen()).toBe(false);
+
+    const [pane1, pane2] = service.panes();
+    const firstTab = pane1.tabIds[0];
+    const secondTab = pane1.tabIds[1];
+
+    // Same-pane reorder
+    service.moveTab(pane1.id, firstTab, pane1.id, 1);
+    expect(service.panes()[0].tabIds).toEqual([secondTab, firstTab]);
+
+    // Split tab into a new pane on the right
+    service.splitTabToPane(pane1.id, firstTab, pane2.id, 'right');
+    expect(service.panes().length).toBe(3);
+    expect(service.panes()[2].tabIds).toEqual([firstTab]);
+
+    // Keyboard step move back left moves into neighbor pane and cleans empty pane
+    const msg = service.moveTabByStep(service.panes()[2].id, firstTab, -1);
+    expect(msg).toContain('pane');
+    expect(service.panes().length).toBe(2);
+  });
 });
