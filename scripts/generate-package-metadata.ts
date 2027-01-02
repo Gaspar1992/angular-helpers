@@ -18,7 +18,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
-import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
+import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
@@ -276,10 +276,21 @@ export const DOCUMENTED_API_COUNTS = GENERATED_METADATA.documentedApiCounts;
 `;
 }
 
+export function generatePackageMetadata(rootDir = path.resolve(import.meta.dirname, '..')): {
+  metadata: PackageMetadata;
+  updated: boolean;
+} {
+  const metadata = buildPackageMetadata(rootDir);
+  const content = renderPackageMetadataModule(metadata);
+  const outputPath = path.resolve(rootDir, PACKAGE_METADATA_REL_PATH);
+  const updated = writeFileIfChangedFormatted(outputPath, content, rootDir);
+  return { metadata, updated };
+}
+
 function main(): void {
   console.log('🔍 Generating package metadata from TypeScript exports...\n');
 
-  const metadata = buildPackageMetadata();
+  const { metadata, updated } = generatePackageMetadata();
 
   console.log(`📦 browser-web-apis v${metadata.version}`);
   console.log(`   Services: ${metadata.serviceCount}`);
@@ -287,12 +298,7 @@ function main(): void {
   console.log(`   - Experimental: ${metadata.experimentalServiceCount}`);
   console.log(`   Inject Functions: ${metadata.injectFnCount}\n`);
 
-  const content = renderPackageMetadataModule(metadata);
-  fs.mkdirSync(path.dirname(PACKAGE_METADATA_OUTPUT_PATH), { recursive: true });
-  fs.writeFileSync(PACKAGE_METADATA_OUTPUT_PATH, content, 'utf-8');
-  formatWithOxfmt(PACKAGE_METADATA_OUTPUT_PATH);
-
-  console.log(`✅ Generated: ${PACKAGE_METADATA_REL_PATH}`);
+  console.log(`✅ Generated: ${PACKAGE_METADATA_REL_PATH} (${updated ? 'updated' : 'unchanged'})`);
 }
 
 const isDirectExecution =

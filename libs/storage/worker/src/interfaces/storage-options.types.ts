@@ -20,9 +20,17 @@ export interface StorageSerializerStrategy {
   deserialize<T>(text: string): Promise<T> | T;
 }
 
+export type StorageTransportRuntimeContext = 'main-thread' | 'worker';
+
 export interface TransportStrategyOptions {
   crypto?: StorageCryptoStrategy;
   serializers?: readonly StorageSerializerStrategy[];
+  /**
+   * Runtime context where this transport executes. Controls diagnostic error messages
+   * when optional capabilities (crypto or serializers) are missing.
+   * Defaults to `'main-thread'`.
+   */
+  runtimeContext?: StorageTransportRuntimeContext;
 }
 
 export type StorageSerializerOption<T = any> =

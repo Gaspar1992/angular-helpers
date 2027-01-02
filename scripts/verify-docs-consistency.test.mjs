@@ -616,8 +616,8 @@ describe('loadDocsExportAllowlists', () => {
 
     assert.deepEqual(loaded.issues, []);
     assert.equal(loaded.loadedFiles.length, 9);
-    assert.equal(Object.keys(loaded.allowlists).length, 41);
+    assert.equal(Object.keys(loaded.allowlists).length, 42);
     const totalEntries = Object.values(loaded.allowlists).reduce((sum, set) => sum + set.size, 0);
-    assert.equal(totalEntries, 313);
+    assert.equal(totalEntries, 315);
   });
 });

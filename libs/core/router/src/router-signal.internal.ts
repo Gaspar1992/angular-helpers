@@ -1,6 +1,11 @@
 import { DestroyRef, inject, signal, type Signal } from '@angular/core';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  type ActivatedRouteSnapshot,
+} from '@angular/router';
 
 /**
  * Minimal subscribable contract matching Angular Router's RxJS Observables
@@ -155,6 +160,100 @@ function collectScopedRoutes(route: ActivatedRoute, scope: RouteScope): Activate
     }
   }
   return combined;
+}
+
+const PRIMARY_OUTLET = 'primary';
+
+function findPrimaryChild<T extends { readonly outlet?: string }>(
+  children: readonly T[] | undefined,
+  firstChild: T | null | undefined,
+): T | null {
+  if (Array.isArray(children) && children.length > 0) {
+    const primary = children.find(
+      (child) => child && (child.outlet === undefined || child.outlet === PRIMARY_OUTLET),
+    );
+    if (primary) {
+      return primary;
+    }
+  }
+  if (firstChild && (firstChild.outlet === undefined || firstChild.outlet === PRIMARY_OUTLET)) {
+    return firstChild;
+  }
+  return null;
+}
+
+/**
+ * Walks from a root `ActivatedRoute` through active primary child routes with cycle protection.
+ */
+export function collectPrimaryRouteChain(root: ActivatedRoute): ActivatedRoute[] {
+  const chain: ActivatedRoute[] = [];
+  const visited = new Set<ActivatedRoute>();
+  let current: ActivatedRoute | null | undefined = root;
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    chain.push(current);
+    current = findPrimaryChild(current.children, current.firstChild);
+  }
+  return chain;
+}
+
+/**
+ * Walks from `Router.routerState.root` through active primary child snapshots.
+ * Falls back to `Router.routerState.snapshot.root` when `routerState.root` is absent.
+ */
+export function collectPrimarySnapshotChain(router: Router): ActivatedRouteSnapshot[] {
+  const rootRoute = router.routerState?.root;
+  if (rootRoute) {
+    const routes = collectPrimaryRouteChain(rootRoute);
+    const snapshots: ActivatedRouteSnapshot[] = [];
+    for (const route of routes) {
+      if (route.snapshot) {
+        snapshots.push(route.snapshot);
+      }
+    }
+    if (snapshots.length > 0) {
+      return snapshots;
+    }
+  }
+
+  const rootSnapshot = router.routerState?.snapshot?.root;
+  if (!rootSnapshot) {
+    return [];
+  }
+
+  const snapshots: ActivatedRouteSnapshot[] = [];
+  const visited = new Set<ActivatedRouteSnapshot>();
+  let current: ActivatedRouteSnapshot | null | undefined = rootSnapshot;
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    snapshots.push(current);
+    current = findPrimaryChild(current.children, current.firstChild);
+  }
+  return snapshots;
+}
+
+/**
+ * Subscribes to `NavigationEnd` events on `Router.events` using the RxJS-free
+ * `SubscribableStream` contract and automatically unsubscribes via `DestroyRef`.
+ */
+export function subscribeToNavigationEnd(
+  router: Router | null | undefined,
+  onNavigationEnd: (event: NavigationEnd) => void,
+): void {
+  const events = router?.events as SubscribableStream<unknown> | undefined;
+  if (!events) {
+    return;
+  }
+
+  const destroyRef = inject(DestroyRef, { optional: true });
+  const subscription = events.subscribe((event) => {
+    if (event instanceof NavigationEnd) {
+      onNavigationEnd(event);
+    }
+  });
+  destroyRef?.onDestroy(() => {
+    subscription.unsubscribe();
+  });
 }
 
 function mergeScopedRouteRecords<TRecord extends Record<string, unknown>>(

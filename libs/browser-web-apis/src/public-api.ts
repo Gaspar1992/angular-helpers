@@ -55,6 +55,23 @@ export {
   injectFocusTrap,
   type FocusTrapOptions,
   type FocusTrapRef,
+  injectLiveAnnouncer,
+  type LiveAnnouncerOptions,
+  type LiveAnnouncerRef,
+  injectRovingTabindex,
+  type RovingTabindexOrientation,
+  type RovingTabindexDirection,
+  type RovingTabindexOptions,
+  type RovingTabindexRef,
+  injectFocusModality,
+  type FocusModality,
+  type FocusModalityOptions,
+  type FocusModalityRef,
+  injectFocusWithin,
+  type FocusWithinOptions,
+  injectInertOutside,
+  type InertOutsideOptions,
+  type InertOutsideRef,
 } from '@angular-helpers/browser-web-apis/a11y';
 
 // Root composition & combo providers

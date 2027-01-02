@@ -196,6 +196,192 @@ describe('@angular-helpers/ai/adk', () => {
       expect(formatSseDataFrame({ text: 'Hi' })).toBe('data: {"text":"Hi"}\n\n');
       expect(ADK_SSE_DONE_FRAME).toBe('data: [DONE]\n\n');
     });
+
+    it('deduplicates streamed THOUGHT deltas on the final turn event', () => {
+      const state = createAdkStreamTranslationState();
+
+      const partialThought1 = translateAdkEventToFrames(
+        makeEvent({
+          partial: true,
+          content: { role: 'model', parts: [{ text: 'Step 1. ', thought: true }] },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+      const partialThought2 = translateAdkEventToFrames(
+        makeEvent({
+          partial: true,
+          content: { role: 'model', parts: [{ text: 'Step 2.', thought: true }] },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+      const partialText = translateAdkEventToFrames(
+        makeEvent({
+          partial: true,
+          content: { role: 'model', parts: [{ text: 'Final answer.' }] },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+      const finalEvent = translateAdkEventToFrames(
+        makeEvent({
+          partial: false,
+          content: {
+            role: 'model',
+            parts: [{ text: 'Step 1. Step 2.', thought: true }, { text: 'Final answer.' }],
+          },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+
+      expect(partialThought1).toEqual([{ thought: 'Step 1. ' }]);
+      expect(partialThought2).toEqual([{ thought: 'Step 2.' }]);
+      expect(partialText).toEqual([{ text: 'Final answer.' }]);
+      expect(finalEvent).toEqual([]);
+      expect(state.sawPartialThought).toBe(false);
+      expect(state.sawPartialContent).toBe(false);
+    });
+
+    it('resets sawPartialContent and sawPartialThought when event.author changes across sub-agents', () => {
+      const state = createAdkStreamTranslationState();
+
+      const orchestratorPartial = translateAdkEventToFrames(
+        makeEvent({
+          author: 'orchestrator',
+          partial: true,
+          content: {
+            role: 'model',
+            parts: [{ text: 'Routing to specialist...', thought: true }, { text: 'Handing off.' }],
+          },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+      expect(orchestratorPartial).toEqual([
+        { thought: 'Routing to specialist...' },
+        { text: 'Handing off.' },
+      ]);
+      expect(state.sawPartialContent).toBe(true);
+      expect(state.sawPartialThought).toBe(true);
+      expect(state.lastAuthor).toBe('orchestrator');
+
+      // Specialist emits a non-partial response without a prior FINISHED event from orchestrator.
+      const specialistFinal = translateAdkEventToFrames(
+        makeEvent({
+          author: 'billing_specialist',
+          partial: false,
+          content: {
+            role: 'model',
+            parts: [
+              { text: 'Checked invoice #42.', thought: true },
+              { text: 'Your invoice is paid.' },
+            ],
+          },
+        }),
+        { includeThoughts: true },
+        state,
+      );
+
+      expect(specialistFinal).toEqual([
+        { thought: 'Checked invoice #42.' },
+        { text: 'Your invoice is paid.' },
+      ]);
+      expect(state.lastAuthor).toBe('billing_specialist');
+      expect(state.sawPartialContent).toBe(false);
+      expect(state.sawPartialThought).toBe(false);
+    });
+
+    it('extracts normalized citations from event.groundingMetadata and event.citationMetadata', () => {
+      const groundedEvent = makeEvent({
+        content: { role: 'model', parts: [{ text: 'Angular signals are reactive.' }] },
+        groundingMetadata: {
+          groundingChunks: [
+            { web: { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' } },
+            {
+              retrievedContext: {
+                uri: 'https://docs.internal/signals',
+                title: 'Internal Notes',
+                text: 'Signals track dependencies automatically.',
+              },
+            },
+          ],
+          groundingSupports: [
+            {
+              segment: {
+                startIndex: 0,
+                endIndex: 29,
+                text: 'Angular signals are reactive.',
+              },
+              groundingChunkIndices: [0],
+            },
+          ],
+        },
+        citationMetadata: {
+          citations: [
+            {
+              uri: 'https://example.org/spec',
+              title: 'Reactivity Spec',
+              startIndex: 0,
+              endIndex: 15,
+              license: 'MIT',
+            },
+          ],
+        },
+      });
+
+      const frames = translateAdkEventToFrames(groundedEvent);
+      expect(frames).toEqual([
+        { text: 'Angular signals are reactive.' },
+        {
+          citations: [
+            {
+              id: 'grounding-0',
+              title: 'Angular Signals',
+              url: 'https://angular.dev/guide/signals',
+              snippet: 'Angular signals are reactive.',
+              startIndex: 0,
+              endIndex: 29,
+              metadata: { source: 'web', chunkIndex: 0 },
+            },
+            {
+              id: 'grounding-1',
+              title: 'Internal Notes',
+              url: 'https://docs.internal/signals',
+              snippet: 'Signals track dependencies automatically.',
+              metadata: { source: 'retrievedContext', chunkIndex: 1 },
+            },
+            {
+              title: 'Reactivity Spec',
+              url: 'https://example.org/spec',
+              startIndex: 0,
+              endIndex: 15,
+              metadata: { license: 'MIT' },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('emits structured agentTransfer and artifactDelta frames only when includeActions is enabled', () => {
+      const actionEvent = makeEvent({
+        author: 'orchestrator',
+        actions: {
+          transferToAgent: 'research_agent',
+          artifactDelta: { 'report.md': 2 },
+        },
+      });
+
+      // Suppressed by default
+      expect(translateAdkEventToFrames(actionEvent)).toEqual([]);
+
+      // Emitted when includeActions: true
+      expect(translateAdkEventToFrames(actionEvent, { includeActions: true })).toEqual([
+        { author: 'orchestrator', agentTransfer: 'research_agent' },
+        { author: 'orchestrator', artifactDelta: { 'report.md': 2 } },
+      ]);
+    });
   });
 
   describe('toAdkFunctionTool()', () => {
@@ -763,6 +949,89 @@ describe('@angular-helpers/ai/adk', () => {
       expect(res3.status).toBe(400);
       expect(runEphemeralSpy).toHaveBeenCalledTimes(2);
       expect(runAsyncSpy).not.toHaveBeenCalled();
+    });
+
+    it('accumulates thought and deduplicated citations in non-streaming JSON responses', async () => {
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({
+          partial: true,
+          content: {
+            role: 'model',
+            parts: [{ text: 'Analyzing docs... ', thought: true }],
+          },
+        });
+        yield makeEvent({
+          partial: true,
+          content: {
+            role: 'model',
+            parts: [{ text: 'Done.', thought: true }],
+          },
+        });
+        yield makeEvent({
+          partial: false,
+          content: {
+            role: 'model',
+            parts: [
+              { text: 'Analyzing docs... Done.', thought: true },
+              { text: 'Signals update views automatically.' },
+            ],
+          },
+          groundingMetadata: {
+            groundingChunks: [
+              { web: { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' } },
+              { web: { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' } },
+            ],
+          },
+          citationMetadata: {
+            citations: [
+              { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' },
+              { uri: 'https://angular.dev/overview', title: 'Angular Overview' },
+            ],
+          },
+          usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10, totalTokenCount: 30 },
+        });
+      });
+
+      const runner: AdkRunnerLike = {
+        runAsync: vi.fn() as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const handler = createAdkWebHandler({
+        runner,
+        includeThoughts: true,
+      });
+
+      const res = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'How do signals work?' }],
+            stream: false,
+            stateless: true,
+          }),
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        text: 'Signals update views automatically.',
+        thought: 'Analyzing docs... Done.',
+        citations: [
+          {
+            id: 'grounding-0',
+            title: 'Angular Signals',
+            url: 'https://angular.dev/guide/signals',
+            metadata: { source: 'web', chunkIndex: 0 },
+          },
+          {
+            title: 'Angular Overview',
+            url: 'https://angular.dev/overview',
+          },
+        ],
+        usage: { inputTokens: 20, outputTokens: 10, contextUsage: 30 },
+      });
     });
 
     it('fails closed with HTTP 401 on stateful requests when resolveUserId is omitted', async () => {

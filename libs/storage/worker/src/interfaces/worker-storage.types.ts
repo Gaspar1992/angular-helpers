@@ -20,6 +20,7 @@ export interface WorkerStorageRequest {
   keys?: readonly string[];
   payload?: any;
   options?: StorageSignalOptions & {
+    /** @deprecated Use `serializer: 'toon'` instead. */
     useToon?: boolean;
     passphrase?: string;
   };
