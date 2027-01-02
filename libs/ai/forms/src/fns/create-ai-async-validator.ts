@@ -1,10 +1,13 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   DestroyRef,
+  Injector,
   NgZone,
   PLATFORM_ID,
+  type Signal,
   assertInInjectionContext,
   inject,
+  resource,
   runInInjectionContext,
 } from '@angular/core';
 import type { AbstractControl, AsyncValidatorFn, ValidationErrors } from '@angular/forms';
@@ -18,7 +21,10 @@ import type {
   AiSemanticValidationError,
   AiSignalFormAsyncValidatorFn,
   AiSignalFormAsyncValidatorOptions,
+  AiSignalFormAsyncValidatorParams,
+  AiSignalFormAsyncValidatorSchemaOptions,
   AiSignalFormValidationError,
+  AiSignalFormValidatorContext,
   AiSignalFormValidatorTarget,
 } from '../forms.types';
 import { isSignalFormField } from '../utils/form-target.utils';
@@ -80,7 +86,7 @@ interface SemanticValidatorEngineOptions<T, TTarget, TError> {
 function createSemanticValidationRunner<T, TTarget, TError>(
   options: SemanticValidatorEngineOptions<T, TTarget, TError>,
   readValue: (target: TTarget) => T,
-): (target: TTarget) => Promise<TError | null> {
+): (target: TTarget, abortSignal?: AbortSignal) => Promise<TError | null> {
   const platformId = inject(PLATFORM_ID);
   const destroyRef = inject(DestroyRef);
   const ngZone = inject(NgZone, { optional: true });
@@ -200,10 +206,10 @@ function createSemanticValidationRunner<T, TTarget, TError>(
     });
   }
 
-  return (target: TTarget): Promise<TError | null> => {
+  return (target: TTarget, abortSignal?: AbortSignal): Promise<TError | null> => {
     cancelPending();
 
-    if (destroyed || !isBrowser) {
+    if (destroyed || !isBrowser || abortSignal?.aborted) {
       return Promise.resolve(null);
     }
 
@@ -227,11 +233,17 @@ function createSemanticValidationRunner<T, TTarget, TError>(
     return new Promise<TError | null>((resolve) => {
       let settled = false;
       let leftAngularZone = false;
+      const onAbort = (): void => {
+        if (epoch === validationEpoch) {
+          cancelPending();
+        }
+      };
       const finish = (result: TError | null): void => {
         if (settled) {
           return;
         }
         settled = true;
+        abortSignal?.removeEventListener('abort', onAbort);
         if (resolvePending === finish) {
           resolvePending = null;
         }
@@ -243,6 +255,7 @@ function createSemanticValidationRunner<T, TTarget, TError>(
       };
 
       resolvePending = finish;
+      abortSignal?.addEventListener('abort', onAbort, { once: true });
 
       const execute = async (): Promise<void> => {
         await waitForAvailabilitySettlement(epoch, () => {
@@ -379,7 +392,9 @@ export function createAiSignalFormValidator<T = unknown>(
 
   assertInInjectionContext(createAiSignalFormValidator);
 
+  const capturedInjector = inject(Injector);
   const errorKey = options.errorKey ?? 'aiSemantic';
+  const skipEmpty = options.skipEmpty ?? true;
   const {
     criteria,
     buildPrompt,
@@ -387,13 +402,13 @@ export function createAiSignalFormValidator<T = unknown>(
     availabilityTimeoutMs,
     errorKey: _errorKey,
     defaultMessage,
-    skipEmpty,
+    skipEmpty: _skipEmpty,
     onError,
     injector: _injector,
     ...modelOptions
   } = options;
 
-  return createSemanticValidationRunner<
+  const runner = createSemanticValidationRunner<
     T,
     AiSignalFormValidatorTarget<T>,
     AiSignalFormValidationError
@@ -416,4 +431,37 @@ export function createAiSignalFormValidator<T = unknown>(
     },
     readSignalFormValidatorTargetValue,
   );
+
+  const asSchemaValidator = (): AiSignalFormAsyncValidatorSchemaOptions<T> => ({
+    params: (
+      ctx: AiSignalFormValidatorContext<T>,
+    ): AiSignalFormAsyncValidatorParams<T> | undefined => {
+      if (ctx.state?.disabled?.() === true) {
+        return undefined;
+      }
+      const value = ctx.value();
+      if (skipEmpty && isEmptyControlValue(value)) {
+        return undefined;
+      }
+      return { value, context: ctx };
+    },
+    factory: (params: Signal<AiSignalFormAsyncValidatorParams<T> | undefined>) =>
+      resource({
+        params,
+        injector: capturedInjector,
+        loader: async ({ params: current, abortSignal }) => runner(current.context, abortSignal),
+      }),
+    onSuccess: (result) => result ?? null,
+    onError: (error, ctx) => onError?.(error, ctx) ?? null,
+  });
+
+  const validatorFn = ((target: AiSignalFormValidatorTarget<T>) =>
+    runner(target)) as AiSignalFormAsyncValidatorFn<T>;
+
+  Object.defineProperty(validatorFn, 'asSchemaValidator', {
+    value: asSchemaValidator,
+    enumerable: true,
+  });
+
+  return validatorFn;
 }

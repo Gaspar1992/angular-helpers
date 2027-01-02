@@ -168,6 +168,8 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     angularRange: getAngularRangeForPackage('ai'),
     externalPeers: [
       { name: '@google/adk', range: '^2.7.0', optional: true },
+      { name: '@huggingface/transformers', range: '>=3.0.0', optional: true },
+      { name: '@mlc-ai/web-llm', range: '>=0.2.0', optional: true },
       { name: 'express', range: '^4.21.0 || ^5.0.0', optional: true },
     ],
   },

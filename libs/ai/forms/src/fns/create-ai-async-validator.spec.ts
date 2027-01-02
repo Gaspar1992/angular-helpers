@@ -1,6 +1,7 @@
 import { Component, Injector, NgZone, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
+import { form as signalForm, validateAsync } from '@angular/forms/signals';
 import { describe, expect, it, vi } from 'vitest';
 import { provideAi, withFallbackProvider } from '@angular-helpers/ai';
 import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
@@ -772,5 +773,92 @@ describe('createAiSignalFormValidator', () => {
     } finally {
       clearTimeoutSpy.mockRestore();
     }
+  });
+
+  it('registers directly in Angular 22 Signal Form schemas via asSchemaValidator() and surfaces errors on readonly FieldState.errors()', async () => {
+    const promptStructuredSpy = vi.fn().mockImplementation(async (input: unknown) => {
+      if (String(input).includes('555-0199')) {
+        return { valid: false, reason: 'Bio must not include a phone number.' };
+      }
+      return { valid: true };
+    });
+    const session = createMockAiSession({
+      promptStructured: promptStructuredSpy,
+    });
+    const fallback = createMockAiProvider({ session });
+
+    @Component({
+      selector: 'test-signal-schema-validator',
+      template: '',
+    })
+    class SignalSchemaValidatorHost {
+      readonly bioValidator = createAiSignalFormValidator<string>({
+        criteria: 'Must not contain phone numbers.',
+        debounceMs: 0,
+      });
+      readonly model = signal({ bio: '' });
+      readonly profileForm = signalForm(this.model, (path) => {
+        validateAsync(path.bio, this.bioValidator.asSchemaValidator());
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const fixture = TestBed.createComponent(SignalSchemaValidatorHost);
+    const host = fixture.componentInstance;
+
+    // Empty value skips AI validation cleanly
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+    expect(host.profileForm.bio().errors()).toEqual([]);
+    expect(promptStructuredSpy).not.toHaveBeenCalled();
+
+    // Invalid value populates readonly FieldState.errors() with accessible kind and message
+    host.model.set({ bio: 'Reach me at 555-0199' });
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 30));
+    fixture.detectChanges();
+
+    expect(host.profileForm.bio().invalid()).toBe(true);
+    expect(host.profileForm.bio().errors()).toEqual([
+      expect.objectContaining({
+        kind: 'aiSemantic',
+        message: 'Bio must not include a phone number.',
+        reason: 'Bio must not include a phone number.',
+      }),
+    ]);
+
+    // Valid value clears readonly FieldState.errors()
+    host.model.set({ bio: 'Staff Angular engineer focused on signals.' });
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 30));
+    fixture.detectChanges();
+
+    expect(host.profileForm.bio().invalid()).toBe(false);
+    expect(host.profileForm.bio().errors()).toEqual([]);
+
+    // Downloadable provider never auto-downloads during schema validation
+    TestBed.resetTestingModule();
+    const createSessionSpy = vi.fn();
+    const downloadableProvider = createMockAiProvider({
+      availability: 'downloadable',
+      createSession: createSessionSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => downloadableProvider))],
+    });
+
+    const downloadableFixture = TestBed.createComponent(SignalSchemaValidatorHost);
+    downloadableFixture.componentInstance.model.set({ bio: 'Reach me at 555-0199' });
+    downloadableFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 20));
+    downloadableFixture.detectChanges();
+
+    expect(createSessionSpy).not.toHaveBeenCalled();
+    expect(downloadableFixture.componentInstance.profileForm.bio().errors()).toEqual([]);
   });
 });

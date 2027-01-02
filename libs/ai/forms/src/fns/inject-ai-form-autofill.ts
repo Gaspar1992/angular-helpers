@@ -65,6 +65,7 @@ export function injectAiFormAutofill<
     mode: _mode,
     validationErrorKey: _validationErrorKey,
     arrayItemFactories,
+    recordEntryFactories,
     ...structuredOptions
   } = options;
 
@@ -119,6 +120,7 @@ export function injectAiFormAutofill<
     patchOptions: {
       readonly preserveDirty: boolean;
       readonly fields?: readonly string[];
+      readonly streaming?: boolean;
     },
   ): AiFormAutofillApplyResult {
     isPatchingForm = true;
@@ -127,6 +129,7 @@ export function injectAiFormAutofill<
       return patchFormTarget(form, partial, {
         ...patchOptions,
         arrayItemFactories,
+        recordEntryFactories,
       });
     } finally {
       isPatchingForm = false;
@@ -162,6 +165,7 @@ export function injectAiFormAutofill<
             captureSnapshotIfNeeded(false);
             const result = runFormPatch(currentPreview, {
               preserveDirty: defaultPreserveDirty,
+              streaming: true,
             });
             if (result.appliedFields.length > 0) {
               canRevert.set(true);
@@ -199,6 +203,7 @@ export function injectAiFormAutofill<
         captureSnapshotIfNeeded(false);
         const applyRes = runFormPatch(result, {
           preserveDirty: defaultPreserveDirty,
+          streaming: false,
         });
         if (applyRes.appliedFields.length > 0) {
           canRevert.set(true);
@@ -255,7 +260,7 @@ export function injectAiFormAutofill<
     isPatchingForm = true;
     formMutatedDuringPatch = false;
     try {
-      restoreFormSnapshot(form, revertSnapshot, arrayItemFactories);
+      restoreFormSnapshot(form, revertSnapshot, arrayItemFactories, recordEntryFactories);
     } finally {
       isPatchingForm = false;
       formMutatedDuringPatch = false;
