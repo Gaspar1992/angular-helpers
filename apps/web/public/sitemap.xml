@@ -222,6 +222,16 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/form-error-summary-signal</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/unsaved-changes-guard</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/inject-params</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -247,7 +257,27 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/inject-navigation-state</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/inject-route-title</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/linked-query-param</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/inject-is-active-route</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/inject-breadcrumbs</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -557,6 +587,41 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-live-announcer</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-roving-tabindex</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-focus-modality</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-focus-within</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-inert-outside</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-prefers-contrast</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-forced-colors</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-scroll-lock</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -833,6 +898,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/openlayers/on-map-ready</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/openlayers/with-projections</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

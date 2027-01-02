@@ -241,6 +241,12 @@ export const CORE_NAV: LibraryNav = {
           since: AngularVersion.v22,
         },
         {
+          label: 'linkedQueryParam',
+          route: '/docs/core/linked-query-param',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
           label: 'injectIsActiveRoute',
           route: '/docs/core/inject-is-active-route',
           hasFn: true,
@@ -249,12 +255,6 @@ export const CORE_NAV: LibraryNav = {
         {
           label: 'injectBreadcrumbs',
           route: '/docs/core/inject-breadcrumbs',
-          hasFn: true,
-          since: AngularVersion.v22,
-        },
-        {
-          label: 'linkedQueryParam',
-          route: '/docs/core/linked-query-param',
           hasFn: true,
           since: AngularVersion.v22,
         },
