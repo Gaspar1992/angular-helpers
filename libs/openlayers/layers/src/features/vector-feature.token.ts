@@ -28,6 +28,7 @@ export type DeclarativeFeatureEventType = DeclarativePointerEventType | Declarat
 export interface OlVectorFeatureProvider {
   readonly feature: Signal<Feature | null>;
   readonly draggable: Signal<boolean>;
+  readonly accessibleLabel: Signal<string>;
   readonly observedEvents: Signal<ReadonlySet<DeclarativeFeatureEventType>>;
   hasObserver(type: DeclarativeFeatureEventType): boolean;
   hasActiveAnchor(): boolean;
@@ -202,8 +203,11 @@ export abstract class OlInteractiveFeatureBase implements OlVectorFeatureProvide
   readonly style = input<Style | undefined>(undefined);
   readonly properties = input<Record<string, unknown> | undefined>(undefined);
 
-  /** Enables dragging this declarative feature via the parent vector layer's `Translate` interaction. */
+  /** Enables dragging this declarative feature via the parent vector layer's `Translate` interaction and accessible move modes. */
   readonly draggable = input<boolean>(false);
+
+  /** Optional accessible label announced when focusing or moving this feature via keyboard or assistive technology. */
+  readonly ariaLabel = input<string | undefined>(undefined);
 
   /** Lazy stream of click events on this feature (also used by nested `<ol-popup>` anchors). */
   readonly featureClick$: Observable<OlFeatureEvent> = this.createLazyPointerStream('click');
@@ -243,6 +247,27 @@ export abstract class OlInteractiveFeatureBase implements OlVectorFeatureProvide
 
   readonly observedEvents: Signal<ReadonlySet<DeclarativeFeatureEventType>> =
     this.observedEventsSignal.asReadonly();
+
+  readonly accessibleLabel: Signal<string> = computed(() => {
+    const explicit = this.ariaLabel();
+    if (typeof explicit === 'string' && explicit.trim().length > 0) {
+      return explicit.trim();
+    }
+    const labelFallback = this.getAccessibleLabelFallback();
+    if (typeof labelFallback === 'string' && labelFallback.trim().length > 0) {
+      return labelFallback.trim();
+    }
+    const feat = this.feature();
+    const props = feat?.properties;
+    const propLabel = props?.['name'] ?? props?.['title'] ?? props?.['label'];
+    if (typeof propLabel === 'string' && propLabel.trim().length > 0) {
+      return propLabel.trim();
+    }
+    if (feat?.id && feat.id.trim().length > 0) {
+      return feat.id.trim();
+    }
+    return 'Feature';
+  });
 
   readonly coordinateProjection: Signal<string> = computed(
     () => this.layerProjection?.() ?? 'EPSG:4326',
@@ -286,6 +311,10 @@ export abstract class OlInteractiveFeatureBase implements OlVectorFeatureProvide
   }
 
   protected abstract applyDraggedGeometry(geometry: Geometry, anchorCoordinate: Coordinate): void;
+
+  protected getAccessibleLabelFallback(): string | undefined {
+    return undefined;
+  }
 
   protected assembleFeature(geometry: Geometry, style: Style | undefined = this.style()): Feature {
     const explicitId = this.id();

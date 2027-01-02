@@ -18,7 +18,7 @@ import {
   withProvider,
   withSsrSupport,
 } from '../providers/ai.providers';
-import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
+import { AiSchemaValidationError, type StandardSchemaV1 } from '@angular-helpers/ai/utils';
 import { aiResource } from './ai-resource';
 
 const SUMMARY_SCHEMA = {

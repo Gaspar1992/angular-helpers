@@ -1,8 +1,11 @@
 import { inject, type ProviderToken } from '@angular/core';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
-import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import {
+  ɵrunKeyedBatch,
+  type StorageSignalOptions,
+  type StorageTransport,
+} from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
-import { runKeyedBatch } from './run-keyed-batch';
 import { runWithKeyLock } from './run-with-key-lock';
 import {
   deserializeWithStrategies,
@@ -657,7 +660,7 @@ export class WebStorageTransport implements StorageTransport {
       storage.setItem(item.key, item.payload);
     }
 
-    await runKeyedBatch(
+    await ɵrunKeyedBatch(
       prepared,
       (item) => item.key,
       (item) =>

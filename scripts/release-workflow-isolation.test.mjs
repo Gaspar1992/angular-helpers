@@ -6,6 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE_WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'release.yml');
+const EXHAUSTIVE_CHECKS_WORKFLOW_PATH = path.join(
+  REPO_ROOT,
+  '.github',
+  'workflows',
+  'exhaustive-checks.yml',
+);
+const CI_WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml');
 
 const SETUP_NODE_SHA_PATTERN = /^actions\/setup-node@[0-9a-f]{40}$/;
 
@@ -298,6 +305,42 @@ function extractJobEnvironmentName(jobYaml) {
   return extractDirectScalarProperty(jobBody, 'environment');
 }
 
+function extractJobPermissions(jobYaml) {
+  const jobBody = jobYaml.replaceAll('\r\n', '\n').split('\n').slice(1).join('\n');
+  const permissionsBlock = extractYamlChildBlock(jobBody, 'permissions');
+  if (permissionsBlock === null) {
+    return null;
+  }
+
+  const permissions = {};
+  for (const line of permissionsBlock.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    const match = /^([A-Za-z0-9_-]+):\s*(.+)$/.exec(trimmed);
+    if (match) {
+      permissions[match[1]] = unquoteYamlScalar(match[2]);
+    }
+  }
+  return permissions;
+}
+
+function extractJobNeedsList(jobYaml) {
+  const rawNeeds = extractJobProperty(jobYaml, 'needs');
+  if (!rawNeeds) {
+    return [];
+  }
+  const arrayMatch = /^\[(.+)\]$/.exec(rawNeeds.trim());
+  if (arrayMatch) {
+    return arrayMatch[1]
+      .split(',')
+      .map((item) => unquoteYamlScalar(item))
+      .filter(Boolean);
+  }
+  return [rawNeeds.trim()];
+}
+
 function extractWorkflowDispatchInputDefault(workflowYaml, inputName) {
   const onBlock = extractYamlChildBlock(workflowYaml, 'on');
   if (!onBlock) {
@@ -459,6 +502,108 @@ function assertPublishJobIsolation(workflowYaml) {
       setupNodeStep.withInputs['registry-url'],
       'https://registry.npmjs.org',
       'Publish job isolation violation: actions/setup-node in "publish" must set "registry-url: https://registry.npmjs.org".',
+    );
+  }
+}
+
+function assertVerifyReleaseEnvJob(
+  workflowYaml,
+  { workflowLabel, requirePublishGate = false, requireDetectGate = false } = {},
+) {
+  const label = workflowLabel ?? 'workflow';
+  const verifyJobYaml = extractJobSection(workflowYaml, 'verify-release-env');
+  const permissions = extractJobPermissions(verifyJobYaml);
+
+  assert.deepEqual(
+    permissions,
+    { contents: 'read' },
+    `Release environment verification violation: ${label} jobs.verify-release-env must declare read-only permissions { contents: read } (found ${JSON.stringify(permissions)}).`,
+  );
+
+  const steps = extractJobSteps(verifyJobYaml, 'verify-release-env');
+  const checkoutSteps = steps.filter((step) => step.uses?.startsWith('actions/checkout'));
+  assert.ok(
+    checkoutSteps.length > 0,
+    `Release environment verification violation: ${label} jobs.verify-release-env must include an actions/checkout step.`,
+  );
+  for (const checkoutStep of checkoutSteps) {
+    assert.equal(
+      checkoutStep.withInputs['persist-credentials'],
+      'false',
+      `Release environment verification violation: actions/checkout in ${label} jobs.verify-release-env must set "persist-credentials: false" (found "${checkoutStep.withInputs['persist-credentials'] ?? 'missing'}").`,
+    );
+  }
+
+  for (const step of steps) {
+    if (step.uses) {
+      assert.notEqual(
+        step.uses,
+        './.github/actions/setup',
+        `Release environment verification violation: ${label} jobs.verify-release-env must not call ./.github/actions/setup.`,
+      );
+      assert.equal(
+        step.uses.startsWith('pnpm/action-setup'),
+        false,
+        `Release environment verification violation: ${label} jobs.verify-release-env must not invoke pnpm/action-setup.`,
+      );
+    }
+    if (step.run) {
+      assert.doesNotMatch(
+        step.run,
+        /\bpnpm\s+(?:install|i)\b/,
+        `Release environment verification violation: ${label} jobs.verify-release-env must not run "pnpm install".`,
+      );
+    }
+  }
+
+  const setupNodeStep = steps.find((step) => step.uses?.startsWith('actions/setup-node'));
+  assert.ok(
+    setupNodeStep,
+    `Release environment verification violation: ${label} jobs.verify-release-env must configure actions/setup-node directly.`,
+  );
+  assert.match(
+    setupNodeStep.uses,
+    SETUP_NODE_SHA_PATTERN,
+    `Release environment verification violation: actions/setup-node in ${label} jobs.verify-release-env must be pinned to a full 40-character commit SHA.`,
+  );
+  assert.equal(
+    setupNodeStep.withInputs['node-version-file'],
+    '.nvmrc',
+    `Release environment verification violation: actions/setup-node in ${label} jobs.verify-release-env must set "node-version-file: .nvmrc".`,
+  );
+
+  const verifyStep = steps.find((step) =>
+    step.run.includes('node scripts/verify-npm-release-env.mjs'),
+  );
+  assert.ok(
+    verifyStep,
+    `Release environment verification violation: ${label} jobs.verify-release-env must execute "node scripts/verify-npm-release-env.mjs".`,
+  );
+  assert.match(
+    verifyJobYaml,
+    /GITHUB_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/,
+    `Release environment verification violation: ${label} jobs.verify-release-env must pass GITHUB_TOKEN: \${{ github.token }}.`,
+  );
+
+  if (requireDetectGate) {
+    assert.deepEqual(
+      extractJobNeedsList(verifyJobYaml),
+      ['detect-version-changes'],
+      `Release environment verification violation: ${label} jobs.verify-release-env must depend on detect-version-changes.`,
+    );
+    assert.equal(
+      normalizeGithubExpression(extractJobProperty(verifyJobYaml, 'if')),
+      "needs.detect-version-changes.outputs.should_release == 'true'",
+      `Release environment verification violation: ${label} jobs.verify-release-env must run when needs.detect-version-changes.outputs.should_release == 'true'.`,
+    );
+  }
+
+  if (requirePublishGate) {
+    const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+    const publishNeeds = extractJobNeedsList(publishJobYaml);
+    assert.ok(
+      publishNeeds.includes('verify-release-env'),
+      `Release environment verification violation: ${label} jobs.publish.needs must include "verify-release-env" (found ${JSON.stringify(publishNeeds)}).`,
     );
   }
 }
@@ -1217,6 +1362,7 @@ jobs:
       'build',
       'unit-tests',
       'unit-tests-merge',
+      'verify-release-env',
     ]) {
       assert.ok(
         publishNeeds.includes(requiredJob),
@@ -1305,6 +1451,114 @@ jobs:
       publishJobYaml,
       /TARGET_PACKAGE:\s*\$\{\{\s*needs\.detect-version-changes\.outputs\.target_packages\s*\}\}/,
       'Expected publish job to pass needs.detect-version-changes.outputs.target_packages as TARGET_PACKAGE.',
+    );
+  });
+
+  it('wires read-only verify-release-env into jobs.publish.needs in release.yml and into exhaustive-checks.yml without touching PR CI', () => {
+    const releaseYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    assert.doesNotThrow(() =>
+      assertVerifyReleaseEnvJob(releaseYaml, {
+        workflowLabel: '.github/workflows/release.yml',
+        requirePublishGate: true,
+        requireDetectGate: true,
+      }),
+    );
+
+    const exhaustiveChecksYaml = fs.readFileSync(EXHAUSTIVE_CHECKS_WORKFLOW_PATH, 'utf8');
+    assert.doesNotThrow(() =>
+      assertVerifyReleaseEnvJob(exhaustiveChecksYaml, {
+        workflowLabel: '.github/workflows/exhaustive-checks.yml',
+        requirePublishGate: false,
+        requireDetectGate: false,
+      }),
+    );
+
+    const ciYaml = fs.readFileSync(CI_WORKFLOW_PATH, 'utf8');
+    assert.equal(
+      ciYaml.includes('verify-npm-release-env.mjs'),
+      false,
+      'Expected pull request CI (.github/workflows/ci.yml) not to call live GitHub API verification scripts.',
+    );
+  });
+
+  it('fails when verify-release-env is removed from jobs.publish.needs, grants write permissions, or omits persist-credentials: false', () => {
+    const missingPublishGateWorkflow = `
+jobs:
+  verify-release-env:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/verify-npm-release-env.mjs
+  publish:
+    needs: [detect-version-changes, build, unit-tests, unit-tests-merge]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo publish
+`;
+    assert.throws(
+      () =>
+        assertVerifyReleaseEnvJob(missingPublishGateWorkflow, {
+          workflowLabel: 'synthetic release.yml',
+          requirePublishGate: true,
+        }),
+      /jobs\.publish\.needs must include "verify-release-env"/,
+    );
+
+    const writePermissionsWorkflow = `
+jobs:
+  verify-release-env:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/verify-npm-release-env.mjs
+`;
+    assert.throws(
+      () =>
+        assertVerifyReleaseEnvJob(writePermissionsWorkflow, {
+          workflowLabel: 'synthetic release.yml',
+        }),
+      /must declare read-only permissions \{ contents: read \}/,
+    );
+
+    const missingPersistCredentialsWorkflow = `
+jobs:
+  verify-release-env:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/verify-npm-release-env.mjs
+`;
+    assert.throws(
+      () =>
+        assertVerifyReleaseEnvJob(missingPersistCredentialsWorkflow, {
+          workflowLabel: 'synthetic release.yml',
+        }),
+      /must set "persist-credentials: false"/,
     );
   });
 });

@@ -1,6 +1,6 @@
 import { type DestroyRef, type Signal, signal } from '@angular/core';
-import type { AiEmbeddingProvider } from '@angular-helpers/ai';
-import { isAbortError, linkAbortSignal } from './abort-utils';
+import { type AiEmbeddingProvider, isAbortError } from '@angular-helpers/ai';
+import { linkAbortSignal } from './abort-utils';
 
 interface RagRequestRunner {
   readonly isLoading: Signal<boolean>;

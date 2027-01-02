@@ -160,13 +160,14 @@ export interface WorkerHttpResourceRefetchOptions {
 }
 
 /**
- * Application-wide default options for `workerHttpResource`,
- * configured via `withWorkerResourceDefaults()`.
+ * Application-wide default options for `workerHttpResource` and
+ * `workerHttpInfiniteResource`, configured via `withWorkerResourceDefaults()`.
  */
 export interface WorkerHttpResourceDefaults extends WorkerHttpResourceRefetchOptions {
   /**
-   * Retain the previously resolved value as placeholder data while loading or
-   * reloading requests, unless an individual `workerHttpResource` specifies
+   * Retain the previously resolved value (or pages snapshot) as placeholder data
+   * while loading or reloading requests in both `workerHttpResource` and
+   * `workerHttpInfiniteResource`, unless an individual resource specifies
    * its own `placeholderData` option (including `placeholderData: undefined`
    * to opt out).
    * @default false

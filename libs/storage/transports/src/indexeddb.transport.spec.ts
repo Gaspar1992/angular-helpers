@@ -18,6 +18,11 @@ import {
   STORAGE_SERIALIZERS,
   STORAGE_TRANSPORT,
 } from './storage.tokens';
+import {
+  encodeForTransport,
+  isStorageEnvelope,
+  resolveStoragePayload,
+} from '../../src/utils/storage-codec';
 
 const testStrategies: TransportStrategyOptions = {
   crypto: { encrypt, decrypt },
@@ -1528,7 +1533,7 @@ describe('IndexedDBTransport', () => {
 
   describe('Atomic update()', () => {
     function createStrictSerializedIndexedDB() {
-      const storeMap = new Map<string, string>();
+      const storeMap = new Map<string, unknown>();
       const txLog: Array<{ mode: string; ops: string[] }> = [];
       let rwChain: Promise<void> = Promise.resolve();
 
@@ -1631,7 +1636,7 @@ describe('IndexedDBTransport', () => {
               });
               return req;
             }),
-            put: vi.fn((value: string, key: string) => {
+            put: vi.fn((value: unknown, key: string) => {
               ensureActive();
               entry.ops.push(`put:${key}`);
               pendingRequests++;
@@ -1853,7 +1858,7 @@ describe('IndexedDBTransport', () => {
         }),
       ).rejects.toThrow('updater exploded');
       expect(await atomicTransport.read<number>('safe')).toBe(5);
-      expect(storeMap.get('safe')).toBe('5');
+      expect(storeMap.get('safe')).toBe(5);
 
       // Subsequent update still succeeds on both sync and async locked paths
       expect(await atomicTransport.update<number>('safe', (n = 0) => n + 1)).toBe(6);
@@ -1872,6 +1877,453 @@ describe('IndexedDBTransport', () => {
       expect(
         await atomicTransport.update<number>('enc-safe', (n = 0) => n + 2, { encrypt: true }),
       ).toBe(12);
+    });
+  });
+
+  describe('Default Structured-Clone Persistence & Legacy JSON Fallback', () => {
+    function createStructuredCloneIndexedDB(options?: { disableGetAll?: boolean }) {
+      const storeMap = new Map<string, unknown>();
+
+      const dbHandle: any = {
+        version: 1,
+        objectStoreNames: { contains: vi.fn(() => true) },
+        transaction: vi.fn((_storeName: string, mode: IDBTransactionMode = 'readonly') => {
+          const staged = mode === 'readwrite' ? new Map(storeMap) : storeMap;
+          let pending = 0;
+
+          const tx: any = {
+            error: null,
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: vi.fn(),
+          };
+
+          const checkComplete = () => {
+            if (pending === 0) {
+              if (mode === 'readwrite') {
+                storeMap.clear();
+                for (const [k, v] of staged.entries()) {
+                  storeMap.set(k, v);
+                }
+              }
+              tx.oncomplete?.();
+            }
+          };
+
+          const store: any = {
+            get: vi.fn((key: string) => {
+              pending++;
+              const req: any = { result: undefined, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = staged.get(key);
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            put: vi.fn((val: unknown, key: string) => {
+              pending++;
+              const req: any = { error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                staged.set(key, val);
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            openCursor: vi.fn(() => {
+              const items = Array.from(staged.entries());
+              let index = 0;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              const step = () => {
+                setTimeout(() => {
+                  if (index >= items.length) {
+                    req.result = null;
+                    req.onsuccess?.();
+                    return;
+                  }
+                  const [key, value] = items[index++];
+                  req.result = { key, value, continue: step };
+                  req.onsuccess?.();
+                }, 0);
+              };
+              step();
+              return req;
+            }),
+          };
+
+          if (!options?.disableGetAll) {
+            store.getAllKeys = vi.fn(() => {
+              pending++;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = Array.from(staged.keys());
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            });
+            store.getAll = vi.fn(() => {
+              pending++;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = Array.from(staged.values());
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            });
+          }
+
+          tx.objectStore.mockReturnValue(store);
+          return tx;
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: dbHandle,
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      return { storeMap };
+    }
+
+    it('should round-trip Blob, File, ArrayBuffer, Uint8Array, Date, Map, Set, BigInt, and falsy primitives across read, readMany, write, writeMany, values, and entries', async () => {
+      const { storeMap } = createStructuredCloneIndexedDB();
+      const idb = new IndexedDBTransport();
+
+      const blob = new Blob(['hello blob'], { type: 'text/plain' });
+      const file = new File(['file content'], 'report.txt', { type: 'text/plain' });
+      const arrayBuffer = new Uint8Array([1, 2, 3, 4]).buffer;
+      const uint8 = new Uint8Array([10, 20, 30]);
+      const date = new Date('2026-07-01T08:30:00.000Z');
+      const map = new Map<string, number>([
+        ['a', 1],
+        ['b', 2],
+      ]);
+      const set = new Set<string>(['x', 'y']);
+      const big = 9007199254740993n;
+
+      await idb.write('blob', blob);
+      await idb.write('file', file);
+      await idb.write('buffer', arrayBuffer);
+      await idb.write('uint8', uint8);
+
+      await idb.writeMany([
+        ['date', date],
+        ['map', map],
+        ['set', set],
+        ['bigint', big],
+        ['nullVal', null],
+        ['zero', 0],
+        ['falseVal', false],
+        ['emptyStr', ''],
+        ['jsonLikeStr', '{"notParsed":true}'],
+      ]);
+
+      // Verify raw storage: non-strings are stored natively, strings are wrapped in a marker object
+      expect(storeMap.get('blob')).toBeInstanceOf(Blob);
+      expect(storeMap.get('file')).toBeInstanceOf(File);
+      expect(storeMap.get('buffer')).toBeInstanceOf(ArrayBuffer);
+      expect(storeMap.get('uint8')).toBeInstanceOf(Uint8Array);
+      expect(storeMap.get('date')).toBeInstanceOf(Date);
+      expect(storeMap.get('map')).toBeInstanceOf(Map);
+      expect(storeMap.get('set')).toBeInstanceOf(Set);
+      expect(storeMap.get('bigint')).toBe(big);
+      expect(storeMap.get('nullVal')).toBeNull();
+      expect(storeMap.get('zero')).toBe(0);
+      expect(storeMap.get('falseVal')).toBe(false);
+      expect(typeof storeMap.get('emptyStr')).toBe('object');
+      expect(typeof storeMap.get('jsonLikeStr')).toBe('object');
+
+      // Single read() checks
+      const readBlob = await idb.read<Blob>('blob');
+      expect(readBlob).toBeInstanceOf(Blob);
+      expect(readBlob?.type).toBe('text/plain');
+      expect(readBlob?.size).toBe(10);
+
+      const readFile = await idb.read<File>('file');
+      expect(readFile).toBeInstanceOf(File);
+      expect(readFile?.name).toBe('report.txt');
+
+      const readBuffer = await idb.read<ArrayBuffer>('buffer');
+      expect(readBuffer).toBeInstanceOf(ArrayBuffer);
+      expect(Array.from(new Uint8Array(readBuffer!))).toEqual([1, 2, 3, 4]);
+
+      const readUint8 = await idb.read<Uint8Array>('uint8');
+      expect(readUint8).toBeInstanceOf(Uint8Array);
+      expect(Array.from(readUint8!)).toEqual([10, 20, 30]);
+
+      const readDate = await idb.read<Date>('date');
+      expect(readDate).toBeInstanceOf(Date);
+      expect(readDate?.toISOString()).toBe('2026-07-01T08:30:00.000Z');
+
+      const readMap = await idb.read<Map<string, number>>('map');
+      expect(readMap).toBeInstanceOf(Map);
+      expect(readMap?.get('b')).toBe(2);
+
+      const readSet = await idb.read<Set<string>>('set');
+      expect(readSet).toBeInstanceOf(Set);
+      expect(Array.from(readSet!)).toEqual(['x', 'y']);
+
+      expect(await idb.read<bigint>('bigint')).toBe(big);
+      expect(await idb.read<null>('nullVal')).toBeNull();
+      expect(await idb.read<number>('zero')).toBe(0);
+      expect(await idb.read<boolean>('falseVal')).toBe(false);
+      expect(await idb.read<string>('emptyStr')).toBe('');
+      expect(await idb.read<string>('jsonLikeStr')).toBe('{"notParsed":true}');
+
+      // readMany() checks
+      const many = await idb.readMany([
+        'blob',
+        'uint8',
+        'bigint',
+        'nullVal',
+        'zero',
+        'falseVal',
+        'emptyStr',
+        'jsonLikeStr',
+        'missing',
+      ]);
+      expect(many[0]).toBeInstanceOf(Blob);
+      expect(many[1]).toBeInstanceOf(Uint8Array);
+      expect(many[2]).toBe(big);
+      expect(many[3]).toBeNull();
+      expect(many[4]).toBe(0);
+      expect(many[5]).toBe(false);
+      expect(many[6]).toBe('');
+      expect(many[7]).toBe('{"notParsed":true}');
+      expect(many[8]).toBeUndefined();
+
+      // values() and entries() checks (must include falsy values null, 0, false, '')
+      const vals = await idb.values();
+      expect(vals).toHaveLength(13);
+      expect(vals).toContain(null);
+      expect(vals).toContain(0);
+      expect(vals).toContain(false);
+      expect(vals).toContain('');
+      expect(vals).toContain(big);
+      expect(vals).toContain('{"notParsed":true}');
+
+      const ents = await idb.entries();
+      expect(ents).toHaveLength(13);
+      const entryMap = new Map(ents);
+      expect(entryMap.get('blob')).toBeInstanceOf(Blob);
+      expect(entryMap.get('file')).toBeInstanceOf(File);
+      expect(entryMap.get('buffer')).toBeInstanceOf(ArrayBuffer);
+      expect(entryMap.get('uint8')).toBeInstanceOf(Uint8Array);
+      expect(entryMap.get('date')).toBeInstanceOf(Date);
+      expect(entryMap.get('map')).toBeInstanceOf(Map);
+      expect(entryMap.get('set')).toBeInstanceOf(Set);
+      expect(entryMap.get('bigint')).toBe(big);
+      expect(entryMap.get('nullVal')).toBeNull();
+      expect(entryMap.get('zero')).toBe(0);
+      expect(entryMap.get('falseVal')).toBe(false);
+      expect(entryMap.get('emptyStr')).toBe('');
+      expect(entryMap.get('jsonLikeStr')).toBe('{"notParsed":true}');
+    });
+
+    it('should round-trip structured-cloned and falsy values via cursor fallback when getAll is unavailable', async () => {
+      createStructuredCloneIndexedDB({ disableGetAll: true });
+      const idb = new IndexedDBTransport();
+
+      const bytes = new Uint8Array([7, 8, 9]);
+      await idb.writeMany([
+        ['bytes', bytes],
+        ['zero', 0],
+        ['falseVal', false],
+        ['emptyStr', ''],
+        ['nullVal', null],
+      ]);
+
+      const vals = await idb.values();
+      expect(vals).toHaveLength(5);
+      expect(vals[0]).toBeInstanceOf(Uint8Array);
+      expect(vals.slice(1)).toEqual([0, false, '', null]);
+
+      const ents = await idb.entries();
+      expect(ents).toEqual([
+        ['bytes', bytes],
+        ['zero', 0],
+        ['falseVal', false],
+        ['emptyStr', ''],
+        ['nullVal', null],
+      ]);
+    });
+
+    it('should decode pre-existing legacy raw JSON strings in default mode without errors', async () => {
+      const { storeMap } = createStructuredCloneIndexedDB();
+      const idb = new IndexedDBTransport();
+
+      // Seed legacy pre-upgrade JSON-stringified records directly into IndexedDB
+      storeMap.set('obj', JSON.stringify({ theme: 'dark', count: 3 }));
+      storeMap.set('arr', JSON.stringify([1, 'two', true]));
+      storeMap.set('num', JSON.stringify(42));
+      storeMap.set('zero', JSON.stringify(0));
+      storeMap.set('boolTrue', JSON.stringify(true));
+      storeMap.set('boolFalse', JSON.stringify(false));
+      storeMap.set('nullVal', JSON.stringify(null));
+      storeMap.set('str', JSON.stringify('hello legacy'));
+      storeMap.set('emptyStr', JSON.stringify(''));
+      storeMap.set('corrupt', '{invalid-json');
+
+      expect(await idb.read('obj')).toEqual({ theme: 'dark', count: 3 });
+      expect(await idb.read('arr')).toEqual([1, 'two', true]);
+      expect(await idb.read('num')).toBe(42);
+      expect(await idb.read('zero')).toBe(0);
+      expect(await idb.read('boolTrue')).toBe(true);
+      expect(await idb.read('boolFalse')).toBe(false);
+      expect(await idb.read('nullVal')).toBeNull();
+      expect(await idb.read('str')).toBe('hello legacy');
+      expect(await idb.read('emptyStr')).toBe('');
+      expect(await idb.read('corrupt')).toBeUndefined();
+
+      expect(
+        await idb.readMany([
+          'obj',
+          'arr',
+          'zero',
+          'boolFalse',
+          'nullVal',
+          'str',
+          'emptyStr',
+          'corrupt',
+        ]),
+      ).toEqual([
+        { theme: 'dark', count: 3 },
+        [1, 'two', true],
+        0,
+        false,
+        null,
+        'hello legacy',
+        '',
+        undefined,
+      ]);
+
+      const ents = await idb.entries();
+      expect(ents).toEqual([
+        ['obj', { theme: 'dark', count: 3 }],
+        ['arr', [1, 'two', true]],
+        ['num', 42],
+        ['zero', 0],
+        ['boolTrue', true],
+        ['boolFalse', false],
+        ['nullVal', null],
+        ['str', 'hello legacy'],
+        ['emptyStr', ''],
+      ]);
+    });
+
+    it('should preserve string serialization when serializer is json, toon, inline, or encrypt is true', async () => {
+      const { storeMap } = createStructuredCloneIndexedDB();
+      const idb = new IndexedDBTransport(passphrase, testStrategies);
+
+      // Explicit serializer: 'json'
+      await idb.write('json-key', { a: 1 }, { serializer: 'json' });
+      expect(storeMap.get('json-key')).toBe('{"a":1}');
+      expect(await idb.read('json-key', { serializer: 'json' })).toEqual({ a: 1 });
+
+      // Explicit serializer: 'toon'
+      await idb.write('toon-key', { name: 'Ada', scores: [1, 2] }, { serializer: 'toon' });
+      expect(typeof storeMap.get('toon-key')).toBe('string');
+      expect(await idb.read('toon-key', { serializer: 'toon' })).toEqual({
+        name: 'Ada',
+        scores: [1, 2],
+      });
+
+      // Inline StorageSerializer
+      const inlineSerializer: StorageSerializer<number> = {
+        write: (n) => `num:${n}`,
+        read: (raw) => Number(raw.replace('num:', '')),
+      };
+      await idb.write('inline-key', 99, { serializer: inlineSerializer });
+      expect(storeMap.get('inline-key')).toBe('num:99');
+      expect(await idb.read<number>('inline-key', { serializer: inlineSerializer })).toBe(99);
+
+      // Encrypted write (even with serializer omitted)
+      await idb.write('enc-key', { secret: 'value' }, { encrypt: true });
+      expect(typeof storeMap.get('enc-key')).toBe('string');
+      expect(storeMap.get('enc-key')).not.toContain('value');
+      expect(await idb.read('enc-key', { encrypt: true })).toEqual({ secret: 'value' });
+
+      // Non-string raw record returns undefined when read with explicit string serializer
+      await idb.write('native-bytes', new Uint8Array([1, 2]));
+      expect(await idb.read('native-bytes', { serializer: 'json' })).toBeUndefined();
+    });
+
+    it('should wrap and unwrap binary and rich values cleanly inside ttl and version StorageEnvelopes', async () => {
+      const { storeMap } = createStructuredCloneIndexedDB();
+      const idb = new IndexedDBTransport();
+
+      const richPayload = {
+        bytes: new Uint8Array([4, 5, 6]),
+        buffer: new Uint8Array([9, 8]).buffer,
+        blob: new Blob(['envelope-blob'], { type: 'application/octet-stream' }),
+        createdAt: new Date('2026-08-01T00:00:00.000Z'),
+        tags: new Set(['v2', 'binary']),
+        meta: new Map([['version', 2]]),
+        count: 42n,
+      };
+
+      const encoded = encodeForTransport(richPayload, undefined, { ttl: 60_000, version: 2 });
+      expect(isStorageEnvelope(encoded)).toBe(true);
+
+      await idb.write('env-key', encoded);
+
+      // Stored directly as a structured-cloneable envelope object, not JSON-stringified
+      const rawStored = storeMap.get('env-key');
+      expect(typeof rawStored).toBe('object');
+      expect(isStorageEnvelope(rawStored)).toBe(true);
+
+      const rawRead = await idb.read('env-key');
+      const resolved = await resolveStoragePayload(rawRead, null as typeof richPayload | null, {
+        ttl: 60_000,
+        version: 2,
+      });
+
+      expect(resolved.valid).toBe(true);
+      expect(resolved.expired).toBe(false);
+      expect(resolved.value).not.toBeNull();
+      expect(resolved.value!.bytes).toBeInstanceOf(Uint8Array);
+      expect(Array.from(resolved.value!.bytes)).toEqual([4, 5, 6]);
+      expect(resolved.value!.buffer).toBeInstanceOf(ArrayBuffer);
+      expect(Array.from(new Uint8Array(resolved.value!.buffer))).toEqual([9, 8]);
+      expect(resolved.value!.blob).toBeInstanceOf(Blob);
+      expect(resolved.value!.createdAt).toBeInstanceOf(Date);
+      expect(resolved.value!.tags).toBeInstanceOf(Set);
+      expect(resolved.value!.meta).toBeInstanceOf(Map);
+      expect(resolved.value!.count).toBe(42n);
+
+      // Expired envelope still expires cleanly
+      const expiredEncoded = encodeForTransport(new Uint8Array([1]), undefined, {
+        ttl: -1,
+        version: 1,
+      });
+      await idb.write('expired-env', expiredEncoded);
+      const expiredResolved = await resolveStoragePayload(
+        await idb.read('expired-env'),
+        new Uint8Array(),
+        { ttl: 1000, version: 1 },
+      );
+      expect(expiredResolved.expired).toBe(true);
+      expect(expiredResolved.value.byteLength).toBe(0);
     });
   });
 });

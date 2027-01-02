@@ -1,6 +1,6 @@
 import { Injector, inject, runInInjectionContext } from '@angular/core';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
-import { validateAiSchema } from './ai-schema';
+import { validateAiSchema } from '@angular-helpers/ai/utils';
 
 type ToolExecutor = (args: never, client?: unknown) => unknown;
 

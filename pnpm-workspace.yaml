@@ -87,6 +87,7 @@ allowBuilds:
   lmdb: true
   msgpackr-extract: true
   nx: true
+  onnxruntime-node: false
   protobufjs: false
   ssh2: false
 

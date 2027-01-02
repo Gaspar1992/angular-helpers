@@ -1,5 +1,6 @@
 import {
   computed,
+  DestroyRef,
   inject,
   signal,
   TransferState,
@@ -98,21 +99,45 @@ export function ɵsetupDerivedAsyncHydration<T, TError = unknown>(
   const errorSig = signal<TError | undefined>(undefined);
   const isLoading = computed(() => statusSig() === 'loading');
 
-  const state: DerivedAsyncSignal<T | undefined, TError> = {
-    value: valueSig.asReadonly(),
-    status: statusSig.asReadonly(),
-    isLoading,
-    error: errorSig.asReadonly(),
-  };
-
   if (!platform.isBrowser && !transferConfig) {
-    return { shouldRun: false, state };
+    return {
+      shouldRun: false,
+      state: {
+        value: valueSig.asReadonly(),
+        status: statusSig.asReadonly(),
+        isLoading,
+        error: errorSig.asReadonly(),
+        reload: () => {},
+      },
+    };
   }
+
+  const destroyRef = inject(DestroyRef);
+  const reloadTrigger = signal(0);
+  let isDestroyed = false;
+
+  destroyRef.onDestroy(() => {
+    isDestroyed = true;
+  });
 
   const transferState = transferConfig ? inject(TransferState, { optional: true }) : null;
   let initialResolvedValue: T | undefined = initialValue;
   let skipHydratedRun = false;
   let hydratedKey: string | undefined;
+
+  const state: DerivedAsyncSignal<T | undefined, TError> = {
+    value: valueSig.asReadonly(),
+    status: statusSig.asReadonly(),
+    isLoading,
+    error: errorSig.asReadonly(),
+    reload: () => {
+      if (isDestroyed) {
+        return;
+      }
+      skipHydratedRun = false;
+      reloadTrigger.update((v) => v + 1);
+    },
+  };
 
   if (platform.isBrowser && transferConfig && transferState) {
     const initialTransferKey = untracked(() => transferConfig.keyFn());
@@ -139,6 +164,7 @@ export function ɵsetupDerivedAsyncHydration<T, TError = unknown>(
   };
 
   const resolveEffectRun = () => {
+    reloadTrigger();
     const transferKey = transferConfig ? transferConfig.keyFn() : undefined;
     if (skipHydratedRun) {
       skipHydratedRun = false;

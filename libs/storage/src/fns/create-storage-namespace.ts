@@ -1,4 +1,7 @@
-import type { StorageSignalOptions as WorkerStorageSignalOptions } from '@angular-helpers/storage/worker';
+import {
+  ɵrunKeyedBatch,
+  type StorageSignalOptions as WorkerStorageSignalOptions,
+} from '@angular-helpers/storage/worker';
 import type { StorageSignalOptions } from '../interfaces/storage.types';
 import type { StorageTransport } from '../services/storage-transport';
 import { applyStorageKeyPrefix } from '../utils/storage-codec';
@@ -88,35 +91,6 @@ function stripInjectorOption<T>(
   return rest;
 }
 
-async function runKeyedBatch<Item>(
-  items: readonly Item[],
-  getKey: (item: Item) => string,
-  task: (item: Item) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-
-  const grouped = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = getKey(item);
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = [];
-      grouped.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-
-  await Promise.all(
-    Array.from(grouped.values(), async (bucket) => {
-      for (const item of bucket) {
-        await task(item);
-      }
-    }),
-  );
-}
-
 const fallbackUpdateQueues = new WeakMap<StorageTransport, Map<string, Promise<unknown>>>();
 
 function runFallbackUpdateLock<T>(
@@ -144,7 +118,6 @@ function runFallbackUpdateLock<T>(
     }
   });
 }
-
 /**
  * Pure, tree-shakable factory creating a prefix-scoped `StorageNamespace` handle
  * around any `StorageTransport` without requiring an Angular injection context.
@@ -222,7 +195,7 @@ export function createStorageNamespace(
     if (transport.writeMany) {
       return transport.writeMany<T>(prefixedEntries, merged);
     }
-    await runKeyedBatch(
+    await ɵrunKeyedBatch(
       prefixedEntries,
       ([key]) => key,
       ([key, data]) => transport.write<T>(key, data, merged),

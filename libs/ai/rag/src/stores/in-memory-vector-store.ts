@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import type { AiEmbeddingVector } from '@angular-helpers/ai';
+import { type AiEmbeddingVector, createAbortErrorFromReason } from '@angular-helpers/ai';
 import type {
   AiVectorDocument,
   AiVectorQueryOptions,
@@ -8,7 +8,6 @@ import type {
   InMemoryVectorStoreOptions,
   InMemoryVectorStorePersistenceOptions,
 } from '../rag.types';
-import { createAbortError } from '../utils/abort-utils';
 import { fuseHybridBm25AndVector, resolveHybridOptions } from '../utils/bm25-search';
 import { dotProduct, vectorMagnitude } from '../utils/vector-math';
 
@@ -406,11 +405,11 @@ export function createInMemoryVectorStore<
       queryOptions: AiVectorQueryOptions<TMetadata> = {},
     ): Promise<readonly AiVectorSearchResult<TMetadata>[]> {
       if (queryOptions.signal?.aborted) {
-        throw createAbortError(queryOptions.signal.reason);
+        throw createAbortErrorFromReason(queryOptions.signal.reason);
       }
       await ensureHydrated();
       if (queryOptions.signal?.aborted) {
-        throw createAbortError(queryOptions.signal.reason);
+        throw createAbortErrorFromReason(queryOptions.signal.reason);
       }
 
       const topK = queryOptions.topK ?? DEFAULT_TOP_K;
@@ -501,7 +500,7 @@ export function createInMemoryVectorStore<
           signal: queryOptions.signal,
         });
         if (queryOptions.signal?.aborted) {
-          throw createAbortError(queryOptions.signal.reason);
+          throw createAbortErrorFromReason(queryOptions.signal.reason);
         }
         return reranked.length > limit ? reranked.slice(0, limit) : reranked;
       }

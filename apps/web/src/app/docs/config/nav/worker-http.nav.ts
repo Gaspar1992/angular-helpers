@@ -18,6 +18,12 @@ export const WORKER_HTTP_NAV: LibraryNav = {
           since: AngularVersion.v22,
         },
         {
+          label: 'workerHttpInfiniteResource',
+          route: '/docs/worker-http/worker-http-infinite-resource',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
           label: 'workerHttpMutation',
           route: '/docs/worker-http/worker-http-mutation',
           hasFn: true,
@@ -47,6 +53,27 @@ export const WORKER_HTTP_NAV: LibraryNav = {
         {
           label: 'Realtime Clients',
           route: '/docs/worker-http/realtime',
+          since: AngularVersion.v22,
+        },
+      ],
+    },
+    {
+      title: 'Testing',
+      items: [
+        {
+          label: 'provideWorkerHttpTesting',
+          route: '/docs/worker-http/provide-worker-http-testing',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'WorkerHttpTestingController',
+          route: '/docs/worker-http/worker-http-testing-controller',
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'TestWorkerRequest',
+          route: '/docs/worker-http/test-worker-request',
           since: AngularVersion.v22,
         },
       ],

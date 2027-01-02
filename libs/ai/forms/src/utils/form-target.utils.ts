@@ -1,9 +1,10 @@
-import type { WritableSignal } from '@angular/core';
+import { signal, type Signal, type WritableSignal } from '@angular/core';
 import {
   AbstractControl,
   FormArray,
   FormControl,
   FormGroup,
+  FormRecord,
   type ValidationErrors,
 } from '@angular/forms';
 import type { AiSchemaValidationError, AiSchemaValidationIssue } from '@angular-helpers/ai';
@@ -11,9 +12,14 @@ import type {
   AiFieldControl,
   AiFormArrayItemFactory,
   AiFormAutofillApplyResult,
+  AiFormRecordEntryFactory,
   AiFormSchemaControlError,
   AiFormTarget,
+  AiSignalFormErrorBridge,
   AiSignalFormField,
+  AiSignalFormFieldValidatorFn,
+  AiSignalFormTreeValidationError,
+  AiSignalFormTreeValidatorFn,
   AiSignalFormValidationError,
 } from '../forms.types';
 
@@ -24,6 +30,7 @@ interface AiReactiveFormSnapshot {
   readonly value: unknown;
   readonly arrayLengths: Readonly<Record<string, number>>;
   readonly arrayTemplates: Readonly<Record<string, readonly AbstractControl[]>>;
+  readonly recordTemplates?: Readonly<Record<string, Readonly<Record<string, AbstractControl>>>>;
 }
 
 function isReactiveFormSnapshot(value: unknown): value is AiReactiveFormSnapshot {
@@ -53,7 +60,38 @@ function resolveArrayItemFactory(
   return wildcardPath !== path ? factories[wildcardPath] : undefined;
 }
 
+function resolveRecordEntryFactory(
+  path: string,
+  factories?: Readonly<Record<string, AiFormRecordEntryFactory>>,
+): AiFormRecordEntryFactory | undefined {
+  if (!factories) {
+    return undefined;
+  }
+  const exact = factories[path];
+  if (exact) {
+    return exact;
+  }
+  if (!path) {
+    return undefined;
+  }
+  const wildcardPath = path
+    .split('.')
+    .map((segment) => (/^\d+$/.test(segment) ? '*' : segment))
+    .join('.');
+  return wildcardPath !== path ? factories[wildcardPath] : undefined;
+}
+
 function cloneControlStructure(control: AbstractControl): AbstractControl {
+  if (control instanceof FormRecord) {
+    const clonedControls: Record<string, AbstractControl> = {};
+    for (const [key, child] of Object.entries(control.controls)) {
+      clonedControls[key] = cloneControlStructure(child);
+    }
+    return new FormRecord(clonedControls, {
+      validators: control.validator,
+      asyncValidators: control.asyncValidator,
+    });
+  }
   if (control instanceof FormGroup) {
     const clonedControls: Record<string, AbstractControl> = {};
     for (const [key, child] of Object.entries(control.controls)) {
@@ -266,6 +304,8 @@ function walkReactiveControl(
   skippedFields: string[],
   arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>,
   affectedAncestors?: AbstractControl[],
+  streaming = false,
+  recordEntryFactories?: Readonly<Record<string, AiFormRecordEntryFactory>>,
 ): boolean {
   if (value === undefined) {
     return false;
@@ -273,17 +313,33 @@ function walkReactiveControl(
 
   if (control instanceof FormGroup && isPlainObject(value)) {
     let mutated = false;
+    const isRecord = control instanceof FormRecord;
+    const recordFactory = isRecord
+      ? resolveRecordEntryFactory(pathPrefix, recordEntryFactories)
+      : undefined;
+
     for (const [key, childValue] of Object.entries(value)) {
       if (childValue === undefined) {
-        continue;
-      }
-      const childControl = control.controls[key];
-      if (!childControl) {
         continue;
       }
       const childPath = pathPrefix ? `${pathPrefix}.${key}` : key;
       if (!hasSelectedDescendant(childPath, selectedFields)) {
         continue;
+      }
+      let childControl: AbstractControl | undefined = control.controls[key];
+      if (!childControl) {
+        if (!isRecord) {
+          continue;
+        }
+        if (!applyMutations) {
+          // New dynamic controls that do not exist yet cannot be dirty.
+          continue;
+        }
+        childControl = recordFactory
+          ? recordFactory(childValue, key)
+          : new FormControl(cloneFormValue(childValue));
+        control.addControl(key, childControl, { emitEvent: false });
+        mutated = true;
       }
       if (
         walkReactiveControl(
@@ -297,6 +353,8 @@ function walkReactiveControl(
           skippedFields,
           arrayItemFactories,
           affectedAncestors,
+          streaming,
+          recordEntryFactories,
         )
       ) {
         mutated = true;
@@ -350,6 +408,8 @@ function walkReactiveControl(
           skippedFields,
           arrayItemFactories,
           affectedAncestors,
+          streaming,
+          recordEntryFactories,
         )
       ) {
         mutated = true;
@@ -357,6 +417,7 @@ function walkReactiveControl(
     }
 
     if (
+      !streaming &&
       existingLength > value.length &&
       (!selectedFields || (pathPrefix ? matchesFieldSelection(pathPrefix, selectedFields) : true))
     ) {
@@ -438,6 +499,7 @@ function walkSignalFormField(
   applyMutations: boolean,
   appliedFields: string[],
   skippedFields: string[],
+  streaming = false,
 ): void {
   if (value === undefined) {
     return;
@@ -469,6 +531,7 @@ function walkSignalFormField(
         applyMutations,
         appliedFields,
         skippedFields,
+        streaming,
       );
     }
 
@@ -519,6 +582,7 @@ function walkSignalFormField(
           applyMutations,
           appliedFields,
           skippedFields,
+          streaming,
         );
       }
 
@@ -549,6 +613,7 @@ function walkSignalFormField(
           }
         }
       } else if (
+        !streaming &&
         existingCount > value.length &&
         (!selectedFields || (pathPrefix ? matchesFieldSelection(pathPrefix, selectedFields) : true))
       ) {
@@ -649,6 +714,8 @@ export function patchFormTarget<T>(
     readonly preserveDirty: boolean;
     readonly fields?: readonly string[];
     readonly arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>;
+    readonly recordEntryFactories?: Readonly<Record<string, AiFormRecordEntryFactory>>;
+    readonly streaming?: boolean;
   },
 ): AiFormAutofillApplyResult {
   if (partial === undefined) {
@@ -659,6 +726,7 @@ export function patchFormTarget<T>(
     options.fields && options.fields.length > 0 ? new Set(options.fields) : null;
   const appliedFields: string[] = [];
   const skippedFields: string[] = [];
+  const streaming = options.streaming ?? false;
 
   if (isReactiveControl(target)) {
     const affectedAncestors: AbstractControl[] = [];
@@ -673,6 +741,8 @@ export function patchFormTarget<T>(
       skippedFields,
       options.arrayItemFactories,
       affectedAncestors,
+      streaming,
+      options.recordEntryFactories,
     );
     for (const ancestor of affectedAncestors) {
       ancestor.updateValueAndValidity({ onlySelf: true, emitEvent: true });
@@ -687,22 +757,47 @@ export function patchFormTarget<T>(
       true,
       appliedFields,
       skippedFields,
+      streaming,
     );
   }
 
   return { appliedFields, skippedFields };
 }
 
-function collectReactiveArrayMetadata(
+function collectReactiveStructureMetadata(
   control: AbstractControl,
   pathPrefix: string,
   arrayLengths: Record<string, number>,
   arrayTemplates: Record<string, readonly AbstractControl[]>,
+  recordTemplates: Record<string, Readonly<Record<string, AbstractControl>>>,
 ): void {
+  if (control instanceof FormRecord) {
+    const clonedEntries: Record<string, AbstractControl> = {};
+    for (const [key, child] of Object.entries(control.controls)) {
+      clonedEntries[key] = cloneControlStructure(child);
+      const childPath = pathPrefix ? `${pathPrefix}.${key}` : key;
+      collectReactiveStructureMetadata(
+        child,
+        childPath,
+        arrayLengths,
+        arrayTemplates,
+        recordTemplates,
+      );
+    }
+    recordTemplates[pathPrefix] = clonedEntries;
+    return;
+  }
+
   if (control instanceof FormGroup) {
     for (const [key, child] of Object.entries(control.controls)) {
       const childPath = pathPrefix ? `${pathPrefix}.${key}` : key;
-      collectReactiveArrayMetadata(child, childPath, arrayLengths, arrayTemplates);
+      collectReactiveStructureMetadata(
+        child,
+        childPath,
+        arrayLengths,
+        arrayTemplates,
+        recordTemplates,
+      );
     }
     return;
   }
@@ -712,31 +807,88 @@ function collectReactiveArrayMetadata(
     arrayTemplates[pathPrefix] = control.controls.map((child) => cloneControlStructure(child));
     for (let i = 0; i < control.controls.length; i += 1) {
       const itemPath = pathPrefix ? `${pathPrefix}.${i}` : String(i);
-      collectReactiveArrayMetadata(control.controls[i], itemPath, arrayLengths, arrayTemplates);
+      collectReactiveStructureMetadata(
+        control.controls[i],
+        itemPath,
+        arrayLengths,
+        arrayTemplates,
+        recordTemplates,
+      );
     }
   }
 }
 
-function resizeReactiveFormArrays(
+function restoreReactiveFormStructure(
   control: AbstractControl,
   value: unknown,
   pathPrefix: string,
   arrayLengths: Readonly<Record<string, number>> | undefined,
   arrayTemplates: Readonly<Record<string, readonly AbstractControl[]>> | undefined,
+  recordTemplates: Readonly<Record<string, Readonly<Record<string, AbstractControl>>>> | undefined,
   arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>,
+  recordEntryFactories?: Readonly<Record<string, AiFormRecordEntryFactory>>,
 ): void {
-  if (control instanceof FormGroup) {
-    const recordValue =
-      typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
+  if (control instanceof FormRecord) {
+    const recordValue = isPlainObject(value) ? value : undefined;
+    const templates = recordTemplates?.[pathPrefix];
+    const targetKeys = templates
+      ? new Set(Object.keys(templates))
+      : recordValue
+        ? new Set(Object.keys(recordValue))
+        : null;
+
+    if (targetKeys) {
+      for (const existingKey of Object.keys(control.controls)) {
+        if (!targetKeys.has(existingKey)) {
+          control.removeControl(existingKey, { emitEvent: false });
+        }
+      }
+
+      const recordFactory = resolveRecordEntryFactory(pathPrefix, recordEntryFactories);
+      for (const key of targetKeys) {
+        if (!control.controls[key]) {
+          const template = templates?.[key];
+          const entryValue = recordValue?.[key];
+          const nextControl = template
+            ? cloneControlStructure(template)
+            : recordFactory
+              ? recordFactory(entryValue, key)
+              : new FormControl(cloneFormValue(entryValue ?? null));
+          control.addControl(key, nextControl, { emitEvent: false });
+        }
+      }
+    }
+
     for (const [key, child] of Object.entries(control.controls)) {
       const childPath = pathPrefix ? `${pathPrefix}.${key}` : key;
-      resizeReactiveFormArrays(
+      restoreReactiveFormStructure(
         child,
         recordValue?.[key],
         childPath,
         arrayLengths,
         arrayTemplates,
+        recordTemplates,
         arrayItemFactories,
+        recordEntryFactories,
+      );
+    }
+    return;
+  }
+
+  if (control instanceof FormGroup) {
+    const recordValue =
+      typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
+    for (const [key, child] of Object.entries(control.controls)) {
+      const childPath = pathPrefix ? `${pathPrefix}.${key}` : key;
+      restoreReactiveFormStructure(
+        child,
+        recordValue?.[key],
+        childPath,
+        arrayLengths,
+        arrayTemplates,
+        recordTemplates,
+        arrayItemFactories,
+        recordEntryFactories,
       );
     }
     return;
@@ -782,65 +934,92 @@ function resizeReactiveFormArrays(
     if (Array.isArray(value)) {
       for (let i = 0; i < control.controls.length; i += 1) {
         const itemPath = pathPrefix ? `${pathPrefix}.${i}` : String(i);
-        resizeReactiveFormArrays(
+        restoreReactiveFormStructure(
           control.controls[i],
           value[i],
           itemPath,
           arrayLengths,
           arrayTemplates,
+          recordTemplates,
           arrayItemFactories,
+          recordEntryFactories,
         );
       }
     }
   }
 }
 
-/** Captures a deep-cloned snapshot of the current form value (and `FormArray` lengths/templates) for one-step revert. */
+/** Captures a deep-cloned snapshot of the current form value (and `FormArray` / `FormRecord` structure) for one-step revert. */
 export function readFormSnapshot<T>(target: AiFormTarget<T>): unknown {
   if (isReactiveControl(target)) {
     const arrayLengths: Record<string, number> = {};
     const arrayTemplates: Record<string, readonly AbstractControl[]> = {};
-    collectReactiveArrayMetadata(target, '', arrayLengths, arrayTemplates);
+    const recordTemplates: Record<string, Readonly<Record<string, AbstractControl>>> = {};
+    collectReactiveStructureMetadata(target, '', arrayLengths, arrayTemplates, recordTemplates);
     const snapshot: AiReactiveFormSnapshot = {
       [REACTIVE_SNAPSHOT_BRAND]: true,
       value: cloneFormValue(target.getRawValue()),
       arrayLengths,
       arrayTemplates,
+      recordTemplates,
     };
     return snapshot;
   }
   return cloneFormValue(target().value());
 }
 
-/** Restores a previously captured form snapshot back onto the target form, resizing `FormArray` controls when needed. */
+/** Restores a previously captured form snapshot back onto the target form, resizing `FormArray` and `FormRecord` controls when needed. */
 export function restoreFormSnapshot<T>(
   target: AiFormTarget<T>,
   snapshot: unknown,
   arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>,
+  recordEntryFactories?: Readonly<Record<string, AiFormRecordEntryFactory>>,
 ): void {
   if (isReactiveControl(target)) {
     if (isReactiveFormSnapshot(snapshot)) {
       const clonedValue = cloneFormValue(snapshot.value);
-      resizeReactiveFormArrays(
+      restoreReactiveFormStructure(
         target,
         clonedValue,
         '',
         snapshot.arrayLengths,
         snapshot.arrayTemplates,
+        snapshot.recordTemplates,
         arrayItemFactories,
+        recordEntryFactories,
       );
       target.patchValue(clonedValue as Record<string, unknown>);
       return;
     }
 
     const cloned = cloneFormValue(snapshot);
-    resizeReactiveFormArrays(target, cloned, '', undefined, undefined, arrayItemFactories);
+    restoreReactiveFormStructure(
+      target,
+      cloned,
+      '',
+      undefined,
+      undefined,
+      undefined,
+      arrayItemFactories,
+      recordEntryFactories,
+    );
     target.patchValue(cloned as Record<string, unknown>);
     return;
   }
 
   const cloned = cloneFormValue(snapshot);
   target().value.set(cloned as T);
+}
+
+/** Returns `true` when a Reactive control or Signal Form field is currently disabled. */
+export function isFieldControlDisabled<T>(control: AiFieldControl<T>): boolean {
+  if (isReactiveControl(control)) {
+    return control.disabled;
+  }
+  if (isSignalFormField<T>(control)) {
+    return control().disabled?.() === true;
+  }
+  return false;
 }
 
 /** Reads the current value from a single-field control (`AbstractControl`, Signal Form field, or `WritableSignal`). */
@@ -887,34 +1066,212 @@ export function groupAiSchemaIssuesByPath(
   return grouped;
 }
 
-function resolveSignalFormField(
-  root: AiSignalFormField<unknown>,
-  pathKey: string,
-): AiSignalFormField<unknown> {
-  if (!pathKey) {
+type SignalFormErrorMap = Readonly<Record<string, readonly AiSignalFormValidationError[]>>;
+
+const EMPTY_SIGNAL_FORM_ERRORS: SignalFormErrorMap = Object.freeze({});
+const SIGNAL_FORM_ERROR_STORES = new WeakMap<object, WritableSignal<SignalFormErrorMap>>();
+
+function getOrCreateSignalFormErrorStore(rootField: object): WritableSignal<SignalFormErrorMap> {
+  let store = SIGNAL_FORM_ERROR_STORES.get(rootField);
+  if (!store) {
+    store = signal<SignalFormErrorMap>(EMPTY_SIGNAL_FORM_ERRORS);
+    SIGNAL_FORM_ERROR_STORES.set(rootField, store);
+  }
+  return store;
+}
+
+function clearStoreErrors(store: WritableSignal<SignalFormErrorMap>, errorKey?: string): void {
+  if (errorKey === undefined) {
+    store.set(EMPTY_SIGNAL_FORM_ERRORS);
+    return;
+  }
+  store.update((current) => {
+    let changed = false;
+    const next: Record<string, readonly AiSignalFormValidationError[]> = {};
+    for (const [pathKey, list] of Object.entries(current)) {
+      const filtered = list.filter((entry) => entry.kind !== errorKey);
+      if (filtered.length !== list.length) {
+        changed = true;
+      }
+      if (filtered.length > 0) {
+        next[pathKey] = filtered;
+      }
+    }
+    return changed ? next : current;
+  });
+}
+
+function applySchemaErrorToStore(
+  store: WritableSignal<SignalFormErrorMap>,
+  error: AiSchemaValidationError,
+  errorKey = 'aiSchema',
+): {
+  readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>;
+  readonly clear: () => void;
+} {
+  const fieldErrors = groupAiSchemaIssuesByPath(error);
+  const affectedPaths = Object.keys(fieldErrors);
+
+  store.update((current) => {
+    const next: Record<string, readonly AiSignalFormValidationError[]> = { ...current };
+    for (const [pathKey, issues] of Object.entries(fieldErrors)) {
+      const payload: AiSignalFormValidationError = {
+        kind: errorKey,
+        message: issues.map((issue) => issue.message).join('; '),
+        issues,
+      };
+      const existing = next[pathKey] ?? [];
+      next[pathKey] = [...existing.filter((entry) => entry.kind !== errorKey), payload];
+    }
+    return next;
+  });
+
+  const clear = (): void => {
+    if (affectedPaths.length === 0) {
+      return;
+    }
+    store.update((current) => {
+      let changed = false;
+      const next: Record<string, readonly AiSignalFormValidationError[]> = { ...current };
+      for (const pathKey of affectedPaths) {
+        const existing = next[pathKey];
+        if (!existing) {
+          continue;
+        }
+        const filtered = existing.filter((entry) => entry.kind !== errorKey);
+        if (filtered.length !== existing.length) {
+          changed = true;
+        }
+        if (filtered.length > 0) {
+          next[pathKey] = filtered;
+        } else {
+          delete next[pathKey];
+        }
+      }
+      return changed ? next : current;
+    });
+  };
+
+  return { fieldErrors, clear };
+}
+
+function resolveSignalFormChildByPath(root: unknown, pathKey: string): unknown {
+  if (!pathKey || (typeof root !== 'object' && typeof root !== 'function') || root === null) {
     return root;
   }
-  let current: AiSignalFormField<unknown> = root;
+  let current: unknown = root;
   for (const segment of pathKey.split('.')) {
-    const next = getSignalChildField(current, segment);
-    if (!next) {
+    if ((typeof current !== 'object' && typeof current !== 'function') || current === null) {
       return root;
     }
-    current = next;
+    const candidate = (current as Record<string, unknown>)[segment];
+    if (typeof candidate !== 'function') {
+      return root;
+    }
+    current = candidate;
   }
   return current;
 }
 
-function isWritableErrorsSignal(
-  errors: unknown,
-): errors is WritableSignal<readonly AiSignalFormValidationError[]> {
-  return typeof errors === 'function' && typeof (errors as { set?: unknown }).set === 'function';
+/**
+ * Creates a structural Angular 21 and 22 Signal Forms schema error bridge that surfaces
+ * AI schema validation errors through native `validate()` / `validateTree()` rules into
+ * readonly `FieldState.errors()` signals without statically importing `@angular/forms/signals`.
+ */
+export function createAiSignalFormErrorBridge<T = unknown>(): AiSignalFormErrorBridge<T> {
+  const bridgeStore = signal<SignalFormErrorMap>(EMPTY_SIGNAL_FORM_ERRORS);
+
+  const bind = (target: AiSignalFormField<T>): void => {
+    const existingStore = SIGNAL_FORM_ERROR_STORES.get(target);
+    if (existingStore && existingStore !== bridgeStore) {
+      const existingErrors = existingStore();
+      if (Object.keys(existingErrors).length > 0) {
+        bridgeStore.update((current) => ({ ...existingErrors, ...current }));
+      }
+    }
+    SIGNAL_FORM_ERROR_STORES.set(target, bridgeStore);
+  };
+
+  const validateTree: AiSignalFormTreeValidatorFn<T> = <TFieldTree = AiSignalFormField<T>>(ctx: {
+    readonly value: Signal<T>;
+    readonly fieldTree?: TFieldTree;
+    readonly field?: TFieldTree;
+    readonly pathKeys?: Signal<readonly string[]>;
+  }): readonly AiSignalFormTreeValidationError<TFieldTree>[] => {
+    const rootField = ctx.fieldTree ?? ctx.field;
+    const bridgeErrors = bridgeStore();
+    const targetStore =
+      rootField && (typeof rootField === 'object' || typeof rootField === 'function')
+        ? getOrCreateSignalFormErrorStore(rootField as object)
+        : null;
+    const targetErrors =
+      targetStore && targetStore !== bridgeStore ? targetStore() : EMPTY_SIGNAL_FORM_ERRORS;
+
+    const mergedPaths = new Set<string>([
+      ...Object.keys(targetErrors),
+      ...Object.keys(bridgeErrors),
+    ]);
+    if (mergedPaths.size === 0) {
+      return [];
+    }
+
+    const useFieldTreeKey = 'fieldTree' in ctx || !('field' in ctx);
+    const results: AiSignalFormTreeValidationError<TFieldTree>[] = [];
+
+    for (const pathKey of mergedPaths) {
+      const targetList = targetErrors[pathKey] ?? [];
+      const bridgeList = bridgeErrors[pathKey] ?? [];
+      const combined = targetList.length > 0 ? [...targetList, ...bridgeList] : bridgeList;
+      if (combined.length === 0) {
+        continue;
+      }
+
+      const resolvedTarget = rootField
+        ? (resolveSignalFormChildByPath(rootField, pathKey) as TFieldTree)
+        : undefined;
+
+      for (const entry of combined) {
+        if (resolvedTarget !== undefined) {
+          results.push(
+            useFieldTreeKey
+              ? { ...entry, fieldTree: resolvedTarget }
+              : { ...entry, field: resolvedTarget },
+          );
+        } else {
+          results.push(entry);
+        }
+      }
+    }
+
+    return results;
+  };
+
+  const validateField = <TField = unknown>(path?: string): AiSignalFormFieldValidatorFn<TField> => {
+    return (ctx) => {
+      const resolvedPath = path ?? ctx.pathKeys?.().join('.') ?? '';
+      return bridgeStore()[resolvedPath] ?? [];
+    };
+  };
+
+  return {
+    errors: bridgeStore.asReadonly(),
+    validateTree,
+    validateField,
+    bind,
+    applySchemaError: (error, errorKey = 'aiSchema') =>
+      applySchemaErrorToStore(bridgeStore, error, errorKey),
+    clear: (errorKey?: string) => clearStoreErrors(bridgeStore, errorKey),
+  };
 }
 
 /**
  * Maps `AiSchemaValidationError` issues onto matching Angular Reactive Form controls
- * or structurally typed Signal Form fields under `errorKey` (default `'aiSchema'`)
+ * or Signal Form schema error stores under `errorKey` (default `'aiSchema'`)
  * without clobbering unrelated control/field errors.
+ *
+ * For Signal Forms targets, issues are written to the target's reactive schema error store
+ * so errors surface through Angular 21 and 22 readonly `FieldState.errors()` signals when
+ * registered via `createAiSignalFormErrorBridge()`.
  *
  * Returns the path-indexed issue map and a cleanup function that removes only the
  * attached `errorKey` entries from affected controls/fields.
@@ -927,9 +1284,13 @@ export function applyAiSchemaErrorsToForm<T>(
   readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>;
   readonly clear: () => void;
 } {
+  if (isSignalFormField(target)) {
+    const store = getOrCreateSignalFormErrorStore(target);
+    return applySchemaErrorToStore(store, error, errorKey);
+  }
+
   const fieldErrors = groupAiSchemaIssuesByPath(error);
   const affectedControls = new Set<AbstractControl>();
-  const affectedSignalFields = new Set<AiSignalFormField<unknown>>();
 
   if (isReactiveControl(target)) {
     for (const [pathKey, issues] of Object.entries(fieldErrors)) {
@@ -942,27 +1303,6 @@ export function applyAiSchemaErrorsToForm<T>(
       existingErrors[errorKey] = payload;
       control.setErrors(existingErrors);
       affectedControls.add(control);
-    }
-  } else if (isSignalFormField(target)) {
-    const rootField = target as AiSignalFormField<unknown>;
-    for (const [pathKey, issues] of Object.entries(fieldErrors)) {
-      const field = resolveSignalFormField(rootField, pathKey);
-      const state = field();
-      const payload: AiSignalFormValidationError = {
-        kind: errorKey,
-        message: issues.map((issue) => issue.message).join('; '),
-        issues,
-      };
-      const existing = typeof state.errors === 'function' ? state.errors() : [];
-      const nextErrors = [...existing.filter((entry) => entry.kind !== errorKey), payload];
-
-      if (typeof state.setErrors === 'function') {
-        state.setErrors(nextErrors);
-        affectedSignalFields.add(field);
-      } else if (isWritableErrorsSignal(state.errors)) {
-        state.errors.set(nextErrors);
-        affectedSignalFields.add(field);
-      }
     }
   }
 
@@ -977,20 +1317,6 @@ export function applyAiSchemaErrorsToForm<T>(
       control.setErrors(Object.keys(nextErrors).length > 0 ? nextErrors : null);
     }
     affectedControls.clear();
-
-    for (const field of affectedSignalFields) {
-      const state = field();
-      if (typeof state.clearErrors === 'function') {
-        state.clearErrors(errorKey);
-      } else if (typeof state.setErrors === 'function') {
-        const current = typeof state.errors === 'function' ? state.errors() : [];
-        state.setErrors(current.filter((entry) => entry.kind !== errorKey));
-      } else if (isWritableErrorsSignal(state.errors)) {
-        const current = state.errors();
-        state.errors.set(current.filter((entry) => entry.kind !== errorKey));
-      }
-    }
-    affectedSignalFields.clear();
   };
 
   return { fieldErrors, clear };

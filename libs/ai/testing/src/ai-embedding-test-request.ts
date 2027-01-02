@@ -1,10 +1,11 @@
-import type {
-  AiEmbeddingBatchResult,
-  AiEmbeddingOptions,
-  AiEmbeddingOutputFormat,
-  AiEmbeddingResult,
-  AiEmbeddingUsage,
-  AiEmbeddingVector,
+import {
+  type AiEmbeddingBatchResult,
+  type AiEmbeddingOptions,
+  type AiEmbeddingOutputFormat,
+  type AiEmbeddingResult,
+  type AiEmbeddingUsage,
+  type AiEmbeddingVector,
+  createAbortErrorFromReason,
 } from '@angular-helpers/ai';
 import { createDeterministicEmbeddingVector } from './mock-embedding.helpers';
 
@@ -36,17 +37,6 @@ export interface AiEmbeddingTestRequestInternalOptions {
   readonly defaultDimensions: number;
   readonly defaultOutputFormat: AiEmbeddingOutputFormat;
   readonly onSettled: (request: AiEmbeddingTestRequest) => void;
-}
-
-function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const error = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  error.name = 'AbortError';
-  return error;
 }
 
 function normalizeError(err: unknown): unknown {
@@ -366,7 +356,7 @@ export class AiEmbeddingTestRequest {
       return;
     }
     this.markSettled();
-    this.rejectPromise?.(createAbortError(this.signal?.reason));
+    this.rejectPromise?.(createAbortErrorFromReason(this.signal?.reason));
   }
 
   private markSettled(): void {

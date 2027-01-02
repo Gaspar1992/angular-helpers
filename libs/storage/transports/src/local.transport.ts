@@ -6,6 +6,7 @@ import {
   encrypt,
   IndexedDBTransport,
   serializeData,
+  ɵrunKeyedBatch,
   type StorageSignalOptions,
   type StorageTransport,
 } from '@angular-helpers/storage/worker';
@@ -23,7 +24,6 @@ import { CacheApiTransport } from './cache-api.transport';
 import { WorkerStorageTransport } from './worker.transport';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { cloneStorageValue } from './clone-storage-value';
-import { runKeyedBatch } from './run-keyed-batch';
 import { runWithKeyLock } from './run-with-key-lock';
 
 const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
@@ -688,7 +688,7 @@ export class LocalStorageTransport implements StorageTransport {
     if (transport.writeMany) {
       await transport.writeMany<T>(entries, mergedOptions);
     } else {
-      await runKeyedBatch(
+      await ɵrunKeyedBatch(
         entries,
         ([key]) => key,
         ([key, data]) => transport.write<T>(key, data, mergedOptions),

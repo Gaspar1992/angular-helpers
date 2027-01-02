@@ -18,6 +18,7 @@ import {
   type AiProviderKind,
   type AiRegisteredProvider,
   collectRegisteredAiProviders,
+  createAbortErrorFromSignal,
   createAiProviderProbeManager,
   createAiSessionWithFailover,
   isReadyFirstRouting,
@@ -59,10 +60,6 @@ export interface AiTaskController<Session extends AiTaskSession> {
   abort(): void;
   reset(): void;
   destroy(): void;
-}
-
-function createAbortError(abortSignal: AbortSignal): unknown {
-  return abortSignal.reason ?? new Error('The operation was aborted.');
 }
 
 function isPromptFallbackEnabled(
@@ -302,7 +299,7 @@ export function createAiTaskController<
           throw new Error(`${callerName}: session was reset during session creation.`);
         }
         if (controller.signal.aborted) {
-          throw createAbortError(controller.signal);
+          throw createAbortErrorFromSignal(controller.signal);
         }
         if (!resolved) {
           throw new Error(`${callerName}: task API is unavailable in the current environment.`);
@@ -346,7 +343,7 @@ export function createAiTaskController<
               }
               return null;
             },
-            createAbortError,
+            createAbortError: createAbortErrorFromSignal,
             onFailoverCandidate: (next) => {
               downloadProgress.set(null);
               availability.set(next.status);
@@ -370,7 +367,7 @@ export function createAiTaskController<
         }
         if (controller.signal.aborted) {
           session.destroy();
-          throw createAbortError(controller.signal);
+          throw createAbortErrorFromSignal(controller.signal);
         }
 
         if (finalPromptProvider) {
@@ -471,7 +468,7 @@ export function createAiTaskController<
     try {
       const session = await ensureSession();
       if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+        throw createAbortErrorFromSignal(controller.signal);
       }
 
       return await execute(session, controller);
