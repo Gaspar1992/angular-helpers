@@ -449,7 +449,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                 [value]="searchQuery()"
                 (input)="onSearchInput($event)"
                 [attr.placeholder]="copy().searchPlaceholder"
-                class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-control rounded-full sm:rounded-xl text-base-content placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
+                class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-control rounded-full sm:rounded-xl text-base-content placeholder:text-text-muted focus:border-primary transition-colors"
               />
             </div>
 
