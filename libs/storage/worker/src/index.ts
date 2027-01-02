@@ -5,5 +5,6 @@ export * from './services/storage-transport';
 export * from './utils/detect-transferables';
 export * from './utils/crypto.utils';
 export * from './utils/serialization.utils';
+export * from './utils/run-keyed-batch';
 export * from './worker-features';
 export * from './create-storage-worker-handler';

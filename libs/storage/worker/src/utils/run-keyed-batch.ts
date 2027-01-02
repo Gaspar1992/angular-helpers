@@ -1,8 +1,11 @@
 /**
- * Runs async tasks concurrently across distinct keys while preserving strict
+ * Internal helper shared across `@angular-helpers/storage` entry points that
+ * runs async tasks concurrently across distinct keys while preserving strict
  * sequential execution order for items sharing the same key.
+ *
+ * @internal
  */
-export async function runKeyedBatch<Item>(
+export async function ɵrunKeyedBatch<Item>(
   items: readonly Item[],
   getKey: (item: Item) => string,
   task: (item: Item) => Promise<void>,

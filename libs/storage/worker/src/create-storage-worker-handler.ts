@@ -7,6 +7,7 @@ import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import type { StorageTransport } from './services/storage-transport';
 import { IndexedDBTransport } from './services/transports/indexeddb.transport';
 import { detectTransferables } from './utils/detect-transferables';
+import { ɵrunKeyedBatch } from './utils/run-keyed-batch';
 import type { StorageWorkerFeature } from './worker-features';
 
 export type StorageWorkerTransportLike = StorageTransport & {
@@ -121,35 +122,6 @@ function formatWorkerError(error: unknown): string {
     return error;
   }
   return 'Unknown Web Worker runtime error';
-}
-
-async function runKeyedBatch<Item>(
-  items: readonly Item[],
-  getKey: (item: Item) => string,
-  task: (item: Item) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-
-  const grouped = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = getKey(item);
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = [];
-      grouped.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-
-  await Promise.all(
-    Array.from(grouped.values(), async (bucket) => {
-      for (const item of bucket) {
-        await task(item);
-      }
-    }),
-  );
 }
 
 function isStorageWorkerFeature(value: unknown): value is StorageWorkerFeature {
@@ -390,7 +362,7 @@ export function createStorageWorkerHandler(
           if (transport.writeMany) {
             await transport.writeMany(entries, resolvedOptions);
           } else {
-            await runKeyedBatch(
+            await ɵrunKeyedBatch(
               entries,
               ([entryKey]) => entryKey,
               ([entryKey, entryValue]) => transport.write(entryKey, entryValue, resolvedOptions),
