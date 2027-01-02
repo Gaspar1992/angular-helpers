@@ -868,8 +868,16 @@ export class StudioComponent {
   }
 
   getActiveTab(pane: StudioPane): StudioTab | undefined {
-    if (!pane.activeTabId) return undefined;
-    return this.workspace.resolvedTabs().get(pane.activeTabId);
+    const resolved = this.workspace.resolvedTabs();
+    if (pane.activeTabId) {
+      const match = resolved.get(pane.activeTabId);
+      if (match) return match;
+    }
+    for (const tabId of pane.tabIds) {
+      const fallback = resolved.get(tabId);
+      if (fallback) return fallback;
+    }
+    return undefined;
   }
 
   tabKindBadge(kind: StudioItemKind): string {

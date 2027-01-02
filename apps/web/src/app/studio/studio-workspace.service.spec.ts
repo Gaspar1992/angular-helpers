@@ -171,6 +171,9 @@ describe('StudioWorkspaceService', () => {
     service.splitTabToPane(pane1.id, firstTab, pane2.id, 'right');
     expect(service.panes().length).toBe(3);
     expect(service.panes()[2].tabIds).toEqual([firstTab]);
+    const sourceAfterSplit = service.panes().find((p) => p.id === pane1.id)!;
+    expect(sourceAfterSplit.activeTabId).not.toBeNull();
+    expect(sourceAfterSplit.tabIds).toContain(sourceAfterSplit.activeTabId);
 
     // Keyboard step move back left moves into neighbor pane and cleans empty pane
     const msg = service.moveTabByStep(service.panes()[2].id, firstTab, -1);
@@ -289,6 +292,16 @@ describe('StudioWorkspaceService', () => {
     service.selectChatThread(service.chatThreads()[0].id);
     expect(service.activeChatThreadId()).toBe(service.chatThreads()[0].id);
 
+    service.renameChatThread(thread2.id, '  "RAG & Summarizer Setup."  ');
+    expect(service.chatThreads().find((t) => t.id === thread2.id)?.title).toBe(
+      'RAG & Summarizer Setup',
+    );
+    service.renameChatThread(thread2.id, '   ');
+    expect(service.chatThreads().find((t) => t.id === thread2.id)?.title).toBe(
+      'RAG & Summarizer Setup',
+    );
+    service.renameChatThread('missing-thread-id', 'Ignored');
+
     service.deleteChatThread(thread2.id);
     expect(service.chatThreads().length).toBe(1);
     // Cannot delete last remaining thread
@@ -333,6 +346,7 @@ describe('StudioWorkspaceService', () => {
       'browser-web-apis',
     );
     expect(service.resolveDemoTarget('injectChat')?.key).toBe('ai/inject-chat');
+    expect(service.resolveDemoTarget('injectChatThreads')?.key).toBe('ai/inject-chat');
     expect(service.resolveDemoTarget('   ')).toBeNull();
     expect(service.resolveDemoTarget('nonexistent-xyz-demo')).toBeNull();
 

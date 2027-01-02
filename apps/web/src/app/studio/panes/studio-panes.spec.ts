@@ -225,16 +225,30 @@ describe('AI Studio panes', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="ai-simulated-mode-banner"]'),
     ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="ai-provider-pill"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="ai-context-meter"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="studio-ai-welcome"]')).not.toBeNull();
 
-    // Composer Enter submits, Shift+Enter does not
+    // Auto-titles default thread from first prompt + Summarizer API refinement
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    workspace.renameChatThread(cmp.threadId, 'General Copilot');
+    const summarizeSpy = vi
+      .spyOn(cmp.titleSummarizer, 'summarize')
+      .mockResolvedValue('RAG Docs & Chat Threads');
     runSpy.mockClear();
-    cmp.draft.set('Hello Enter');
+    cmp.draft.set('Please search Angular Helpers docs for RAG and chat threads');
     cmp.onComposerKeydown(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
     expect(runSpy).not.toHaveBeenCalled();
 
     cmp.onComposerKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(runSpy).toHaveBeenCalledWith('Hello Enter');
+    expect(runSpy).toHaveBeenCalledWith(
+      'Please search Angular Helpers docs for RAG and chat threads',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(summarizeSpy).toHaveBeenCalled();
+    expect(workspace.chatThreads().find((t) => t.id === cmp.threadId)?.title).toBe(
+      'RAG Docs & Chat Threads',
+    );
 
     const origClipboard = navigator.clipboard;
     Object.defineProperty(navigator, 'clipboard', {

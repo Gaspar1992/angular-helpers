@@ -83,6 +83,11 @@ function createId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export function isDefaultChatThreadTitle(title: string): boolean {
+  const trimmed = title.trim();
+  return trimmed === 'General Copilot' || /^Chat \d+$/.test(trimmed);
+}
+
 export function buildTabId(kind: StudioItemKind, itemId: string): string {
   return `${kind}:${itemId}`;
 }
@@ -566,6 +571,26 @@ export class StudioWorkspaceService {
     }
   }
 
+  renameChatThread(threadId: string, rawTitle: string): void {
+    const cleaned = rawTitle
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/^["'`#\s]+|["'`\s.]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 42)
+      .trim();
+    if (!cleaned) return;
+    const current = this.threadsArray.toArray();
+    const index = current.findIndex((t) => t.id === threadId);
+    if (index === -1) return;
+    const existing = current[index];
+    if (existing.title === cleaned) return;
+    this.yjsDocService.doc.transact(() => {
+      this.threadsArray.delete(index, 1);
+      this.threadsArray.insert(index, [{ ...existing, title: cleaned }]);
+    }, 'studio-thread-rename');
+  }
+
   deleteChatThread(threadId: string): void {
     const current = this.threadsArray.toArray();
     if (current.length <= 1) return;
@@ -629,7 +654,12 @@ export class StudioWorkspaceService {
         e.anchorId.toLowerCase().includes(normalized) ||
         e.section.toLowerCase().includes(normalized),
     );
-    return partial ? toTarget(partial) : null;
+    if (partial) return toTarget(partial);
+
+    const contained = entries
+      .filter((e) => e.id.length >= 4 && normalized.includes(e.id.toLowerCase()))
+      .sort((a, b) => b.id.length - a.id.length)[0];
+    return contained ? toTarget(contained) : null;
   }
 
   resolveDocRoute(query: string): { readonly route: string; readonly title: string } | null {
@@ -1047,14 +1077,15 @@ export class StudioWorkspaceService {
       const nextPanes: StudioPane[] = [];
       for (const pane of current.panes) {
         if (pane.id === fromPaneId) {
+          const removedIndex = pane.tabIds.indexOf(tabId);
           const remaining = pane.tabIds.filter((id) => id !== tabId);
           if (remaining.length === 0 && current.panes.length > 1) {
             continue;
           }
           const nextActive =
-            pane.activeTabId === tabId
-              ? (remaining[remaining.length - 1] ?? null)
-              : pane.activeTabId;
+            pane.activeTabId && remaining.includes(pane.activeTabId)
+              ? pane.activeTabId
+              : (remaining[Math.min(Math.max(0, removedIndex), remaining.length - 1)] ?? null);
           nextPanes.push({ ...pane, tabIds: remaining, activeTabId: nextActive });
         } else if (pane.id === targetPaneId) {
           const withoutDup = pane.tabIds.filter((id) => id !== tabId);
@@ -1113,6 +1144,7 @@ export class StudioWorkspaceService {
       for (const pane of state.panes) {
         let nextPane = pane;
         if (pane.id === fromPaneId) {
+          const removedIndex = pane.tabIds.indexOf(tabId);
           const remaining = pane.tabIds.filter((id) => id !== tabId);
           if (remaining.length === 0 && state.panes.length > 1) {
             if (pane.id === targetPaneId) {
@@ -1121,9 +1153,9 @@ export class StudioWorkspaceService {
             continue;
           }
           const nextActive =
-            pane.activeTabId === tabId
-              ? (remaining[remaining.length - 1] ?? null)
-              : pane.activeTabId;
+            pane.activeTabId && remaining.includes(pane.activeTabId)
+              ? pane.activeTabId
+              : (remaining[Math.min(Math.max(0, removedIndex), remaining.length - 1)] ?? null);
           nextPane = { ...pane, tabIds: remaining, activeTabId: nextActive };
         }
 

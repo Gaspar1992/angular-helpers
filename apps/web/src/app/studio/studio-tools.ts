@@ -363,7 +363,8 @@ export function createStudioTools(
 
   const openAngularHelpersDemo = defineAiTool({
     name: 'open_angular_helpers_demo',
-    description: 'Open an interactive Angular Helpers library demo directly inside a Studio pane.',
+    description:
+      'Open an interactive live demo in a Studio pane. ONLY call when the user explicitly asks to run or open a live demo; never call for documentation or search questions (use search_angular_helpers_docs or open_angular_helpers_doc instead).',
     inputSchema: {
       type: 'object',
       properties: {
