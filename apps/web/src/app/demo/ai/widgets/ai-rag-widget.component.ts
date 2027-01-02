@@ -228,13 +228,13 @@ const QUERY_PRESETS: readonly string[] = [
       <!-- Right Card: withSsrSupport() Diagnostics & Grounded Context -->
       <div class="lg:col-span-4 min-w-0 flex flex-col">
         <div
-          class="card h-full bg-base-100 border border-base-content/10 shadow-sm p-5 flex flex-col gap-4 text-xs"
+          class="demo-card h-full p-5 sm:p-6 flex flex-col gap-4 text-xs"
           data-testid="ai-rag-ssr-diagnostics"
         >
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-content/10">
             <h2 class="text-sm font-bold text-base-content">SSR &amp; TransferState Diagnostics</h2>
             <span
-              class="badge badge-xs font-mono"
+              class="badge badge-xs font-mono shrink-0"
               [class.badge-success]="ssrEnabled"
               [class.badge-ghost]="!ssrEnabled"
               data-testid="ai-ssr-support-badge"
@@ -243,9 +243,9 @@ const QUERY_PRESETS: readonly string[] = [
             </span>
           </div>
 
-          <dl class="space-y-2 m-0">
+          <dl class="space-y-2.5 m-0">
             <div
-              class="flex items-center justify-between rounded-lg border border-base-content/10 bg-base-200/40 px-3 py-2"
+              class="flex items-center justify-between gap-3 rounded-xl border border-base-content/10 bg-base-200/40 px-3.5 py-2.5"
             >
               <dt class="font-mono text-base-content/75">AI_SSR_SUPPORT</dt>
               <dd class="font-mono font-semibold text-base-content m-0" data-testid="ai-ssr-token">
@@ -253,7 +253,7 @@ const QUERY_PRESETS: readonly string[] = [
               </dd>
             </div>
             <div
-              class="flex items-center justify-between rounded-lg border border-base-content/10 bg-base-200/40 px-3 py-2"
+              class="flex items-center justify-between gap-3 rounded-xl border border-base-content/10 bg-base-200/40 px-3.5 py-2.5"
             >
               <dt class="font-mono text-base-content/75">AI_SSR_TIMEOUT_MS</dt>
               <dd
@@ -264,7 +264,7 @@ const QUERY_PRESETS: readonly string[] = [
               </dd>
             </div>
             <div
-              class="flex items-center justify-between rounded-lg border border-base-content/10 bg-base-200/40 px-3 py-2"
+              class="flex items-center justify-between gap-3 rounded-xl border border-base-content/10 bg-base-200/40 px-3.5 py-2.5"
             >
               <dt class="font-mono text-base-content/75">Active Platform</dt>
               <dd

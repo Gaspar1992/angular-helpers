@@ -226,6 +226,7 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             } @else {
               <div class="space-y-2.5" data-testid="ai-language-detections">
                 @for (item of detector.results(); track item.detectedLanguage) {
+                  @let pct = confidencePercent(item.confidence);
                   <div class="space-y-1">
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-mono font-semibold text-base-content">
@@ -235,12 +236,19 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
                         {{ item.confidence * 100 | number: '1.0-1' }}%
                       </span>
                     </div>
-                    <progress
-                      class="progress progress-primary w-full h-2"
-                      [value]="item.confidence * 100"
-                      max="100"
+                    <div
+                      class="w-full h-2 rounded-full bg-base-100 border border-border-control overflow-hidden"
+                      role="progressbar"
                       [attr.aria-label]="'Confidence for ' + item.detectedLanguage"
-                    ></progress>
+                      [attr.aria-valuenow]="pct"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                    >
+                      <div
+                        class="h-full rounded-full bg-primary transition-all duration-200 forced-colors:bg-[Highlight]"
+                        [style.width.%]="pct"
+                      ></div>
+                    </div>
                   </div>
                 }
               </div>
@@ -394,6 +402,10 @@ export class AiTasksSuiteWidgetComponent {
     if (config) {
       this.inputText.set(config.defaultInput);
     }
+  }
+
+  protected confidencePercent(confidence: number): number {
+    return Math.max(0, Math.min(100, Math.round(confidence * 1000) / 10));
   }
 
   protected applySample(text: string): void {

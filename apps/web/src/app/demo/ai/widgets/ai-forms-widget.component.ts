@@ -295,10 +295,10 @@ const AUTOFILL_PRESETS = [
       <!-- Right Card: Staged Preview & Dirty-Field Protection Inspector -->
       <div class="lg:col-span-5 min-w-0 flex flex-col">
         <div
-          class="card h-full bg-base-100 border border-base-content/10 shadow-sm p-5 flex flex-col gap-4"
+          class="demo-card h-full p-5 sm:p-6 flex flex-col gap-4"
           data-testid="ai-forms-inspector"
         >
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-content/10">
             <h2 class="text-sm font-bold text-base-content">Staged Preview &amp; Safety</h2>
             <span class="badge badge-xs badge-secondary font-mono">PREVIEW MODE</span>
           </div>
