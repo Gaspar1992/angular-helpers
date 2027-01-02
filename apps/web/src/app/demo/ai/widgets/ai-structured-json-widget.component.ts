@@ -139,7 +139,8 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
               <button
                 type="submit"
                 class="btn btn-primary btn-sm font-semibold"
-                [disabled]="isLoading() || !promptInput().trim()"
+                [attr.aria-disabled]="isExtractDisabled() ? 'true' : null"
+                (click)="onExtractClick($event)"
                 data-testid="ai-structured-extract-btn"
               >
                 Extract JSON
@@ -147,8 +148,8 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
               <button
                 type="button"
                 class="btn btn-outline btn-sm font-semibold"
-                [disabled]="!isLoading()"
-                (click)="stop()"
+                [attr.aria-disabled]="!isLoading() ? 'true' : null"
+                (click)="stop($event)"
                 data-testid="ai-structured-stop-btn"
               >
                 Stop
@@ -156,8 +157,8 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
               <button
                 type="button"
                 class="btn btn-outline btn-error btn-sm font-semibold"
-                [disabled]="!hasOutput() && !isLoading()"
-                (click)="clear()"
+                [attr.aria-disabled]="isClearDisabled() ? 'true' : null"
+                (click)="clear($event)"
                 data-testid="ai-structured-clear-btn"
               >
                 Clear
@@ -256,6 +257,10 @@ export class AiStructuredJsonWidgetComponent {
   protected readonly isLoading = computed(() => this.activeHandle().isLoading());
   protected readonly hasLiveResult = computed(() => this.activeHandle().object() !== undefined);
   protected readonly hasOutput = computed(() => this.hasLiveResult() || !this.clearedPreview());
+  protected readonly isExtractDisabled = computed(
+    () => this.isLoading() || !this.promptInput().trim(),
+  );
+  protected readonly isClearDisabled = computed(() => !this.hasOutput() && !this.isLoading());
 
   protected readonly errorMessage = computed(() => {
     const err = this.activeHandle().error();
@@ -324,6 +329,12 @@ export class AiStructuredJsonWidgetComponent {
     }
   }
 
+  protected onExtractClick(event: Event): void {
+    if (this.isExtractDisabled()) {
+      event.preventDefault();
+    }
+  }
+
   protected async onSubmit(event: Event): Promise<void> {
     event.preventDefault();
     await this.runExtraction();
@@ -351,8 +362,9 @@ export class AiStructuredJsonWidgetComponent {
     }
   }
 
-  protected stop(): void {
+  protected stop(event?: Event): void {
     if (!this.isLoading()) {
+      event?.preventDefault();
       return;
     }
     this.activeExtractionId += 1;
@@ -360,8 +372,9 @@ export class AiStructuredJsonWidgetComponent {
     this.liveAnnouncer.announce('JSON extraction stopped.');
   }
 
-  protected clear(): void {
-    if (!this.hasOutput() && !this.isLoading()) {
+  protected clear(event?: Event): void {
+    if (this.isClearDisabled()) {
+      event?.preventDefault();
       return;
     }
     this.activeExtractionId += 1;

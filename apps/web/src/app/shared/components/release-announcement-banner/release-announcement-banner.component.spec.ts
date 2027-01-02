@@ -1,8 +1,10 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GENERATED_METADATA } from '../../../core/config/packages.generated';
+import { GlobalBannerCoordinatorService } from '../../../core/services/global-banner-coordinator.service';
+import { SpanishOrientationBannerComponent } from '../spanish-orientation-banner/spanish-orientation-banner.component';
 import {
   RELEASE_BANNER_STORAGE_KEY,
   RELEASE_MIGRATION_GUIDE_URL,
@@ -11,6 +13,26 @@ import {
 
 @Component({ template: '' })
 class DummyRouteComponent {}
+
+@Component({
+  imports: [ReleaseAnnouncementBannerComponent, SpanishOrientationBannerComponent],
+  template: `
+    <div data-testid="global-banner-slot">
+      @switch (bannerCoordinator.activeBanner()) {
+        @case ('spanish-orientation') {
+          <app-spanish-orientation-banner />
+        }
+        @case ('release-announcement') {
+          <app-release-announcement-banner />
+        }
+      }
+    </div>
+    <main id="main-content">Main content</main>
+  `,
+})
+class BannerSlotHostComponent {
+  protected readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
+}
 
 const MIGRATION_GUIDE_ROUTE_PATH = RELEASE_MIGRATION_GUIDE_URL.replace(/^\/+/, '');
 
@@ -232,5 +254,60 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     expect(announcementParagraph.textContent).toContain('y browser-web-apis.');
     expect(link?.textContent?.trim()).toBe('Leer guía de migración');
     expect(dismissButton).not.toBeNull();
+  });
+
+  it('hands keyboard focus to SpanishOrientationBannerComponent when eligible after dismissal', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/docs?utm_content=es');
+
+    const fixture = TestBed.createComponent(BannerSlotHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const dismissButton = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss release announcement"]',
+      )!;
+      expect(dismissButton).not.toBeNull();
+
+      dismissButton.focus();
+      expect(document.activeElement).toBe(dismissButton);
+
+      dismissButton.click();
+      fixture.detectChanges();
+
+      const spanishBanner = host.querySelector('[data-testid="spanish-orientation-banner"]');
+      expect(spanishBanner).not.toBeNull();
+      expect(spanishBanner?.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
+  });
+
+  it('hands keyboard focus to #main-content when dismissed and no other banner remains', () => {
+    const fixture = TestBed.createComponent(BannerSlotHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const dismissButton = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss release announcement"]',
+      )!;
+      const main = host.querySelector<HTMLElement>('#main-content')!;
+
+      dismissButton.focus();
+      dismissButton.click();
+      fixture.detectChanges();
+
+      expect(main.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(main);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 });

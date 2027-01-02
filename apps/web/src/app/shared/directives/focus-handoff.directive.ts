@@ -21,6 +21,18 @@ export type FocusHandoffTarget =
   | FocusHandoffTargetCandidate
   | readonly FocusHandoffTargetCandidate[];
 
+export type FocusHandoffContainerSpec = string | readonly string[] | null | undefined;
+
+const FOCUSABLE_DESCENDANT_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 /**
  * Transfers keyboard focus to a fallback target when an activated control
  * unmounts or becomes natively disabled during click handling (WCAG 2.2 SC 2.4.3
@@ -43,7 +55,24 @@ export class FocusHandoffDirective {
   private readonly environmentInjector = inject(EnvironmentInjector);
 
   /** Target selector, element, ElementRef, or prioritized fallback list. */
-  readonly target = input.required<FocusHandoffTarget>({ alias: 'appFocusHandoff' });
+  readonly target = input<FocusHandoffTarget>(null, { alias: 'appFocusHandoff' });
+
+  /**
+   * Optional enclosing container selector(s) captured at click time. When the
+   * primary `target` does not resolve, the directive focuses the first visible
+   * interactive control inside the first matching connected container.
+   */
+  readonly containerFallback = input<FocusHandoffContainerSpec>(null, {
+    alias: 'appFocusHandoffContainer',
+  });
+
+  /**
+   * Optional final fallback target evaluated when neither `target` nor
+   * `containerFallback` resolves a focusable element (e.g. `#main-content`).
+   */
+  readonly fallbackTarget = input<FocusHandoffTarget>(null, {
+    alias: 'appFocusHandoffFallback',
+  });
 
   protected onClick(): void {
     if (!isPlatformBrowser(this.platformId)) {
@@ -56,9 +85,15 @@ export class FocusHandoffDirective {
     }
 
     const targetSnapshot = this.target();
-    afterNextRender(() => this.performHandoff(hostEl, targetSnapshot), {
-      injector: this.environmentInjector,
-    });
+    const containerSnapshots = this.snapshotContainers(hostEl, this.containerFallback());
+    const fallbackSnapshot = this.fallbackTarget();
+
+    afterNextRender(
+      () => this.performHandoff(hostEl, targetSnapshot, containerSnapshots, fallbackSnapshot),
+      {
+        injector: this.environmentInjector,
+      },
+    );
   }
 
   private ownsFocus(hostEl: HTMLElement): boolean {
@@ -69,7 +104,40 @@ export class FocusHandoffDirective {
     return activeEl === hostEl || (activeEl instanceof Node && hostEl.contains(activeEl));
   }
 
-  private performHandoff(hostEl: HTMLElement, targetSpec: FocusHandoffTarget): void {
+  private snapshotContainers(
+    hostEl: HTMLElement,
+    containerSpec: FocusHandoffContainerSpec,
+  ): readonly HTMLElement[] {
+    if (!containerSpec) {
+      return [];
+    }
+
+    const selectors = Array.isArray(containerSpec) ? containerSpec : [containerSpec];
+    const containers: HTMLElement[] = [];
+
+    for (const selector of selectors) {
+      if (!selector) {
+        continue;
+      }
+      try {
+        const match = hostEl.closest<HTMLElement>(selector);
+        if (match && !containers.includes(match)) {
+          containers.push(match);
+        }
+      } catch {
+        // Ignore invalid CSS selectors
+      }
+    }
+
+    return containers;
+  }
+
+  private performHandoff(
+    hostEl: HTMLElement,
+    targetSpec: FocusHandoffTarget,
+    containers: readonly HTMLElement[],
+    fallbackSpec: FocusHandoffTarget,
+  ): void {
     if (hostEl.isConnected && !this.isNativelyDisabled(hostEl)) {
       return;
     }
@@ -86,8 +154,41 @@ export class FocusHandoffDirective {
       return;
     }
 
-    const resolved = this.resolveTarget(targetSpec, hostEl);
-    resolved?.focus();
+    const resolved =
+      this.resolveTarget(targetSpec, hostEl) ??
+      this.resolveFromContainers(containers, hostEl) ??
+      this.resolveTarget(fallbackSpec, hostEl);
+
+    if (!resolved) {
+      return;
+    }
+
+    if (!this.isNativelyFocusable(resolved) && !resolved.hasAttribute('tabindex')) {
+      resolved.setAttribute('tabindex', '-1');
+    }
+
+    resolved.focus();
+  }
+
+  private resolveFromContainers(
+    containers: readonly HTMLElement[],
+    hostEl: HTMLElement,
+  ): HTMLElement | null {
+    for (const container of containers) {
+      if (!container.isConnected || this.isHiddenOrInert(container)) {
+        continue;
+      }
+      const candidates = container.querySelectorAll<HTMLElement>(FOCUSABLE_DESCENDANT_SELECTOR);
+      for (const candidate of candidates) {
+        if (
+          candidate.getAttribute('tabindex') !== '-1' &&
+          this.isFocusableCandidate(candidate, hostEl)
+        ) {
+          return candidate;
+        }
+      }
+    }
+    return null;
   }
 
   private resolveTarget(targetSpec: FocusHandoffTarget, hostEl: HTMLElement): HTMLElement | null {
@@ -132,7 +233,7 @@ export class FocusHandoffDirective {
   }
 
   private isFocusableCandidate(el: HTMLElement | null | undefined, hostEl: HTMLElement): boolean {
-    if (!el || el === hostEl || !el.isConnected) {
+    if (!el || el === hostEl || hostEl.contains(el) || !el.isConnected) {
       return false;
     }
     if (typeof el.focus !== 'function') {
@@ -141,10 +242,37 @@ export class FocusHandoffDirective {
     if (this.isNativelyDisabled(el)) {
       return false;
     }
-    if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') {
+    if (this.isHiddenOrInert(el)) {
       return false;
     }
     return true;
+  }
+
+  private isHiddenOrInert(el: HTMLElement): boolean {
+    return (
+      el.hasAttribute('hidden') ||
+      el.hasAttribute('inert') ||
+      el.getAttribute('aria-hidden') === 'true' ||
+      el.closest('[hidden], [inert], [aria-hidden="true"]') !== null
+    );
+  }
+
+  private isNativelyFocusable(el: HTMLElement): boolean {
+    const tag = el.tagName;
+    if (tag === 'BUTTON' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'SUMMARY') {
+      return true;
+    }
+    if (tag === 'INPUT') {
+      return (el as HTMLInputElement).type !== 'hidden';
+    }
+    if (tag === 'A' || tag === 'AREA') {
+      return el.hasAttribute('href');
+    }
+    if (tag === 'IFRAME') {
+      return true;
+    }
+    const contentEditable = el.getAttribute('contenteditable');
+    return el.isContentEditable || contentEditable === '' || contentEditable === 'true';
   }
 
   private isNativelyDisabled(el: HTMLElement): boolean {

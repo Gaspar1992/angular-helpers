@@ -6,6 +6,7 @@ import {
   injectAiFormAutofill,
 } from '@angular-helpers/ai/forms';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
 
 const PROFILE_SCHEMA = {
@@ -33,7 +34,7 @@ const AUTOFILL_PRESETS = [
 @Component({
   selector: 'app-ai-forms-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent, ReactiveFormsModule],
+  imports: [DemoCardComponent, ReactiveFormsModule, FocusHandoffDirective],
   host: { class: 'block' },
   template: `
     <div
@@ -113,8 +114,8 @@ const AUTOFILL_PRESETS = [
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
-                  [disabled]="autofill.isLoading()"
-                  (click)="runAutofill()"
+                  [attr.aria-disabled]="autofill.isLoading() ? 'true' : null"
+                  (click)="runAutofill($event)"
                   data-testid="ai-forms-autofill-btn"
                 >
                   {{ autofill.isLoading() ? 'Streaming preview…' : 'Stream Autofill Preview' }}
@@ -123,6 +124,7 @@ const AUTOFILL_PRESETS = [
                   <button
                     type="button"
                     class="btn btn-sm btn-secondary"
+                    [appFocusHandoff]="applyFocusTargets"
                     (click)="applyPreview()"
                     data-testid="ai-forms-apply-btn"
                   >
@@ -131,6 +133,7 @@ const AUTOFILL_PRESETS = [
                   <button
                     type="button"
                     class="btn btn-sm btn-ghost"
+                    [appFocusHandoff]="autofillFocusTargets"
                     (click)="autofill.discard()"
                     data-testid="ai-forms-discard-btn"
                   >
@@ -141,6 +144,7 @@ const AUTOFILL_PRESETS = [
                   <button
                     type="button"
                     class="btn btn-sm btn-outline"
+                    [appFocusHandoff]="autofillFocusTargets"
                     (click)="autofill.revert()"
                     data-testid="ai-forms-revert-btn"
                   >
@@ -202,8 +206,8 @@ const AUTOFILL_PRESETS = [
                   <button
                     type="button"
                     class="btn btn-xs btn-outline"
-                    [disabled]="bioCompletion.isLoading()"
-                    (click)="triggerCompletion()"
+                    [attr.aria-disabled]="bioCompletion.isLoading() ? 'true' : null"
+                    (click)="triggerCompletion($event)"
                     data-testid="ai-forms-complete-btn"
                   >
                     Suggest Continuation
@@ -265,6 +269,7 @@ const AUTOFILL_PRESETS = [
                     <button
                       type="button"
                       class="btn btn-xs btn-primary"
+                      [appFocusHandoff]="completionFocusTargets"
                       (click)="bioCompletion.accept()"
                       data-testid="ai-forms-accept-completion-btn"
                     >
@@ -273,6 +278,7 @@ const AUTOFILL_PRESETS = [
                     <button
                       type="button"
                       class="btn btn-xs btn-ghost"
+                      [appFocusHandoff]="completionFocusTargets"
                       (click)="bioCompletion.dismiss()"
                       data-testid="ai-forms-dismiss-completion-btn"
                     >
@@ -363,6 +369,17 @@ const AUTOFILL_PRESETS = [
 export class AiFormsWidgetComponent {
   protected readonly demo = AI_SNIPPETS.forms;
   protected readonly presets = AUTOFILL_PRESETS;
+  protected readonly applyFocusTargets: readonly string[] = [
+    '[data-testid="ai-forms-revert-btn"]',
+    '[data-testid="ai-forms-autofill-btn"]',
+  ];
+  protected readonly autofillFocusTargets: readonly string[] = [
+    '[data-testid="ai-forms-autofill-btn"]',
+  ];
+  protected readonly completionFocusTargets: readonly string[] = [
+    '#ai-forms-bio-input',
+    '[data-testid="ai-forms-complete-btn"]',
+  ];
   protected readonly notes = signal<string>(AUTOFILL_PRESETS[0].notes);
   protected readonly lastApplySummary = signal<{
     readonly applied: readonly string[];
@@ -406,7 +423,11 @@ export class AiFormsWidgetComponent {
     return err?.reason ?? null;
   }
 
-  protected async runAutofill(): Promise<void> {
+  protected async runAutofill(event?: Event): Promise<void> {
+    if (this.autofill.isLoading()) {
+      event?.preventDefault();
+      return;
+    }
     this.lastApplySummary.set(null);
     await this.autofill.autofill(this.notes());
   }
@@ -431,7 +452,11 @@ export class AiFormsWidgetComponent {
     this.form.controls.bio.markAsDirty();
   }
 
-  protected async triggerCompletion(): Promise<void> {
+  protected async triggerCompletion(event?: Event): Promise<void> {
+    if (this.bioCompletion.isLoading()) {
+      event?.preventDefault();
+      return;
+    }
     if (this.form.controls.bio.value.trim().length < 3) {
       this.form.controls.bio.setValue('Angular developer');
     }
