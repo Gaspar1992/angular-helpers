@@ -180,4 +180,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/security/signal-forms',
     symbolKind: 'utility',
   },
+  {
+    route: '/docs/security/router-guards',
+    description:
+      'Optional functional Angular Router CanActivateFn and CanMatchFn guard factories in @angular-helpers/security/router for authentication, role/claim checks, safe open-redirect-protected return URLs, optional JwtService integration, and explicit SSR policies.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/security/router',
+    symbolKind: 'utility',
+  },
 ];

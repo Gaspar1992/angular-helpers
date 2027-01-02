@@ -244,6 +244,7 @@ export default defineConfig({
       '@angular-helpers/security/session': here('./libs/security/session/src/index.ts'),
       '@angular-helpers/security/forms': here('./libs/security/forms/src/index.ts'),
       '@angular-helpers/security/signal-forms': here('./libs/security/signal-forms/src/index.ts'),
+      '@angular-helpers/security/router': here('./libs/security/router/src/index.ts'),
       '@angular-helpers/security': here('./libs/security/src/index.ts'),
       '@angular-helpers/openlayers/core': here('./libs/openlayers/core/src/index.ts'),
       '@angular-helpers/openlayers/layers': here('./libs/openlayers/layers/src/index.ts'),
