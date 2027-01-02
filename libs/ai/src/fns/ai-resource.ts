@@ -1,15 +1,10 @@
-import { isPlatformBrowser } from '@angular/common';
 import {
   type EffectRef,
-  PLATFORM_ID,
-  PendingTasks,
   type StateKey,
-  TransferState,
+  type TransferState,
   assertInInjectionContext,
   computed,
   effect,
-  inject,
-  makeStateKey,
   signal,
   untracked,
 } from '@angular/core';
@@ -29,15 +24,21 @@ import type {
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
-import { AI_SSR_SUPPORT, AI_SSR_TIMEOUT_MS } from '../providers/ai.providers';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import {
+  fnv1aHex,
+  injectAiSsrContext,
+  isPlainJsonSerializable,
+  readTransferStateOnce,
+  resolveTransferStateKey as resolveSharedTransferStateKey,
+  runAiSsrTask,
+} from '../utils/ai-ssr-helpers';
 import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 import { promptInputToText } from '../utils/prompt-input';
 
 const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
-const DEFAULT_SSR_TIMEOUT_MS = 10_000;
 const TRANSFER_KEY_PREFIX = '@angular-helpers/ai:resource:';
 
 interface AiResourceTransferPayload {
@@ -54,15 +55,6 @@ interface AiResourceTransferMetadata {
   readonly cumulativeUsage: AiCumulativeUsage | null;
   readonly reasoning: string;
   readonly citations: readonly AiCitation[];
-}
-
-function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
 function canonicalizeJson(value: unknown, seen = new Set<object>()): string {
@@ -120,65 +112,22 @@ function resolveTransferStateKey<Schema extends AiSchema>(
   options: AiResourceOptions<Schema>,
   req: AiPromptInput,
 ): StateKey<AiResourceTransferPayload> {
-  if (options.transferKey !== undefined && options.transferKey.length > 0) {
-    return makeStateKey<AiResourceTransferPayload>(options.transferKey);
-  }
-
   const schemaFingerprint =
     options.schema !== undefined
       ? `schema:${fnv1aHex(canonicalizeJson(resolveJsonSchemaConstraint(options.schema)))}`
       : 'text';
 
-  const canonical = [
-    options.provider ?? '',
-    options.model ?? '',
-    options.systemPrompt ?? '',
-    schemaFingerprint,
-    fingerprintPromptInput(req),
-  ].join('\u001f');
-  return makeStateKey<AiResourceTransferPayload>(`${TRANSFER_KEY_PREFIX}${fnv1aHex(canonical)}`);
-}
-
-function isPlainJsonSerializable(value: unknown, seen = new Set<object>()): boolean {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-    return true;
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value);
-  }
-  if (typeof value !== 'object') {
-    return false;
-  }
-  if (seen.has(value)) {
-    return false;
-  }
-
-  if (Array.isArray(value)) {
-    seen.add(value);
-    for (const item of value) {
-      if (!isPlainJsonSerializable(item, seen)) {
-        seen.delete(value);
-        return false;
-      }
-    }
-    seen.delete(value);
-    return true;
-  }
-
-  const proto = Object.getPrototypeOf(value) as unknown;
-  if (proto !== Object.prototype && proto !== null) {
-    return false;
-  }
-
-  seen.add(value);
-  for (const propValue of Object.values(value)) {
-    if (propValue !== undefined && !isPlainJsonSerializable(propValue, seen)) {
-      seen.delete(value);
-      return false;
-    }
-  }
-  seen.delete(value);
-  return true;
+  return resolveSharedTransferStateKey<AiResourceTransferPayload>(
+    TRANSFER_KEY_PREFIX,
+    [
+      options.provider ?? '',
+      options.model ?? '',
+      options.systemPrompt ?? '',
+      schemaFingerprint,
+      fingerprintPromptInput(req),
+    ],
+    options.transferKey,
+  );
 }
 
 function isTransferPayload(value: unknown): value is AiResourceTransferPayload {
@@ -254,15 +203,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 ): AiResourceHandle<unknown> {
   assertInInjectionContext(aiResource);
 
-  const platformId = inject(PLATFORM_ID);
-  const isBrowser = isPlatformBrowser(platformId);
-  const globalSsrSupport = inject(AI_SSR_SUPPORT, { optional: true }) ?? false;
-  const globalSsrTimeoutMs = inject(AI_SSR_TIMEOUT_MS, { optional: true });
-  const transferState = inject(TransferState, { optional: true });
-  const pendingTasks = inject(PendingTasks, { optional: true });
-  const ssrEnabled = options.ssr ?? globalSsrSupport;
-  const effectiveSsrTimeoutMs =
-    options.ssrTimeoutMs ?? globalSsrTimeoutMs ?? DEFAULT_SSR_TIMEOUT_MS;
+  const { isBrowser, transferState, pendingTasks, ssrEnabled, effectiveSsrTimeoutMs } =
+    injectAiSsrContext(options);
   const sessionMode = options.sessionMode ?? 'stateless';
 
   const value = signal<unknown>(undefined);
@@ -287,30 +229,27 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     const initialRequest = untracked(() => options.request());
     if (initialRequest !== undefined) {
       const transferKey = resolveTransferStateKey(options, initialRequest);
-      if (transferState.hasKey(transferKey)) {
-        const transferred = transferState.get(transferKey, null);
-        transferState.remove(transferKey);
-        if (isTransferPayload(transferred)) {
-          value.set(transferred.value);
-          partialValue.set(transferred.value as DeepPartial<unknown>);
-          status.set('resolved');
-          restoreUsageMetrics({
-            ...(isPlainRecordObject(transferred.lastTurnUsage)
-              ? { lastTurnUsage: transferred.lastTurnUsage as AiTurnUsage }
-              : {}),
-            ...(isPlainRecordObject(transferred.cumulativeUsage)
-              ? { cumulativeUsage: transferred.cumulativeUsage as AiCumulativeUsage }
-              : {}),
-          });
-          turnMetadata.restore({
-            ...(typeof transferred.reasoning === 'string'
-              ? { reasoning: transferred.reasoning }
-              : {}),
-            ...(Array.isArray(transferred.citations) ? { citations: transferred.citations } : {}),
-          });
-          lastTriggeredRequest = initialRequest;
-          hydratedInitialFingerprint = fingerprintPromptInput(initialRequest);
-        }
+      const transferred = readTransferStateOnce(transferState, transferKey, isTransferPayload);
+      if (transferred) {
+        value.set(transferred.value);
+        partialValue.set(transferred.value as DeepPartial<unknown>);
+        status.set('resolved');
+        restoreUsageMetrics({
+          ...(isPlainRecordObject(transferred.lastTurnUsage)
+            ? { lastTurnUsage: transferred.lastTurnUsage as AiTurnUsage }
+            : {}),
+          ...(isPlainRecordObject(transferred.cumulativeUsage)
+            ? { cumulativeUsage: transferred.cumulativeUsage as AiCumulativeUsage }
+            : {}),
+        });
+        turnMetadata.restore({
+          ...(typeof transferred.reasoning === 'string'
+            ? { reasoning: transferred.reasoning }
+            : {}),
+          ...(Array.isArray(transferred.citations) ? { citations: transferred.citations } : {}),
+        });
+        lastTriggeredRequest = initialRequest;
+        hydratedInitialFingerprint = fingerprintPromptInput(initialRequest);
       }
     }
   }
@@ -613,19 +552,11 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         }
       });
 
-      const runSsrTask = async (): Promise<void> => {
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-        const timeoutPromise =
-          effectiveSsrTimeoutMs > 0
-            ? new Promise<'timeout'>((resolve) => {
-                timeoutId = setTimeout(() => {
-                  abortController.abort();
-                  resolve('timeout');
-                }, effectiveSsrTimeoutMs);
-              })
-            : null;
-
-        const workPromise = untracked(async (): Promise<void> => {
+      runAiSsrTask({
+        pendingTasks,
+        timeoutMs: effectiveSsrTimeoutMs,
+        abortController,
+        work: async () => {
           const resolved = await controller.resolveProvider();
           if (
             controller.isDestroyed() ||
@@ -654,26 +585,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
               citations: turnMetadata.citations(),
             });
           }
-        }).catch(() => undefined);
-
-        try {
-          if (timeoutPromise) {
-            await Promise.race([workPromise, timeoutPromise]);
-          } else {
-            await workPromise;
-          }
-        } finally {
-          if (timeoutId !== null) {
-            clearTimeout(timeoutId);
-          }
-        }
-      };
-
-      if (pendingTasks) {
-        pendingTasks.run(runSsrTask);
-      } else {
-        void runSsrTask();
-      }
+        },
+      });
       return;
     }
 
