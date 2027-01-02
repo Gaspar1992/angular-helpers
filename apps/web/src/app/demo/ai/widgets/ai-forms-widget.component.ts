@@ -168,6 +168,7 @@ const AUTOFILL_PRESETS = [
               <input
                 id="ai-forms-name-input"
                 type="text"
+                autocomplete="name"
                 formControlName="name"
                 class="input input-bordered input-sm w-full"
                 placeholder="Type manually to test dirty-field protection..."
@@ -215,6 +216,7 @@ const AUTOFILL_PRESETS = [
                 formControlName="bio"
                 class="textarea textarea-bordered w-full text-sm"
                 aria-describedby="ai-forms-bio-validation"
+                [attr.aria-invalid]="bioSemanticError() !== null ? 'true' : null"
                 placeholder="Describe your Angular experience (avoid personal phone numbers)..."
                 data-testid="ai-forms-bio-input"
               ></textarea>
