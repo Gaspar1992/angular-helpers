@@ -1290,10 +1290,13 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
 
     const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    const el = fixture.nativeElement as HTMLElement;
     expect(fixture.componentInstance.selectedLanguage()).toBe('es');
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('article').length).toBe(
-      expectedEsCount,
-    );
+    expect(fixture.componentInstance.isUnfiltered()).toBe(true);
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
+    const featuredArticles = el.querySelectorAll('article[data-featured="true"]');
+    expect(featuredArticles.length).toBe(1);
+    expect(featuredArticles[0]?.textContent).toContain('Último lanzamiento y destacado');
     expect(doc.documentElement.getAttribute('lang')).toBe('es');
     expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
     expect(meta.getTag('property="og:url"')?.content).toBe(
@@ -1321,11 +1324,40 @@ describe('BlogComponent', () => {
       { hreflang: 'x-default', href: 'https://gaspar1992.github.io/angular-helpers/blog' },
     ]);
 
-    // Switching from /es/blog to All preserves search/topic and navigates to /blog
-    const el = fixture.nativeElement as HTMLElement;
+    // Topic filter hides the featured card, and clearFilters restores it
     const signalsBtn = el.querySelector<HTMLButtonElement>(
       '[role="group"] button[data-topic="signals"]',
     );
+    signalsBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/es/blog?topic=signals');
+    expect(fixture.componentInstance.isUnfiltered()).toBe(false);
+    expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
+
+    // Search filter also hides the featured card, and clearFilters restores it
+    const searchInput = el.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(searchInput).not.toBeNull();
+    if (searchInput) {
+      searchInput.value = 'Angular';
+      searchInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.isUnfiltered()).toBe(false);
+    expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
+
+    // Trigger clearFilters and verify featured card + Spanish badge return
+    (fixture.componentInstance as unknown as { clearFilters: () => void }).clearFilters();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.isUnfiltered()).toBe(true);
+    const restoredFeatured = el.querySelectorAll('article[data-featured="true"]');
+    expect(restoredFeatured.length).toBe(1);
+    expect(restoredFeatured[0]?.textContent).toContain('Último lanzamiento y destacado');
+
+    // Switching from /es/blog to All preserves search/topic and navigates to /blog
     signalsBtn?.click();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -1336,5 +1368,27 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(router.url).toBe('/blog?topic=signals');
+  });
+
+  it('suppresses the featured card on direct /es/blog?topic=... visits until filters are cleared', async () => {
+    const queryParamMap = convertToParamMap({ topic: 'signals' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap, data: { defaultLang: 'es' } },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigate(['/es/blog'], { queryParams: { topic: 'signals' } });
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('signals');
+    expect(fixture.componentInstance.isUnfiltered()).toBe(false);
+    expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
   });
 });
