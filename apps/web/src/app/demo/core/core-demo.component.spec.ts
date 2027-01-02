@@ -57,21 +57,30 @@ describe('CoreDemoComponent', () => {
     );
   });
 
-  it('executes concurrent WorkerPool jobs and records completions', async () => {
+  it('executes concurrent WorkerPool jobs on main-thread fallback when Worker is unavailable and discloses fallback mode', async () => {
     const fixture = TestBed.createComponent(CoreDemoComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+
+    expect(
+      host.querySelector('[data-testid="core-worker-execution-mode"]')?.textContent?.trim(),
+    ).toBe('Main-thread fallback');
+    expect(host.querySelector('[data-testid="core-worker-fallback-note"]')).toBeTruthy();
 
     const runBtn = host.querySelector('[data-testid="core-run-batch"]') as HTMLButtonElement;
     runBtn.click();
     fixture.detectChanges();
 
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
 
     expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
       '4',
     );
+    expect(
+      host.querySelector('[data-testid="core-worker-execution-mode"]')?.textContent?.trim(),
+    ).toBe('Main-thread fallback');
+    expect(host.textContent).toContain('main-thread fallback');
 
     const clearBtn = Array.from(host.querySelectorAll('button')).find(
       (btn) => btn.textContent?.trim() === 'Clear',
@@ -81,6 +90,68 @@ describe('CoreDemoComponent', () => {
     expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
       '0',
     );
+  });
+
+  it('executes jobs in a real Web Worker when Worker is available and discloses Web Worker mode', async () => {
+    const originalWorker = globalThis.Worker;
+    const requestedUrls: string[] = [];
+
+    class MockPrimeWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+
+      constructor(url: URL | string) {
+        requestedUrls.push(String(url));
+      }
+
+      postMessage(task: { id: string; type: string; data: { n: number } }): void {
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: {
+              id: task.id,
+              data: { primes: 239, mode: 'worker' },
+            },
+          } as MessageEvent);
+        });
+      }
+
+      terminate(): void {
+        // no-op
+      }
+    }
+
+    vi.stubGlobal('Worker', MockPrimeWorker);
+    try {
+      const fixture = TestBed.createComponent(CoreDemoComponent);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      expect(
+        host.querySelector('[data-testid="core-worker-execution-mode"]')?.textContent?.trim(),
+      ).toBe('Web Worker (ready)');
+      expect(host.querySelector('[data-testid="core-worker-fallback-note"]')).toBeNull();
+
+      const instance = fixture.componentInstance as unknown as {
+        runSingleJob: () => Promise<void>;
+      };
+      await instance.runSingleJob();
+      fixture.detectChanges();
+
+      expect(
+        requestedUrls.some((url) => url.endsWith('assets/workers/prime-count.worker.js')),
+      ).toBe(true);
+      expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
+        '1',
+      );
+      expect(
+        host.querySelector('[data-testid="core-worker-execution-mode"]')?.textContent?.trim(),
+      ).toBe('Web Worker');
+      expect(host.textContent).toContain('239 primes found (worker)');
+
+      fixture.destroy();
+    } finally {
+      vi.stubGlobal('Worker', originalWorker);
+    }
   });
 
   it('supports delay option selection, query presets, empty value fallback, and single job execution', async () => {
@@ -112,7 +183,7 @@ describe('CoreDemoComponent', () => {
     singleBtn?.click();
     fixture.detectChanges();
 
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
       '1',
@@ -121,13 +192,13 @@ describe('CoreDemoComponent', () => {
     fixture.destroy();
   });
 
-  it('marks a WorkerPool job as failed if execution rejects', async () => {
+  it('renders actionable error reasons when a WorkerPool job fails and recovers via Retry', async () => {
     const fixture = TestBed.createComponent(CoreDemoComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
     const instance = fixture.componentInstance as unknown as {
-      pool: { execute: () => Promise<number> };
+      pool: { execute: () => Promise<{ primes: number; mode: 'worker' | 'fallback' }> };
       runSingleJob: () => Promise<void>;
     };
     vi.spyOn(instance.pool, 'execute').mockRejectedValueOnce(new Error('Simulated failure'));
@@ -135,8 +206,56 @@ describe('CoreDemoComponent', () => {
     await instance.runSingleJob();
     fixture.detectChanges();
 
-    expect(host.textContent).toContain('Task failed');
+    expect(host.textContent).toContain('Task failed: Simulated failure');
     expect(host.textContent).toContain('Failed');
+
+    const retryBtn = host.querySelector('[data-testid="core-retry-job-1"]') as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+
+    retryBtn.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
+      '1',
+    );
+    expect(host.querySelector('[data-testid="core-retry-job-1"]')).toBeNull();
+    expect(host.textContent).toContain('239 primes found');
+  });
+
+  it('skips signal updates when a pending WorkerPool job settles after component destruction', async () => {
+    const fixture = TestBed.createComponent(CoreDemoComponent);
+    fixture.detectChanges();
+
+    let resolveTask!: (value: { primes: number; mode: 'worker' | 'fallback' }) => void;
+    const pendingPromise = new Promise<{ primes: number; mode: 'worker' | 'fallback' }>(
+      (resolve) => {
+        resolveTask = resolve;
+      },
+    );
+
+    const instance = fixture.componentInstance as unknown as {
+      pool: { execute: () => Promise<{ primes: number; mode: 'worker' | 'fallback' }> };
+      runSingleJob: () => Promise<void>;
+    };
+    vi.spyOn(instance.pool, 'execute').mockReturnValueOnce(pendingPromise);
+
+    const jobPromise = instance.runSingleJob();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
+      '0',
+    );
+
+    fixture.destroy();
+    resolveTask({ primes: 239, mode: 'worker' });
+    await jobPromise;
+
+    expect(host.querySelector('[data-testid="core-completed-jobs"]')?.textContent?.trim()).toBe(
+      '0',
+    );
   });
 
   it('preserves live interactive state when switching between Preview, TypeScript, and HTML tabs', () => {

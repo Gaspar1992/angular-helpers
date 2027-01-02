@@ -116,4 +116,20 @@ test.describe('Worker Asset Serving Smoke Checks', () => {
 
     expectWorkerLoadedWithout404(audit, 'regex.worker.js');
   });
+
+  test('serves prime-count.worker.js and runs concurrent tasks in Web Worker mode on /demo/core', async ({
+    page,
+  }) => {
+    const audit = attachWorkerAuditListeners(page);
+
+    await page.goto('/demo/core');
+    const runBatchButton = page.getByTestId('core-run-batch');
+    await expect(runBatchButton).toBeVisible();
+    await runBatchButton.click();
+
+    await expect(page.getByTestId('core-completed-jobs')).toHaveText('4');
+    await expect(page.getByTestId('core-worker-execution-mode')).toHaveText('Web Worker');
+
+    expectWorkerLoadedWithout404(audit, 'prime-count.worker.js');
+  });
 });

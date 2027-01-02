@@ -161,6 +161,10 @@ export default defineConfig({
           import.meta.dirname,
           'apps/web/src/workers/benchmark.worker.ts',
         ),
+        'prime-count.worker': resolve(
+          import.meta.dirname,
+          'apps/web/src/workers/prime-count.worker.ts',
+        ),
         'regex.worker': resolve(
           import.meta.dirname,
           'libs/security/regex/src/workers/regex.worker.ts',
