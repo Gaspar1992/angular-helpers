@@ -1131,4 +1131,180 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
     expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
   });
+
+  it('shows flanking desktop subnav scroll buttons only when overflowing, steps smoothly, and preserves focus at aria-disabled boundaries', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+      await flushFrame();
+      fixture.detectChanges();
+
+      const demoHeader = host.querySelector('.demo-header') as HTMLElement;
+      const nav = demoHeader.querySelector<HTMLElement>('nav[aria-label="Demo sections"]')!;
+
+      // No overflow: scroll buttons remain hidden
+      Object.defineProperty(nav, 'clientWidth', { value: 960, configurable: true });
+      Object.defineProperty(nav, 'scrollWidth', { value: 880, configurable: true });
+      Object.defineProperty(nav, 'scrollLeft', { value: 0, writable: true, configurable: true });
+      nav.dispatchEvent(new Event('scroll'));
+      await flushFrame();
+      fixture.detectChanges();
+
+      expect(demoHeader.querySelector('[data-testid="demo-nav-scroll-left"]')).toBeNull();
+      expect(demoHeader.querySelector('[data-testid="demo-nav-scroll-right"]')).toBeNull();
+
+      // Overflow at 1024x800 dimensions (clientWidth 727 vs scrollWidth 880): buttons appear flanking <nav>
+      Object.defineProperty(nav, 'clientWidth', { value: 727, configurable: true });
+      Object.defineProperty(nav, 'scrollWidth', { value: 880, configurable: true });
+      nav.scrollLeft = 0;
+
+      const scrollBySpy = vi.fn((options?: ScrollToOptions) => {
+        const delta = options?.left ?? 0;
+        const maxScrollLeft = nav.scrollWidth - nav.clientWidth;
+        nav.scrollLeft = Math.max(0, Math.min(maxScrollLeft, nav.scrollLeft + delta));
+      });
+      nav.scrollBy = scrollBySpy as unknown as typeof nav.scrollBy;
+
+      nav.dispatchEvent(new Event('scroll'));
+      await flushFrame();
+      fixture.detectChanges();
+
+      const leftBtn = demoHeader.querySelector<HTMLButtonElement>(
+        '[data-testid="demo-nav-scroll-left"]',
+      )!;
+      const rightBtn = demoHeader.querySelector<HTMLButtonElement>(
+        '[data-testid="demo-nav-scroll-right"]',
+      )!;
+      expect(leftBtn).toBeTruthy();
+      expect(rightBtn).toBeTruthy();
+      expect(nav.contains(leftBtn)).toBe(false);
+      expect(nav.contains(rightBtn)).toBe(false);
+      expect(leftBtn.getAttribute('aria-label')).toBe('Scroll demo sections left');
+      expect(rightBtn.getAttribute('aria-label')).toBe('Scroll demo sections right');
+
+      // Start boundary: left is aria-disabled (not native disabled) and preserves focus on click
+      expect(leftBtn.hasAttribute('disabled')).toBe(false);
+      expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(rightBtn.getAttribute('aria-disabled')).toBeNull();
+
+      leftBtn.focus();
+      expect(document.activeElement).toBe(leftBtn);
+      const disabledLeftClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+      leftBtn.dispatchEvent(disabledLeftClick);
+      fixture.detectChanges();
+      expect(disabledLeftClick.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(leftBtn);
+
+      // Clicking right steps smoothly to the end boundary, keeps focus on rightBtn, and flips aria-disabled
+      rightBtn.focus();
+      expect(document.activeElement).toBe(rightBtn);
+      rightBtn.click();
+      fixture.detectChanges();
+
+      // step = max(120, round(727 * 0.7)) = 509, clamped to 880 - 727 = 153
+      expect(scrollBySpy).toHaveBeenCalledWith({ left: 509, behavior: 'smooth' });
+      expect(nav.scrollLeft).toBe(153);
+      expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
+      expect(rightBtn.hasAttribute('disabled')).toBe(false);
+      expect(rightBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(rightBtn);
+
+      // Clicking aria-disabled right button is a no-op and preserves focus
+      scrollBySpy.mockClear();
+      const disabledRightClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+      rightBtn.dispatchEvent(disabledRightClick);
+      fixture.detectChanges();
+      expect(disabledRightClick.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(rightBtn);
+
+      // Clicking left returns to start boundary
+      leftBtn.click();
+      fixture.detectChanges();
+      expect(scrollBySpy).toHaveBeenCalledWith({ left: -509, behavior: 'smooth' });
+      expect(nav.scrollLeft).toBe(0);
+      expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(rightBtn.getAttribute('aria-disabled')).toBeNull();
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
+  });
+
+  it('auto-scrolls the active desktop subnav link or group trigger into view on initial render and navigation', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo/ai');
+
+    const scrollIntoViewSpy = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    try {
+      const fixture = TestBed.createComponent(DemoLayoutComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const nav = host.querySelector<HTMLElement>('.demo-header nav[aria-label="Demo sections"]')!;
+      const aiLink = nav.querySelector<HTMLAnchorElement>('a[href="/demo/ai"]')!;
+      expect(aiLink.classList.contains('demo-nav-item--active')).toBe(true);
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(scrollIntoViewSpy.mock.instances).toContain(aiLink);
+
+      // Open a dropdown, then navigate to a nested Tooling route (/demo/core) -> dropdown closes and Tooling trigger scrolls into view
+      const securityTrigger = Array.from(
+        nav.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'),
+      ).find((el) => el.textContent?.includes('Security'))!;
+      const toolingTrigger = Array.from(
+        nav.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'),
+      ).find((el) => el.textContent?.includes('Tooling'))!;
+
+      securityTrigger.click();
+      fixture.detectChanges();
+      expect(host.querySelector('#desktop-dropdown-menu')).toBeTruthy();
+
+      scrollIntoViewSpy.mockClear();
+      await router.navigateByUrl('/demo/core');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(host.querySelector('#desktop-dropdown-menu')).toBeNull();
+      expect(toolingTrigger.classList.contains('demo-nav-item--active')).toBe(true);
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(scrollIntoViewSpy.mock.instances).toContain(toolingTrigger);
+
+      // Navigate back to /demo/ai -> AI link scrolls into view again
+      scrollIntoViewSpy.mockClear();
+      await router.navigateByUrl('/demo/ai');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(aiLink.classList.contains('demo-nav-item--active')).toBe(true);
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(scrollIntoViewSpy.mock.instances).toContain(aiLink);
+
+      // Navigate to an unmatched route (/demo/custom-child) -> does not call scrollIntoView and safely refreshes strip
+      scrollIntoViewSpy.mockClear();
+      Object.defineProperty(nav, 'clientWidth', { value: 727, configurable: true });
+      Object.defineProperty(nav, 'scrollWidth', { value: 880, configurable: true });
+      Object.defineProperty(nav, 'scrollLeft', { value: 0, writable: true, configurable: true });
+      await router.navigateByUrl('/demo/custom-child');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(nav.querySelector('.demo-nav-item--active')).toBeNull();
+      expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="demo-nav-scroll-right"]')).toBeTruthy();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });
