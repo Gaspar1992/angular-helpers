@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  KNOWN_COLLATERAL_PATHS,
   analyzePrHygiene,
   fetchOpenPullRequests,
   fetchPullRequestFiles,
@@ -69,7 +70,15 @@ describe('scripts/check-pr-hygiene.mjs scope drift and collateral detection', ()
     assert.match(markdown, /Advisory \(non-blocking\)/);
   });
 
-  it('flags collateral metadata and unrelated a11y/dom files on fixture modeled on PR #971', () => {
+  it('flags unrelated collateral a11y/dom files on fixture modeled on PR #971', () => {
+    assert.equal(
+      KNOWN_COLLATERAL_PATHS.some(
+        (entry) => entry.path === 'apps/web/src/app/core/config/packages.generated.ts',
+      ),
+      false,
+      'Expected KNOWN_COLLATERAL_PATHS to exclude gitignored packages.generated.ts.',
+    );
+
     const analysis = analyzePrHygiene({
       currentPr: {
         number: 971,
@@ -77,7 +86,6 @@ describe('scripts/check-pr-hygiene.mjs scope drift and collateral detection', ()
         paths: [
           'libs/browser-web-apis/src/services/camera.service.ts',
           'libs/browser-web-apis/src/services/camera.service.spec.ts',
-          'apps/web/src/app/core/config/packages.generated.ts',
           'libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts',
           'libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts',
         ],
@@ -91,7 +99,6 @@ describe('scripts/check-pr-hygiene.mjs scope drift and collateral detection', ()
 
     const collateralPaths = analysis.scopeDrift.collateralFiles.map((item) => item.path);
     assert.deepEqual(collateralPaths, [
-      'apps/web/src/app/core/config/packages.generated.ts',
       'libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts',
       'libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts',
     ]);
