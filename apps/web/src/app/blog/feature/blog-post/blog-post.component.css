@@ -244,7 +244,7 @@
 
     &:hover {
       text-decoration-color: var(--color-primary);
-      color: var(--color-primary-active);
+      color: var(--color-link-hover);
       background-color: var(--color-primary-dim);
       border-radius: var(--radius-xs);
     }
