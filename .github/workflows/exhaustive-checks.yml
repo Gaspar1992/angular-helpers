@@ -164,3 +164,25 @@ jobs:
 
       - name: Run dependency vulnerability audit
         run: pnpm run audit:deps
+
+  verify-release-env:
+    name: Verify npm-release environment policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Verify npm-release deployment branch policy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/verify-npm-release-env.mjs

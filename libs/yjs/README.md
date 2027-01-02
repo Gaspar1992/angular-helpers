@@ -40,16 +40,61 @@ export class CollabNoteComponent {
 
 ## Secondary Entry Points & Primitives
 
-| Primitive / Entry Point                            | Description                                                                                                                    |
-| :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
-| `YjsDocService` / `provideYjsDoc(name?, options?)` | Lifecycle-managed default & named `Y.Doc` registry with reference-counted teardown (`getDoc`, `hasDoc`, `destroyDoc`).         |
-| `yjsSignal`                                        | Bidirectional Angular `WritableSignal` bound to `Y.Map`, `Y.Array`, or `Y.Text` shared types.                                  |
-| `injectYjsUndoManager`                             | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).                                                |
-| `YjsTextDirective`                                 | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.                                                 |
-| `@angular-helpers/yjs/websocket`                   | `injectYjsWebsocket` adapter for `y-websocket` with connection status and sync signals.                                        |
-| `@angular-helpers/yjs/indexeddb`                   | `injectYjsIndexeddb` adapter for offline-first local CRDT persistence and hydration signals.                                   |
-| `@angular-helpers/yjs/broadcast-channel`           | `injectYjsBroadcastChannel` zero-dependency cross-tab `Y.Doc` sync over native `BroadcastChannel` with state-vector handshake. |
-| `@angular-helpers/yjs/awareness`                   | SSR-safe presence & cursor state signals via `injectYjsAwareness`.                                                             |
+| Primitive / Entry Point                            | Description                                                                                                                                                                         |
+| :------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `YjsDocService` / `provideYjsDoc(name?, options?)` | Lifecycle-managed default & named `Y.Doc` registry with reference-counted teardown (`getDoc`, `hasDoc`, `destroyDoc`).                                                              |
+| `yjsSignal`                                        | Bidirectional Angular `WritableSignal` bound to `Y.Map`, `Y.Array`, or `Y.Text` shared types.                                                                                       |
+| `injectYjsUndoManager`                             | Signal wrapper over `Y.UndoManager` (`canUndo`, `canRedo`, `undo()`, `redo()`).                                                                                                     |
+| `YjsTextDirective`                                 | Two-way binding directive for collaborative `<input>` / `<textarea>` elements.                                                                                                      |
+| `@angular-helpers/yjs/websocket`                   | `injectYjsWebsocket` adapter for `y-websocket` with connection status and sync signals.                                                                                             |
+| `@angular-helpers/yjs/indexeddb`                   | `injectYjsIndexeddb` adapter for offline-first local CRDT persistence and hydration signals.                                                                                        |
+| `@angular-helpers/yjs/broadcast-channel`           | `injectYjsBroadcastChannel` zero-dependency cross-tab `Y.Doc` sync over native `BroadcastChannel` with state-vector handshake.                                                      |
+| `@angular-helpers/yjs/awareness`                   | SSR-safe presence & cursor state signals via `injectYjsAwareness`.                                                                                                                  |
+| `@angular-helpers/yjs/transfer-state`              | Opt-in SSR-to-browser `Y.Doc` snapshot hydration via Angular `TransferState` (`injectYjsTransferState`, `provideYjsTransferState`, `encodeYjsDocSnapshot`, `decodeYjsDocSnapshot`). |
+
+### 3. SSR Hydration with `@angular-helpers/yjs/transfer-state`
+
+Transfer a server-populated `Y.Doc` snapshot to the browser synchronously via Angular `TransferState` before `yjsSignal` reads initial values or client transports (`injectYjsWebsocket`, `injectYjsIndexeddb`, `injectYjsBroadcastChannel`) connect:
+
+```typescript
+import { Component, inject } from '@angular/core';
+import { YJS_DOC, provideYjsDoc, yjsSignal } from '@angular-helpers/yjs';
+import { injectYjsTransferState } from '@angular-helpers/yjs/transfer-state';
+import { injectYjsWebsocket } from '@angular-helpers/yjs/websocket';
+
+@Component({
+  selector: 'app-ssr-doc',
+  providers: [provideYjsDoc('room-42')],
+  template: `<p>{{ title() }}</p>`,
+})
+export class SsrDocComponent {
+  private readonly doc = inject(YJS_DOC);
+
+  // On SSR: serializes Y.Doc via TransferState.onSerialize right before HTML emission.
+  // In browser: hydrates synchronously using YJS_TRANSFER_STATE_ORIGIN before yjsSignal reads.
+  readonly transfer = injectYjsTransferState({ key: 'yjs:room-42', maxBytes: 256 * 1024 });
+
+  readonly title = yjsSignal<string>(this.doc.getMap<string>('meta'), {
+    key: 'title',
+    initialValue: 'Untitled',
+  });
+
+  // Subsequent live sync updates merge cleanly with the hydrated CRDT state.
+  readonly ws = injectYjsWebsocket('wss://collab.example.com', 'room-42');
+}
+```
+
+You can also wire hydration via DI alongside `provideYjsDoc` in `ApplicationConfig` or route `providers`:
+
+```typescript
+import { provideYjsDoc } from '@angular-helpers/yjs';
+import { provideYjsTransferState } from '@angular-helpers/yjs/transfer-state';
+
+export const routeProviders = [
+  provideYjsDoc('room-42'),
+  provideYjsTransferState({ key: 'yjs:room-42', maxBytes: 256 * 1024 }, 'room-42'),
+];
+```
 
 ---
 

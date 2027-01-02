@@ -1,4 +1,5 @@
 export * from './storage.tokens';
+export * from './quota-eviction.utils';
 export * from './default.transport';
 export * from './in-memory.transport';
 export * from './web-storage.transport';
