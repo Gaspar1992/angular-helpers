@@ -210,13 +210,17 @@ export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '')
 
 /**
  * Fetches the published npm packument after `npm publish` and asserts that the
- * new version is visible, `readme` and `readmeFilename` are non-empty, and all
- * `REQUIRED_README_DISCOVERY_URLS` are present. Retries briefly to tolerate npm
- * registry CDN propagation delays.
+ * new version is visible. For stable `latest` releases, asserts that `readme`
+ * and `readmeFilename` are non-empty and all `REQUIRED_README_DISCOVERY_URLS`
+ * are present. For prerelease versions (`distTag !== 'latest'`), validates
+ * `versionDoc` when present and logs a non-fatal warning via `logger.warn`
+ * when top-level `packument.readme` reflects an older or empty `latest`
+ * release. Retries briefly to tolerate npm registry CDN propagation delays.
  *
  * @param {string} name
  * @param {string} version
  * @param {{
+ *   distTag?: string;
  *   fetchImpl?: typeof fetch;
  *   registryUrl?: string;
  *   retries?: number;
@@ -228,6 +232,7 @@ export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '')
  */
 export async function verifyPublishedPackument(name, version, options = {}) {
   const {
+    distTag = resolveNpmDistTag(version),
     fetchImpl = globalThis.fetch,
     registryUrl = DEFAULT_NPM_REGISTRY_URL,
     retries = DEFAULT_PACKUMENT_RETRIES,
@@ -237,6 +242,9 @@ export async function verifyPublishedPackument(name, version, options = {}) {
     logger = console,
   } = options;
 
+  const isPrerelease = distTag !== 'latest' || isPrereleaseVersion(version);
+  const warn =
+    typeof logger.warn === 'function' ? logger.warn.bind(logger) : logger.log.bind(logger);
   const tag = `${name}@${version}`;
   const packumentUrl = `${registryUrl.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
   let lastErrors = [];
@@ -258,6 +266,50 @@ export async function verifyPublishedPackument(name, version, options = {}) {
         const versionDoc = packument?.versions?.[version];
         if (!versionDoc) {
           lastErrors = [`Published version ${tag} is not yet visible in npm packument.`];
+        } else if (isPrerelease) {
+          const hasVersionReadme =
+            typeof versionDoc?.readme === 'string' && versionDoc.readme.trim().length > 0;
+          if (hasVersionReadme) {
+            const versionReadmeFilename =
+              typeof versionDoc?.readmeFilename === 'string'
+                ? versionDoc.readmeFilename.trim()
+                : '';
+            const versionValidation = validatePackumentReadme(
+              tag,
+              { readme: versionDoc.readme, readmeFilename: versionReadmeFilename },
+              { requireReadmeFilename: true },
+            );
+            if (versionValidation.ok) {
+              logger.log(
+                `✅ Verified npm packument README and discovery links for prerelease ${tag} (dist-tag: ${distTag})`,
+              );
+              return { ok: true, readmeFilename: versionReadmeFilename };
+            }
+            warn(
+              `⚠️  Published prerelease ${tag} (dist-tag: ${distTag}) is visible, but version README check reported: ${versionValidation.errors.join(' ')}`,
+            );
+            return { ok: true, readmeFilename: versionReadmeFilename, warned: true };
+          }
+
+          const topLevelReadme = typeof packument?.readme === 'string' ? packument.readme : '';
+          const topLevelReadmeFilename =
+            typeof packument?.readmeFilename === 'string' ? packument.readmeFilename.trim() : '';
+          const topLevelValidation = validatePackumentReadme(
+            tag,
+            { readme: topLevelReadme, readmeFilename: topLevelReadmeFilename },
+            { requireReadmeFilename: true },
+          );
+          if (topLevelValidation.ok) {
+            logger.log(
+              `✅ Verified npm packument visibility and README for prerelease ${tag} (dist-tag: ${distTag})`,
+            );
+            return { ok: true, readmeFilename: topLevelReadmeFilename };
+          }
+
+          warn(
+            `⚠️  Published prerelease ${tag} (dist-tag: ${distTag}) is visible in npm packument, but top-level packument README reflects an older or empty latest release: ${topLevelValidation.errors.join(' ')}`,
+          );
+          return { ok: true, readmeFilename: topLevelReadmeFilename, warned: true };
         } else {
           const readme =
             typeof packument?.readme === 'string' && packument.readme.trim().length > 0
@@ -539,6 +591,7 @@ export async function main(options = {}) {
             publishedPackages.push(pkg);
             publishedTarballs.add(relativeTarballPath);
             await verifyPublishedPackument(name, version, {
+              distTag,
               fetchImpl,
               registryUrl,
               retries: packumentRetries,

@@ -286,6 +286,105 @@ describe('publish-packages prerelease helpers', () => {
         /missing required discovery link "https:\/\/gaspar1992\.github\.io\/angular-helpers\/blog"/,
       );
     });
+
+    it('succeeds with a warning on a prerelease publish when top-level packument readme is empty or stale', async () => {
+      const warnings = [];
+      const logs = [];
+      const result = await verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
+        retries: 1,
+        retryDelayMs: 0,
+        logger: {
+          log(message) {
+            logs.push(message);
+          },
+          warn(message) {
+            warnings.push(message);
+          },
+          error() {},
+        },
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              name: '@angular-helpers/ai',
+              readme: '',
+              readmeFilename: '',
+              versions: {
+                '22.0.0-next.3': { name: '@angular-helpers/ai', version: '22.0.0-next.3' },
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      });
+
+      assert.deepEqual(result, { ok: true, readmeFilename: '', warned: true });
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /@angular-helpers\/ai@22\.0\.0-next\.3/);
+      assert.match(warnings[0], /dist-tag: next/);
+      assert.match(warnings[0], /empty "readme"/);
+      assert.equal(logs.length, 0);
+    });
+
+    it('validates versionDoc readme on a prerelease publish without warning when valid', async () => {
+      const warnings = [];
+      const logs = [];
+      const result = await verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
+        retries: 1,
+        retryDelayMs: 0,
+        logger: {
+          log(message) {
+            logs.push(message);
+          },
+          warn(message) {
+            warnings.push(message);
+          },
+          error() {},
+        },
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              name: '@angular-helpers/ai',
+              readme: '',
+              readmeFilename: '',
+              versions: {
+                '22.0.0-next.3': {
+                  name: '@angular-helpers/ai',
+                  version: '22.0.0-next.3',
+                  readme: validReadme,
+                  readmeFilename: 'README.md',
+                },
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      });
+
+      assert.deepEqual(result, { ok: true, readmeFilename: 'README.md' });
+      assert.equal(warnings.length, 0);
+      assert.equal(logs.length, 1);
+      assert.match(logs[0], /Verified npm packument README and discovery links for prerelease/);
+    });
+
+    it('still fails on a prerelease publish if the published version is not visible in the packument', async () => {
+      await assert.rejects(
+        () =>
+          verifyPublishedPackument('@angular-helpers/ai', '22.0.0-next.3', {
+            retries: 1,
+            retryDelayMs: 0,
+            logger: { log() {}, warn() {}, error() {} },
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  name: '@angular-helpers/ai',
+                  readme: '',
+                  readmeFilename: '',
+                  versions: {},
+                }),
+                { status: 200 },
+              ),
+          }),
+        /Post-publish packument verification failed for @angular-helpers\/ai@22\.0\.0-next\.3.*not yet visible in npm packument/,
+      );
+    });
   });
 
   describe('buildGhReleaseArgs', () => {
@@ -600,6 +699,7 @@ function createPublishHarness({
   const rootDir = '/workspace';
   const calls = [];
   const logs = [];
+  const warnings = [];
   const errors = [];
   const outputs = [];
   const validReadme = [
@@ -659,6 +759,9 @@ function createPublishHarness({
     log(message) {
       logs.push(message);
     },
+    warn(message) {
+      warnings.push(message);
+    },
     error(message) {
       errors.push(message);
     },
@@ -682,6 +785,7 @@ function createPublishHarness({
     },
     calls,
     logs,
+    warnings,
     errors,
     outputs,
   };
@@ -1426,6 +1530,98 @@ describe('main publish workflow', () => {
       harness.calls.some((c) => c.args.some((arg) => arg.includes('@angular-helpers/testing'))),
       false,
     );
+  });
+
+  it('completes a batch publish with a -next prerelease before stable packages when prerelease top-level readme is empty', async () => {
+    const aiTarballRel = 'dist/release-tarballs/ai/angular-helpers-ai-22.0.0-next.3.tgz';
+    const aiChecksumsRel = 'dist/release-tarballs/ai/SHA256SUMS';
+    const browserTarballRel =
+      'dist/release-tarballs/browser-web-apis/angular-helpers-browser-web-apis-22.13.0.tgz';
+    const browserChecksumsRel = 'dist/release-tarballs/browser-web-apis/SHA256SUMS';
+    const schematicsTarballRel =
+      'dist/release-tarballs/schematics/angular-helpers-schematics-1.0.3.tgz';
+    const schematicsChecksumsRel = 'dist/release-tarballs/schematics/SHA256SUMS';
+
+    const validReadme = [
+      '# @angular-helpers',
+      '',
+      ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
+    ].join('\n');
+
+    const harness = createPublishHarness({
+      packages: ['ai', 'browser-web-apis', 'schematics'],
+      manifests: {
+        ai: { name: '@angular-helpers/ai', version: '22.0.0-next.3' },
+        'browser-web-apis': { name: '@angular-helpers/browser-web-apis', version: '22.13.0' },
+        schematics: { name: '@angular-helpers/schematics', version: '1.0.3' },
+      },
+      existingDist: ['ai', 'browser-web-apis', 'schematics'],
+      existingAssets: [
+        aiTarballRel,
+        aiChecksumsRel,
+        browserTarballRel,
+        browserChecksumsRel,
+        schematicsTarballRel,
+        schematicsChecksumsRel,
+      ],
+      fetchImpl: async (url) => {
+        const decodedName = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
+        if (decodedName === '@angular-helpers/ai') {
+          return new Response(
+            JSON.stringify({
+              name: decodedName,
+              readme: '',
+              readmeFilename: '',
+              versions: { '22.0.0-next.3': { name: decodedName, version: '22.0.0-next.3' } },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        const version = decodedName === '@angular-helpers/schematics' ? '1.0.3' : '22.13.0';
+        return new Response(
+          JSON.stringify({
+            name: decodedName,
+            readme: validReadme,
+            readmeFilename: 'README.md',
+            versions: { [version]: { name: decodedName, version } },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      },
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          return { code: 0, stdout: 'published', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 1, stdout: '', stderr: 'release not found' };
+        }
+        if (command === 'git' && args[0] === 'tag') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'git' && args[0] === 'log') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+          return { code: 0, stdout: 'created', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: false });
+
+    assert.deepEqual(result.publishedPackages, ['ai', 'browser-web-apis', 'schematics']);
+    assert.deepEqual(result.publishedTarballs, [
+      aiTarballRel,
+      browserTarballRel,
+      schematicsTarballRel,
+    ]);
+    assert.equal(harness.warnings.length, 1);
+    assert.match(harness.warnings[0], /@angular-helpers\/ai@22\.0\.0-next\.3/);
+    assert.match(harness.warnings[0], /dist-tag: next/);
   });
 
   describe('resolveTargetPackages and targeted publishing', () => {

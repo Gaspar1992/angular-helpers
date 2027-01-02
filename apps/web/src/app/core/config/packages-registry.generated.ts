@@ -42,7 +42,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'browser-web-apis',
     npmPackage: '@angular-helpers/browser-web-apis',
-    version: '22.13.0-next.3',
+    version: '22.13.0',
     releaseChannel: 'latest',
     description:
       'Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, and more)',
@@ -71,7 +71,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'storage',
     npmPackage: '@angular-helpers/storage',
-    version: '22.10.0-next.3',
+    version: '22.10.0',
     releaseChannel: 'latest',
     description:
       'Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption',
@@ -91,7 +91,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'security',
     npmPackage: '@angular-helpers/security',
-    version: '22.14.0-next.3',
+    version: '22.14.0',
     releaseChannel: 'latest',
     description:
       'Angular security helpers for WebCrypto, WebAuthn (Passkeys), JWT, XSS sanitization, ReDoS prevention, session management, and Angular Forms & Signal Forms',
@@ -114,7 +114,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'worker-http',
     npmPackage: '@angular-helpers/worker-http',
-    version: '22.10.0-next.3',
+    version: '22.10.0',
     releaseChannel: 'latest',
     description:
       'Angular HTTP over Web Workers — off-main-thread HTTP pipelines with configurable interceptors, WebCrypto security, and pluggable serialization',
@@ -139,7 +139,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'openlayers',
     npmPackage: '@angular-helpers/openlayers',
-    version: '22.14.0-next.3',
+    version: '22.14.0',
     releaseChannel: 'latest',
     description:
       'Modern Angular wrapper for OpenLayers with modular architecture, standalone components, and hybrid template/programmatic API',
@@ -162,7 +162,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'testing',
     npmPackage: '@angular-helpers/testing',
-    version: '22.6.0-next.3',
+    version: '22.6.0',
     releaseChannel: 'latest',
     description: 'Streamlined testing utilities for modern Angular applications',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/testing',
@@ -173,13 +173,14 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     entryPoints: [
       '@angular-helpers/testing',
       '@angular-helpers/testing/forms',
+      '@angular-helpers/testing/matchers',
       '@angular-helpers/testing/router',
     ],
   },
   {
     id: 'yjs',
     npmPackage: '@angular-helpers/yjs',
-    version: '22.6.0-next.3',
+    version: '22.6.0',
     releaseChannel: 'latest',
     description:
       'Reactive Angular Signal adapters and helpers for Yjs CRDT real-time collaboration',
@@ -202,7 +203,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     version: '22.0.0-next.3',
     releaseChannel: 'next',
     description:
-      'Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), Google ADK SSR (/adk), and AI forms (/forms)',
+      'Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), Google ADK SSR (/adk), AI forms (/forms), and RAG & embeddings (/rag)',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/ai',
     docsRoute: '/docs/ai',
     peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',

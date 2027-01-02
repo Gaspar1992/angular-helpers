@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/yjs",
-  "version": "22.6.0-next.3",
+  "version": "22.6.0",
   "description": "Reactive Angular Signal adapters and helpers for Yjs CRDT real-time collaboration",
   "schematics": "./schematics/collection.json",
   "ng-update": {
