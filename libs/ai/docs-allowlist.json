@@ -36,8 +36,12 @@
   ],
   "ai/mcp": ["McpRpcError", "McpTransportError", "injectMcpClient"],
   "ai/utils": [
+    "createAbortErrorFromReason",
+    "createAbortErrorFromSignal",
+    "isAbortError",
     "isStandardSchema",
     "resolveJsonSchemaConstraint",
+    "sleepWithAbort",
     "validateAiSchema",
     "validateJsonSchema"
   ]

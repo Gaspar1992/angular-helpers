@@ -1,11 +1,11 @@
-import {
-  type AiEmbeddingBatchResult,
-  type AiEmbeddingOptions,
-  type AiEmbeddingOutputFormat,
-  type AiEmbeddingResult,
-  type AiEmbeddingUsage,
-  createAbortErrorFromReason,
+import type {
+  AiEmbeddingBatchResult,
+  AiEmbeddingOptions,
+  AiEmbeddingOutputFormat,
+  AiEmbeddingResult,
+  AiEmbeddingUsage,
 } from '@angular-helpers/ai';
+import { createAbortErrorFromReason } from '@angular-helpers/ai/utils';
 import { executeWireFetch } from '../http-utils';
 import type { AiBaseHttpProviderConfig, AiWireRequest } from '../providers.types';
 

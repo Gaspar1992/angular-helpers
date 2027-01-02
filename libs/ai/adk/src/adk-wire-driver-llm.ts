@@ -1,10 +1,6 @@
 import { BaseLlm, type BaseLlmConnection, type LlmRequest, type LlmResponse } from '@google/adk';
-import {
-  type AiCitation,
-  type AiToolCall,
-  createAbortErrorFromReason,
-  isAbortError,
-} from '@angular-helpers/ai';
+import type { AiCitation, AiToolCall } from '@angular-helpers/ai';
+import { createAbortErrorFromReason, isAbortError } from '@angular-helpers/ai/utils';
 import {
   parseWireStream,
   type AiBaseHttpProviderConfig,

@@ -1,4 +1,8 @@
-import { createAbortErrorFromReason, isAbortError, sleepWithAbort } from '@angular-helpers/ai';
+import {
+  createAbortErrorFromReason,
+  isAbortError,
+  sleepWithAbort,
+} from '@angular-helpers/ai/utils';
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
