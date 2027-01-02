@@ -818,4 +818,81 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
+  {
+    route: '/docs/browser-web-apis/inject-live-announcer',
+    description:
+      'Functional signal wrapper around LiveAnnouncerService for announcing dynamic status updates to screen readers (WCAG 2.2 criterion 4.1.3 Status Messages).',
+    fnName: null,
+    apiName: 'injectLiveAnnouncer',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-roving-tabindex',
+    description:
+      'Manages roving tabindex (0 on the active item, -1 on inactive items) and keyboard navigation (Arrow keys, Home, End) across horizontal, vertical, or grid composite widgets (WCAG 2.2 criteria 2.1.1 and 2.4.3).',
+    fnName: null,
+    apiName: 'injectRovingTabindex',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-focus-modality',
+    description:
+      "Tracks the active focus input modality ('keyboard', 'mouse', 'touch', 'programmatic', or null) and derived isFocusVisible state via shared per-Document listeners cached in a WeakMap (WCAG 2.2 criteria 2.4.7 and 2.4.11).",
+    fnName: null,
+    apiName: 'injectFocusModality',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-focus-within',
+    description:
+      'Tracks whether DOM focus currently resides inside a target container element (including across open shadow DOM boundaries) as a readonly Signal<boolean>.',
+    fnName: null,
+    apiName: 'injectFocusWithin',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-inert-outside',
+    description:
+      'Isolates a modal or overlay container by applying the native inert attribute to sibling subtrees outside the target container up to document.body (or a custom root), with WeakMap reference counting and live-region preservation.',
+    fnName: null,
+    apiName: 'injectInertOutside',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-prefers-contrast',
+    description:
+      "Tracks the user's prefers-contrast media query preference reactively ('no-preference' | 'more' | 'less' | 'custom'). Layers on top of injectMediaQuery.",
+    fnName: null,
+    apiName: 'injectPrefersContrast',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-forced-colors',
+    description:
+      'Tracks the user forced-colors: active preference reactively via media query. Layers on top of injectMediaQuery.',
+    fnName: null,
+    apiName: 'injectForcedColors',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
 ];

@@ -1979,4 +1979,360 @@ export class ViewTransitionDemoComponent {
   }
 }`,
   },
+  {
+    id: 'inject-live-announcer',
+    name: 'injectLiveAnnouncer',
+    symbolKind: 'function',
+    apiName: 'injectLiveAnnouncer',
+    description:
+      'Functional signal wrapper around `LiveAnnouncerService` for announcing dynamic status updates to screen readers (WCAG 2.2 criterion 4.1.3 Status Messages).',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['live-announcer-service', 'inject-focus-trap', 'inject-inert-outside'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Uses LiveAnnouncerService under the hood with a shared ARIA live region.',
+      'SSR-safe: returns a no-op LiveAnnouncerRef on the server without touching the DOM.',
+    ],
+    methods: [
+      {
+        name: 'injectLiveAnnouncer',
+        signature: 'injectLiveAnnouncer(options?: LiveAnnouncerOptions): LiveAnnouncerRef',
+        description:
+          'Returns a reactive handle for announcing polite or assertive status messages to assistive technologies.',
+        returns: 'LiveAnnouncerRef',
+      },
+      {
+        name: 'announce',
+        signature: 'announce(message: string, politeness?: LiveAnnouncerPoliteness): void',
+        description: 'Announces a message via the shared ARIA live region.',
+        returns: 'void',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description: 'Clears the current live region message and cancels any pending timer.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectLiveAnnouncer } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-save-status',
+  template: \`
+    <button type="button" (click)="save()">Save</button>
+    <p>Last announcement: {{ announcer.lastMessage() ?? 'none' }}</p>
+  \`,
+})
+export class SaveStatusComponent {
+  readonly announcer = injectLiveAnnouncer({ defaultPoliteness: 'polite' });
+
+  save(): void {
+    this.announcer.announce('Changes saved');
+  }
+}`,
+  },
+  {
+    id: 'inject-roving-tabindex',
+    name: 'injectRovingTabindex',
+    symbolKind: 'function',
+    apiName: 'injectRovingTabindex',
+    description:
+      'Manages roving `tabindex` (`0` on the active item, `-1` on inactive items) and keyboard navigation (Arrow keys, `Home`, `End`) across horizontal, vertical, or grid composite widgets (WCAG 2.2 criteria 2.1.1 and 2.4.3).',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-focus-trap', 'inject-focus-modality', 'inject-focus-within'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Supports horizontal, vertical, and grid orientations with automatic RTL detection.',
+      'Runs keydown and focusin listeners outside NgZone by default and re-enters only when activeIndex changes.',
+      'SSR-safe: returns a no-op RovingTabindexRef on the server without attaching listeners.',
+    ],
+    methods: [
+      {
+        name: 'injectRovingTabindex',
+        signature:
+          'injectRovingTabindex(target: ElementInput, options?: RovingTabindexOptions): RovingTabindexRef',
+        description:
+          'Creates a roving tabindex controller bound to a container Element, ElementRef, or Signal.',
+        returns: 'RovingTabindexRef',
+      },
+      {
+        name: 'setActiveIndex',
+        signature: 'setActiveIndex(index: number, options?: { focus?: boolean }): void',
+        description:
+          'Updates the active item index, syncs tabindex attributes, and optionally focuses the item.',
+        returns: 'void',
+      },
+      {
+        name: 'focusActive',
+        signature: 'focusActive(): void',
+        description: 'Moves DOM focus to the currently active item.',
+        returns: 'void',
+      },
+      {
+        name: 'syncTabindex',
+        signature: 'syncTabindex(): void',
+        description:
+          'Re-synchronizes tabindex="0" and tabindex="-1" attributes across current items.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectRovingTabindex } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-toolbar',
+  template: \`
+    <div #toolbar role="toolbar" aria-label="Formatting">
+      <button type="button">Bold</button>
+      <button type="button">Italic</button>
+      <button type="button">Underline</button>
+    </div>
+  \`,
+})
+export class ToolbarComponent {
+  readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
+  readonly roving = injectRovingTabindex(this.toolbar, {
+    orientation: 'horizontal',
+    loop: true,
+  });
+}`,
+  },
+  {
+    id: 'inject-focus-modality',
+    name: 'injectFocusModality',
+    symbolKind: 'function',
+    apiName: 'injectFocusModality',
+    description:
+      "Tracks the active focus input modality (`'keyboard'`, `'mouse'`, `'touch'`, `'programmatic'`, or `null`) and derived `isFocusVisible` state via shared per-`Document` listeners cached in a `WeakMap` (WCAG 2.2 criteria 2.4.7 and 2.4.11).",
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-focus-within', 'inject-focus-trap', 'inject-roving-tabindex'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Shares a single reference-counted set of capture/passive listeners per Document.',
+      'SSR-safe: returns static null / false signals on the server without attaching listeners.',
+    ],
+    methods: [
+      {
+        name: 'injectFocusModality',
+        signature: 'injectFocusModality(options?: FocusModalityOptions): FocusModalityRef',
+        description:
+          'Returns readonly signals for the current focus input modality and whether focus indicators should be visible.',
+        returns: 'FocusModalityRef',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectFocusModality } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-focus-badge',
+  template: \`
+    <span [attr.data-focus-visible]="focus.isFocusVisible()">
+      Modality: {{ focus.modality() ?? 'none' }}
+    </span>
+  \`,
+})
+export class FocusBadgeComponent {
+  readonly focus = injectFocusModality();
+}`,
+  },
+  {
+    id: 'inject-focus-within',
+    name: 'injectFocusWithin',
+    symbolKind: 'function',
+    apiName: 'injectFocusWithin',
+    description:
+      'Tracks whether DOM focus currently resides inside a target container element (including across open shadow DOM boundaries) as a readonly `Signal<boolean>`.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-focus-modality', 'inject-focus-trap', 'inject-active-element'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Runs focusin and focusout listeners outside NgZone by default and re-enters only when the boolean changes.',
+      'SSR-safe: returns a readonly Signal<boolean> initialized to false on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectFocusWithin',
+        signature:
+          'injectFocusWithin(target: ElementInput, options?: FocusWithinOptions): Signal<boolean>',
+        description:
+          'Returns a readonly signal that is true while focus is inside the target element.',
+        returns: 'Signal<boolean>',
+      },
+    ],
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectFocusWithin } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-search-box',
+  template: \`
+    <div #container [class.focused]="isFocused()">
+      <input type="search" placeholder="Search..." />
+    </div>
+  \`,
+})
+export class SearchBoxComponent {
+  readonly container = viewChild<ElementRef<HTMLElement>>('container');
+  readonly isFocused = injectFocusWithin(this.container);
+}`,
+  },
+  {
+    id: 'inject-inert-outside',
+    name: 'injectInertOutside',
+    symbolKind: 'function',
+    apiName: 'injectInertOutside',
+    description:
+      'Isolates a modal or overlay container by applying the native `inert` attribute to sibling subtrees outside the target container up to `document.body` (or a custom `root`), with `WeakMap` reference counting and live-region preservation.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-focus-trap', 'inject-scroll-lock', 'inject-live-announcer'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Preserves ARIA live regions by default so screen reader announcements remain audible.',
+      'Automatically releases locks on DestroyRef teardown and restores original inert attributes.',
+      'SSR-safe: returns a no-op InertOutsideRef on the server without touching the DOM.',
+    ],
+    methods: [
+      {
+        name: 'injectInertOutside',
+        signature:
+          'injectInertOutside(target: ElementInput, options?: InertOutsideOptions): InertOutsideRef',
+        description:
+          'Creates a reference-counted inert isolation handle for a modal or overlay container.',
+        returns: 'InertOutsideRef',
+      },
+      {
+        name: 'activate',
+        signature: 'activate(): void',
+        description: 'Applies the native inert attribute to outside sibling subtrees.',
+        returns: 'void',
+      },
+      {
+        name: 'deactivate',
+        signature: 'deactivate(): void',
+        description: 'Releases this instance inert locks and restores original state when last.',
+        returns: 'void',
+      },
+      {
+        name: 'toggle',
+        signature: 'toggle(): void',
+        description: 'Toggles between active and inactive inert isolation states.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectInertOutside } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-modal-inert',
+  template: \`
+    <div #dialog role="dialog" aria-modal="true">
+      <button type="button" (click)="isolation.deactivate()">Close</button>
+    </div>
+  \`,
+})
+export class ModalInertComponent {
+  readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
+  readonly isolation = injectInertOutside(this.dialog);
+}`,
+  },
+  {
+    id: 'inject-prefers-contrast',
+    name: 'injectPrefersContrast',
+    symbolKind: 'function',
+    apiName: 'injectPrefersContrast',
+    description:
+      "Tracks the user's `prefers-contrast` media query preference reactively (`'no-preference' | 'more' | 'less' | 'custom'`). Layers on top of `injectMediaQuery`.",
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-forced-colors', 'inject-reduced-motion', 'inject-media-query'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      "SSR-safe: returns options.defaultValue (or 'no-preference') on the server.",
+    ],
+    methods: [
+      {
+        name: 'injectPrefersContrast',
+        signature:
+          'injectPrefersContrast(options?: PrefersContrastOptions): Signal<PrefersContrastValue>',
+        description: 'Returns a readonly signal tracking the CSS prefers-contrast media query.',
+        returns: 'Signal<PrefersContrastValue>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectPrefersContrast } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-contrast-status',
+  template: \`<p>Contrast preference: {{ contrast() }}</p>\`,
+})
+export class ContrastStatusComponent {
+  readonly contrast = injectPrefersContrast();
+}`,
+  },
+  {
+    id: 'inject-forced-colors',
+    name: 'injectForcedColors',
+    symbolKind: 'function',
+    apiName: 'injectForcedColors',
+    description:
+      'Tracks the user `forced-colors: active` preference reactively via media query. Layers on top of `injectMediaQuery`.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-prefers-contrast', 'inject-reduced-motion', 'inject-media-query'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'SSR-safe: returns options.defaultValue (or false) on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectForcedColors',
+        signature: 'injectForcedColors(options?: ForcedColorsOptions): Signal<boolean>',
+        description: 'Returns a readonly signal that is true when forced-colors: active matches.',
+        returns: 'Signal<boolean>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectForcedColors } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-forced-colors-status',
+  template: \`<p>Forced colors active: {{ forcedColors() }}</p>\`,
+})
+export class ForcedColorsStatusComponent {
+  readonly forcedColors = injectForcedColors();
+}`,
+  },
 ];
