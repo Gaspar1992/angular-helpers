@@ -202,10 +202,10 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'ai',
     npmPackage: '@angular-helpers/ai',
-    version: '22.0.0-next.3',
+    version: '22.0.0-rc.0',
     releaseChannel: 'next',
     description:
-      'Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), Google ADK SSR (/adk), AI forms (/forms), and RAG & embeddings (/rag)',
+      'Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), remote MCP (/mcp), Google ADK SSR (/adk), AI forms (/forms), RAG & embeddings (/rag), local WebGPU (/webgpu), and schema/abort helpers (/utils)',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/ai',
     docsRoute: '/docs/ai',
     peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
