@@ -1251,3 +1251,207 @@ describe('verify-angular-lts version-gated entry points', () => {
     assert.doesNotMatch(spec22, /declareExperimentalWebMcpTool/);
   });
 });
+
+function collectValidDocRoutes(rootDir) {
+  const navDir = path.join(rootDir, 'apps', 'web', 'src', 'app', 'docs', 'config', 'nav');
+  const routes = new Set(['/docs', '/docs/api']);
+  if (!fs.existsSync(navDir)) {
+    return routes;
+  }
+
+  for (const entry of fs.readdirSync(navDir)) {
+    if (!entry.endsWith('.nav.ts')) continue;
+    const content = fs.readFileSync(path.join(navDir, entry), 'utf8');
+    for (const match of content.matchAll(/(?:overviewRoute|route):\s*['"](\/docs[^'"]+)['"]/g)) {
+      routes.add(match[1]);
+    }
+  }
+  return routes;
+}
+
+function extractDocsRoutesFromMarkdown(markdown) {
+  const routes = [];
+  const withoutCode = markdown.replace(/```[\s\S]*?```/g, '').replace(/~~~[\s\S]*?~~~/g, '');
+  const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g;
+  for (const match of withoutCode.matchAll(linkRe)) {
+    const rawTarget = match[1].trim();
+    const docsMatch =
+      /^(?:https?:\/\/gaspar1992\.github\.io\/angular-helpers)?(\/docs(?:\/[^?#)]*)?)/.exec(
+        rawTarget,
+      );
+    if (docsMatch) {
+      routes.push(docsMatch[1].replace(/\/+$/, ''));
+    }
+  }
+  return routes;
+}
+
+function assertDocsCompatibilityAndReadmeParity(
+  rootDir,
+  {
+    validDocRoutes = collectValidDocRoutes(rootDir),
+    versionGatedEntryPoints = Object.keys(ENTRY_POINT_MIN_ANGULAR_MAJOR),
+  } = {},
+) {
+  const discovered = discoverWorkspacePackages(rootDir, { sortByCanonicalOrder: true });
+  const expectedPackages = discovered.all.map((pkg) => pkg.name);
+  const errors = [];
+
+  const guideFiles = [
+    { relPath: 'docs/angular-compatibility.md', checkDocRoutes: false },
+    { relPath: 'README.md', checkDocRoutes: true },
+    { relPath: 'README.es.md', checkDocRoutes: true },
+  ];
+
+  for (const { relPath, checkDocRoutes } of guideFiles) {
+    const absPath = path.join(rootDir, relPath);
+    if (!fs.existsSync(absPath)) {
+      errors.push(`Missing required documentation file: ${relPath}`);
+      continue;
+    }
+
+    const content = fs.readFileSync(absPath, 'utf8');
+
+    for (const pkgName of expectedPackages) {
+      if (!content.includes(`\`${pkgName}\``)) {
+        errors.push(`${relPath} is missing publishable package "${pkgName}"`);
+      }
+    }
+
+    for (const gatedEntryPoint of versionGatedEntryPoints) {
+      if (!content.includes(`\`${gatedEntryPoint}\``)) {
+        errors.push(
+          `${relPath} is missing version-gated entry point "${gatedEntryPoint}" from ENTRY_POINT_MIN_ANGULAR_MAJOR`,
+        );
+      }
+    }
+
+    if (relPath === 'docs/angular-compatibility.md') {
+      const totalCount = discovered.all.length;
+      const runtimeCount = discovered.apfPackages.length;
+      if (!new RegExp(`\\b${totalCount}\\s+publishable\\b`, 'i').test(content)) {
+        errors.push(`docs/angular-compatibility.md must report ${totalCount} publishable packages`);
+      }
+      if (!new RegExp(`\\b${runtimeCount}\\s+runtime\\s+packages\\b`, 'i').test(content)) {
+        errors.push(`docs/angular-compatibility.md must report ${runtimeCount} runtime packages`);
+      }
+    }
+
+    if (checkDocRoutes) {
+      for (const route of extractDocsRoutesFromMarkdown(content)) {
+        if (!validDocRoutes.has(route)) {
+          errors.push(`${relPath} links to unknown doc route "${route}"`);
+        }
+      }
+
+      if (!content.includes('`@angular-helpers/browser-web-apis/a11y`')) {
+        errors.push(
+          `${relPath} is missing domain entry point "@angular-helpers/browser-web-apis/a11y"`,
+        );
+      }
+
+      const routerRow = content
+        .split(/\r?\n/)
+        .find((line) => line.includes('`@angular-helpers/browser-web-apis/router`'));
+      if (routerRow && !routerRow.includes('/docs/browser-web-apis/permission-guard')) {
+        errors.push(
+          `${relPath} @angular-helpers/browser-web-apis/router row must link to /docs/browser-web-apis/permission-guard`,
+        );
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`Docs compatibility & README parity check failed:\n- ${errors.join('\n- ')}`);
+  }
+}
+
+describe('docs/angular-compatibility.md and root README parity', () => {
+  it('lists every canonical workspace package, version-gated entry point, and valid doc route ID across docs/angular-compatibility.md, README.md, and README.es.md', () => {
+    const discovered = discoverWorkspacePackages(REPO_ROOT, { sortByCanonicalOrder: true });
+    assert.deepEqual(discovered.allSlugs, [...CANONICAL_PACKAGE_ORDER]);
+
+    assert.doesNotThrow(() => {
+      assertDocsCompatibilityAndReadmeParity(REPO_ROOT);
+    });
+  });
+
+  it('fails clearly when a package, version-gated entry point, or valid doc route is missing from compatibility guide or READMEs', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'core', { name: '@angular-helpers/core' });
+    writeManifest(workspaceDir, 'ai', { name: '@angular-helpers/ai' });
+    writeManifest(workspaceDir, 'schematics', {
+      name: '@angular-helpers/schematics',
+      schematics: './collection.json',
+    });
+
+    fs.mkdirSync(path.join(workspaceDir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(workspaceDir, 'docs', 'angular-compatibility.md'),
+      [
+        '# Angular Version Compatibility',
+        'All 2 publishable `@angular-helpers/*` packages.',
+        '- `@angular-helpers/core`',
+        '- `@angular-helpers/schematics`',
+        '- Clean imports across all 1 runtime packages.',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(workspaceDir, 'README.md'),
+      [
+        '`@angular-helpers/core` `@angular-helpers/ai` `@angular-helpers/schematics`',
+        '`@angular-helpers/security/signal-forms` `@angular-helpers/ai/webmcp`',
+        '| [`@angular-helpers/browser-web-apis/router`](libs/browser-web-apis/README.md) | [Docs](https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/broken-route) |',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(workspaceDir, 'README.es.md'),
+      [
+        '`@angular-helpers/core` `@angular-helpers/ai` `@angular-helpers/schematics`',
+        '`@angular-helpers/security/signal-forms` `@angular-helpers/ai/webmcp`',
+        '`@angular-helpers/browser-web-apis/a11y`',
+      ].join('\n'),
+      'utf8',
+    );
+
+    assert.throws(
+      () =>
+        assertDocsCompatibilityAndReadmeParity(workspaceDir, {
+          validDocRoutes: new Set(['/docs', '/docs/browser-web-apis/permission-guard']),
+        }),
+      (error) => {
+        assert.match(
+          error.message,
+          /docs\/angular-compatibility\.md is missing publishable package "@angular-helpers\/ai"/,
+        );
+        assert.match(
+          error.message,
+          /docs\/angular-compatibility\.md is missing version-gated entry point "@angular-helpers\/ai\/webmcp"/,
+        );
+        assert.match(
+          error.message,
+          /docs\/angular-compatibility\.md must report 3 publishable packages/,
+        );
+        assert.match(
+          error.message,
+          /docs\/angular-compatibility\.md must report 2 runtime packages/,
+        );
+        assert.match(
+          error.message,
+          /README\.md links to unknown doc route "\/docs\/browser-web-apis\/broken-route"/,
+        );
+        assert.match(
+          error.message,
+          /README\.md is missing domain entry point "@angular-helpers\/browser-web-apis\/a11y"/,
+        );
+        assert.match(
+          error.message,
+          /README\.md @angular-helpers\/browser-web-apis\/router row must link to \/docs\/browser-web-apis\/permission-guard/,
+        );
+        return true;
+      },
+    );
+  });
+});

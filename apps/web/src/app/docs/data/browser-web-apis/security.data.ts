@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_SECURITY_SERVICES: ServiceDoc[] = [
     description:
       'Detects browser capabilities and feature support. Allows you to check whether specific browser APIs are available before using them.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'ssr-noop',
@@ -59,7 +59,7 @@ export const BROWSER_WEB_APIS_SECURITY_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis';
+import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis/common';
 
 @Component({
   selector: 'app-browser-capability-demo',
@@ -83,7 +83,7 @@ export class MyComponent {
     description:
       'Centralizes browser permission queries. Used internally by other services and directly available for custom permission checks.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
     ssrSupport: 'browser-only',
@@ -99,7 +99,7 @@ export class MyComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { PermissionsService } from '@angular-helpers/browser-web-apis';
+import { PermissionsService } from '@angular-helpers/browser-web-apis/common';
 
 @Component({
   selector: 'app-permissions-demo',
@@ -219,7 +219,7 @@ export class LoginComponent {
     apiName: 'injectPermissionState',
     description: `Queries and reactively tracks a browser \`PermissionState\` (\`granted\`, \`denied\`, \`prompt\`, \`loading\`, or \`unsupported\`) using the Permissions API with \`Pausable\` lifecycle controls.`,
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/common',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'security',
@@ -242,7 +242,7 @@ export class LoginComponent {
     ],
     fnVersion: {
       name: 'injectPermissionState',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/common',
       returnType: 'PermissionStateRef',
       description:
         'Reactive Permissions API tracker with Signal<PermissionName> and Pausable support.',
@@ -264,7 +264,7 @@ export class LoginComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectPermissionState } from '@angular-helpers/browser-web-apis';
+import { injectPermissionState } from '@angular-helpers/browser-web-apis/common';
 
 @Component({
   selector: 'app-permission-state-fn-demo',
@@ -275,7 +275,7 @@ export class PermissionStateFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectPermissionState } from '@angular-helpers/browser-web-apis';
+import { injectPermissionState } from '@angular-helpers/browser-web-apis/common';
 
 @Component({
   selector: 'app-permission-badge',

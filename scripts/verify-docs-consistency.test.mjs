@@ -5,8 +5,10 @@ import * as path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  ROOT_BARREL_IMPORT_PATH_ALLOWLIST,
   checkBilingualBlogCoverage,
   checkBlogFrontmatterParity,
+  checkDomainImportPathUsage,
   checkLibraryExportCoverage,
   checkTypeMemberCoverage,
 } from './lib/docs-consistency-coverage.ts';
@@ -619,5 +621,127 @@ describe('loadDocsExportAllowlists', () => {
     assert.equal(Object.keys(loaded.allowlists).length, 41);
     const totalEntries = Object.values(loaded.allowlists).reduce((sum, set) => sum + set.size, 0);
     assert.equal(totalEntries, 312);
+  });
+});
+
+describe('checkDomainImportPathUsage', () => {
+  it('passes when domain symbols use secondary entry points and allowlisted root composition APIs stay on the root barrel', () => {
+    const result = checkDomainImportPathUsage({
+      packages: [
+        {
+          packageId: 'browser-web-apis',
+          npmPackage: '@angular-helpers/browser-web-apis',
+          dataFile: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+          symbolToDomainEntryPoint: new Map([
+            ['CopyButtonDirective', '@angular-helpers/browser-web-apis/clipboard'],
+            ['ClipboardService', '@angular-helpers/browser-web-apis/clipboard'],
+            ['injectClipboard', '@angular-helpers/browser-web-apis/clipboard'],
+          ]),
+          docs: [
+            {
+              id: 'clipboard',
+              name: 'ClipboardService',
+              importPath: '@angular-helpers/browser-web-apis/clipboard',
+              fnVersion: {
+                name: 'injectClipboard',
+                importPath: '@angular-helpers/browser-web-apis/clipboard',
+              },
+            },
+            {
+              id: 'provide-browser-web-apis',
+              name: 'provideBrowserWebApis',
+              importPath: '@angular-helpers/browser-web-apis',
+            },
+          ],
+        },
+        {
+          packageId: 'security',
+          npmPackage: '@angular-helpers/security',
+          dataFile: 'apps/web/src/app/docs/data/security.data.ts',
+          symbolToDomainEntryPoint: new Map([
+            ['RegexSecurityService', '@angular-helpers/security/regex'],
+          ]),
+          docs: [
+            {
+              id: 'regex-security',
+              name: 'RegexSecurityService',
+              importPath: '@angular-helpers/security/regex',
+            },
+            {
+              id: 'provide-security',
+              name: 'provideSecurity',
+              importPath: '@angular-helpers/security',
+            },
+          ],
+        },
+      ],
+      rootBarrelAllowlist: ROOT_BARREL_IMPORT_PATH_ALLOWLIST,
+    });
+
+    assert.equal(result.issues.length, 0);
+    assert.equal(result.checkedEntries, 5);
+  });
+
+  it('fails with exact symbol and expected domain entry point when a domain symbol or fnVersion uses the root barrel', () => {
+    const result = checkDomainImportPathUsage({
+      packages: [
+        {
+          packageId: 'browser-web-apis',
+          npmPackage: '@angular-helpers/browser-web-apis',
+          dataFile: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+          symbolToDomainEntryPoint: new Map([
+            ['CopyButtonDirective', '@angular-helpers/browser-web-apis/clipboard'],
+            ['ClipboardService', '@angular-helpers/browser-web-apis/clipboard'],
+            ['injectClipboard', '@angular-helpers/browser-web-apis/clipboard'],
+          ]),
+          docs: [
+            {
+              id: 'copy-button-directive',
+              name: 'CopyButtonDirective',
+              importPath: '@angular-helpers/browser-web-apis',
+            },
+            {
+              id: 'clipboard',
+              name: 'ClipboardService',
+              importPath: '@angular-helpers/browser-web-apis/clipboard',
+              fnVersion: {
+                name: 'injectClipboard',
+                importPath: '@angular-helpers/browser-web-apis',
+              },
+            },
+          ],
+        },
+        {
+          packageId: 'security',
+          npmPackage: '@angular-helpers/security',
+          dataFile: 'apps/web/src/app/docs/data/security.data.ts',
+          symbolToDomainEntryPoint: new Map([
+            ['RegexSecurityService', '@angular-helpers/security/regex'],
+          ]),
+          docs: [
+            {
+              id: 'regex-security',
+              name: 'RegexSecurityService',
+              importPath: '@angular-helpers/security',
+            },
+          ],
+        },
+      ],
+      rootBarrelAllowlist: ROOT_BARREL_IMPORT_PATH_ALLOWLIST,
+    });
+
+    assert.equal(result.issues.length, 3);
+    assert.match(
+      result.issues[0].message,
+      /CopyButtonDirective.*@angular-helpers\/browser-web-apis\/clipboard/,
+    );
+    assert.match(
+      result.issues[1].message,
+      /injectClipboard.*@angular-helpers\/browser-web-apis\/clipboard/,
+    );
+    assert.match(
+      result.issues[2].message,
+      /RegexSecurityService.*@angular-helpers\/security\/regex/,
+    );
   });
 });

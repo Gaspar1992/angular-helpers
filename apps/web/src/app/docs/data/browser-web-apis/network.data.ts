@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_NETWORK_SERVICES: ServiceDoc[] = [
     description:
       'Provides a reactive Angular Resource (rxResource) for monitoring the device network connection status.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -17,7 +17,7 @@ export const BROWSER_WEB_APIS_NETWORK_SERVICES: ServiceDoc[] = [
     methods: [],
     fnVersion: {
       name: 'injectNetworkInformationResource',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'NetworkInformationResourceRef',
       description:
         'Provides a reactive Angular Resource (rxResource) for monitoring network connection status.',
@@ -69,7 +69,7 @@ export const BROWSER_WEB_APIS_NETWORK_SERVICES: ServiceDoc[] = [
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis';
+import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-network-resource-fn-demo',
@@ -80,7 +80,7 @@ export class NetworkResourceFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis';
+import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-network-resource',
@@ -104,7 +104,7 @@ export class NetworkResourceComponent {
     description:
       'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -133,11 +133,7 @@ The returned client is automatically disposed when the host injector is destroye
       },
     ],
     example: `import { Component, effect, inject } from '@angular/core';
-import {
-  WebSocketService,
-  type WebSocketClientConfig,
-  type WebSocketRawPayload,
-} from '@angular-helpers/browser-web-apis';
+import { WebSocketService, type WebSocketClientConfig, type WebSocketRawPayload } from '@angular-helpers/browser-web-apis/realtime';
 
 @Component({
   selector: 'app-web-socket-demo',
@@ -173,7 +169,7 @@ export class ChatComponent {
     description:
       'Provides Observable-based inter-tab and inter-context communication via the BroadcastChannel API. Channels are auto-closed on component destroy.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -217,7 +213,7 @@ export class ChatComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
+import { BroadcastChannelService } from '@angular-helpers/browser-web-apis/realtime';
 
 @Component({
   selector: 'app-broadcast-channel-demo',
@@ -246,7 +242,7 @@ export class SyncComponent {
     description:
       'Provides access to the Network Information API. Reports online status, connection type, effective type, downlink speed, and round-trip time.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -273,7 +269,7 @@ export class SyncComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+import { NetworkInformationService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-network-information-demo',
@@ -292,7 +288,7 @@ export class OfflineBannerComponent {
 }`,
     fnVersion: {
       name: 'injectNetworkInformation',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'NetworkInformationRef',
       description:
         'Provides network state as reactive signals. Updates automatically on online/offline events and connection changes without any subscription management.',
@@ -324,7 +320,7 @@ export class OfflineBannerComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+import { injectNetworkInformation } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-network-information-fn-demo',
@@ -343,7 +339,7 @@ export class OfflineBannerComponent {
     description:
       'Manages Server-Sent Events (SSE) connections. Supports typed message streams, custom event types, and multiple concurrent connections identified by URL.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -386,7 +382,7 @@ export class OfflineBannerComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
+import { ServerSentEventsService } from '@angular-helpers/browser-web-apis/realtime';
 
 @Component({
   selector: 'app-server-sent-events-demo',
@@ -417,7 +413,7 @@ export class LiveFeedComponent {
     description:
       'Provides modern, low-latency, HTTP/3 & QUIC multiplexed stream and datagram transport via Angular Signal rxResource().',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/realtime',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Edge ✓ · Safari (Experimental) · Firefox (Partial)',
     ssrSupport: 'browser-only',
@@ -471,7 +467,7 @@ export class LiveFeedComponent {
       },
     ],
     example: `import { Component, signal } from '@angular/core';
-import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
+import { injectWebTransportResource } from '@angular-helpers/browser-web-apis/realtime';
 
 @Component({
   selector: 'app-web-transport-demo',

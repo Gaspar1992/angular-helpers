@@ -379,3 +379,93 @@ export function checkBlogFrontmatterParity(input: BlogFrontmatterParityInput): D
 
   return issues;
 }
+
+/**
+ * Explicit allowlist of root-only composition APIs that are intentionally documented
+ * on their package root barrel rather than a domain secondary entry point.
+ */
+export const ROOT_BARREL_IMPORT_PATH_ALLOWLIST: Readonly<Record<string, ReadonlySet<string>>> = {
+  'browser-web-apis': new Set([
+    'provideBrowserWebApis',
+    'provideMediaApis',
+    'provideLocationApis',
+    'provideStorageApis',
+    'provideCommunicationApis',
+  ]),
+  security: new Set(['provideSecurity', 'provideSecurityConfig', 'defaultSecurityConfig']),
+};
+
+export interface DomainImportPathDocEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly importPath: string;
+  readonly fnVersion?: {
+    readonly name: string;
+    readonly importPath?: string;
+  };
+}
+
+export interface DomainImportPathPackageSpec {
+  readonly packageId: string;
+  readonly npmPackage: string;
+  readonly dataFile: string;
+  readonly docs: readonly DomainImportPathDocEntry[];
+  readonly symbolToDomainEntryPoint: ReadonlyMap<string, string>;
+}
+
+export interface CheckDomainImportPathOptions {
+  readonly packages: readonly DomainImportPathPackageSpec[];
+  readonly rootBarrelAllowlist?: Readonly<Record<string, ReadonlySet<string>>>;
+}
+
+export interface DomainImportPathResult {
+  readonly checkedEntries: number;
+  readonly issues: DocsCoverageIssue[];
+}
+
+/**
+ * Verifies that documented symbols belonging to a domain secondary entry point
+ * declare that domain subpath as `importPath` (and `fnVersion.importPath`) rather
+ * than the root package barrel, unless explicitly allowlisted as a root-only
+ * composition API.
+ */
+export function checkDomainImportPathUsage(
+  options: CheckDomainImportPathOptions,
+): DomainImportPathResult {
+  const { packages, rootBarrelAllowlist = ROOT_BARREL_IMPORT_PATH_ALLOWLIST } = options;
+  let checkedEntries = 0;
+  const issues: DocsCoverageIssue[] = [];
+
+  for (const pkg of packages) {
+    const allowlist = rootBarrelAllowlist[pkg.packageId] ?? new Set<string>();
+
+    for (const doc of pkg.docs) {
+      checkedEntries++;
+      const expectedDomain = pkg.symbolToDomainEntryPoint.get(doc.name);
+      if (doc.importPath === pkg.npmPackage && expectedDomain && !allowlist.has(doc.name)) {
+        issues.push({
+          message: `Documented symbol "${doc.name}" (id: "${doc.id}") declares root barrel importPath "${doc.importPath}" instead of domain entry point "${expectedDomain}"`,
+          file: pkg.dataFile,
+        });
+      }
+
+      if (doc.fnVersion) {
+        checkedEntries++;
+        const fnImportPath = doc.fnVersion.importPath ?? doc.importPath;
+        const expectedFnDomain = pkg.symbolToDomainEntryPoint.get(doc.fnVersion.name);
+        if (
+          fnImportPath === pkg.npmPackage &&
+          expectedFnDomain &&
+          !allowlist.has(doc.fnVersion.name)
+        ) {
+          issues.push({
+            message: `Documented fnVersion "${doc.fnVersion.name}" (id: "${doc.id}") declares root barrel importPath "${fnImportPath}" instead of domain entry point "${expectedFnDomain}"`,
+            file: pkg.dataFile,
+          });
+        }
+      }
+    }
+  }
+
+  return { checkedEntries, issues };
+}
