@@ -273,7 +273,7 @@ const PROVIDER_DRIVERS = [
                   <input
                     type="radio"
                     name="ai-routing-policy"
-                    class="radio radio-primary radio-xs mt-0.5"
+                    class="appearance-none shrink-0 mt-0.5 h-4 w-4 rounded-full border-2 border-border-control bg-base-100 grid place-content-center transition-colors cursor-pointer hover:border-primary checked:border-primary before:content-[''] before:h-2 before:w-2 before:rounded-full before:bg-primary before:scale-0 before:transition-transform checked:before:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary forced-colors:checked:border-[Highlight] forced-colors:before:bg-[Highlight]"
                     [value]="policy.id"
                     [checked]="selectedPolicy() === policy.id"
                     [attr.data-testid]="'ai-routing-policy-' + policy.id"
