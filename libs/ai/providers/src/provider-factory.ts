@@ -73,9 +73,9 @@ function createStreamWatchdog(
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
  */
-export function defineAiProviderDriver<TConfig>(
-  driver: AiWireDriver<TConfig>,
-): AiWireDriver<TConfig> {
+export function defineAiProviderDriver<TConfig, TSessionState = unknown>(
+  driver: AiWireDriver<TConfig, TSessionState>,
+): AiWireDriver<TConfig, TSessionState> {
   return driver;
 }
 
@@ -86,11 +86,12 @@ function nowMs(): number {
   return Date.now();
 }
 
-function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
-  driver: AiWireDriver<TConfig>,
+function createDriverSession<TConfig extends AiBaseHttpProviderConfig, TSessionState = unknown>(
+  driver: AiWireDriver<TConfig, TSessionState>,
   config: TConfig,
   sessionOptions: AiSessionOptions,
   history: AiSessionHistory,
+  clonedSessionState?: TSessionState,
 ): AiSession {
   const effectiveConfig: TConfig =
     typeof sessionOptions.model === 'string' && sessionOptions.model.trim().length > 0
@@ -98,6 +99,10 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       : config;
 
   let destroyed = false;
+  let sessionState: TSessionState | undefined =
+    clonedSessionState !== undefined
+      ? clonedSessionState
+      : driver.createSessionState?.(effectiveConfig, sessionOptions);
   let currentContextUsage: number | undefined;
   let currentContextWindow: number | undefined = effectiveConfig.contextWindow;
   let currentInputTokens: number | undefined;
@@ -157,7 +162,10 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     let turnTotalTokens: number | undefined;
 
     return (frame) => {
-      const parsed = driver.parseFrame(frame, effectiveConfig);
+      const parsed =
+        sessionState !== undefined
+          ? driver.parseFrame(frame, effectiveConfig, sessionState)
+          : driver.parseFrame(frame, effectiveConfig);
       if (!parsed) {
         return null;
       }
@@ -213,7 +221,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       ? resolveJsonSchemaConstraint(responseConstraint)
       : undefined;
 
-    const ctx: AiWireRequestContext<TConfig> = {
+    const ctx: AiWireRequestContext<TConfig, TSessionState> = {
       config: effectiveConfig,
       messages,
       normalizedMessages,
@@ -222,6 +230,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       ...(sampling ? { sampling } : {}),
       ...(resolvedConstraint ? { responseConstraint: resolvedConstraint } : {}),
       stream,
+      ...(sessionState !== undefined ? { sessionState } : {}),
     };
 
     const request = await driver.buildRequest(ctx);
@@ -418,7 +427,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     });
     const sampling = resolveAiSampling(sessionOptions.samplingMode);
 
-    const ctx: AiWireRequestContext<TConfig> = {
+    const ctx: AiWireRequestContext<TConfig, TSessionState> = {
       config: effectiveConfig,
       messages,
       normalizedMessages,
@@ -429,6 +438,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       promptOptions: options,
       ...(sampling ? { sampling } : {}),
       stream,
+      ...(sessionState !== undefined ? { sessionState } : {}),
     };
 
     const request = await driver.buildRequest(ctx);
@@ -624,10 +634,15 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     },
     clone: async (): Promise<AiSession> => {
       ensureAlive();
-      return createDriverSession(driver, config, sessionOptions, history.clone());
+      const nextSessionState =
+        sessionState !== undefined && driver.cloneSessionState
+          ? driver.cloneSessionState(sessionState)
+          : undefined;
+      return createDriverSession(driver, config, sessionOptions, history.clone(), nextSessionState);
     },
     destroy: (): void => {
       destroyed = true;
+      sessionState = undefined;
     },
   };
 
@@ -650,8 +665,8 @@ function createTimeoutAbortReason(): unknown {
  * `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback,
  * partial JSON parsing, token usage tracking, and SSR safety.
  */
-export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
-  driver: AiWireDriver<TConfig>,
+export function createAiProvider<TConfig extends AiBaseHttpProviderConfig, TSessionState = unknown>(
+  driver: AiWireDriver<TConfig, TSessionState>,
   config: TConfig,
 ): AiProvider {
   return {
