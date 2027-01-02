@@ -26,8 +26,20 @@ export interface NativeTaskApi<CreateOpts, NativeSession> {
  */
 export function resolveNativeTaskApi<CreateOpts, NativeSession>(
   platformId: object,
-  globalName: 'Summarizer' | 'Translator' | 'LanguageDetector' | 'Writer' | 'Rewriter',
-  legacyKey: 'summarizer' | 'translator' | 'languageDetector' | 'writer' | 'rewriter',
+  globalName:
+    | 'Summarizer'
+    | 'Translator'
+    | 'LanguageDetector'
+    | 'Writer'
+    | 'Rewriter'
+    | 'Proofreader',
+  legacyKey:
+    | 'summarizer'
+    | 'translator'
+    | 'languageDetector'
+    | 'writer'
+    | 'rewriter'
+    | 'proofreader',
 ): NativeTaskApi<CreateOpts, NativeSession> | null {
   if (!isPlatformBrowser(platformId)) {
     return null;
