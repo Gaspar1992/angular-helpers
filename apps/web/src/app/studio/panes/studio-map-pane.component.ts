@@ -263,8 +263,8 @@ export class StudioMapPaneComponent {
     });
 
     effect(() => {
-      // Re-measure OpenLayers viewport whenever split-pane layout changes
-      const layoutKey = `${this.workspace.panes().length}:${this.workspace.splitDirection()}:${this.workspace.sidebarOpen()}`;
+      // Re-measure OpenLayers viewport whenever split-pane layout or sizes change
+      const layoutKey = `${this.workspace.panes().length}:${this.workspace.splitDirection()}:${this.workspace.sidebarOpen()}:${this.workspace.sidebarWidth()}:${this.workspace.paneSizes().join(',')}`;
       if (layoutKey && this.isBrowser) {
         this.scheduleResize();
       }

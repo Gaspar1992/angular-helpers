@@ -1,5 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { injectProofreader, injectSummarizer, injectTranslator } from '@angular-helpers/ai/tasks';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
+import {
+  InputSanitizerService,
+  containsScriptInjection,
+} from '@angular-helpers/security/sanitization';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
@@ -90,7 +95,36 @@ interface PreviewBlock {
               aria-label="Running AI task"
             ></span>
           }
+          <div class="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+              (click)="copyDocument(current.content)"
+            >
+              {{ clipboard.copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <label
+              class="btn btn-xs btn-ghost cursor-pointer focus-within:outline-2 focus-within:outline-primary"
+            >
+              Import .md/.txt
+              <input
+                type="file"
+                class="sr-only"
+                accept=".md,.txt,text/markdown,text/plain"
+                (change)="importFile(current.id, $event)"
+              />
+            </label>
+          </div>
         </div>
+        @if (importNotice(); as notice) {
+          <div
+            role="status"
+            aria-live="polite"
+            class="border-b border-base-300 bg-base-200 px-3 py-1 text-[11px] text-base-content/85"
+          >
+            {{ notice }}
+          </div>
+        }
 
         <div appScrollableRegion class="min-h-0 flex-1 overflow-y-auto p-3">
           @if (viewMode() === 'edit') {
@@ -169,10 +203,13 @@ interface PreviewBlock {
 })
 export class StudioDocPaneComponent {
   private readonly workspace = inject(StudioWorkspaceService);
+  readonly clipboard = injectClipboard();
+  private readonly sanitizer = inject(InputSanitizerService, { optional: true });
   readonly docId = input.required<string>();
 
   readonly viewMode = signal<DocViewMode>('edit');
   readonly activeTask = signal<ActiveTask>(null);
+  readonly importNotice = signal<string | null>(null);
 
   readonly summarizer = injectSummarizer({ type: 'key-points', length: 'short' });
   readonly translator = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' });
@@ -266,5 +303,35 @@ export class StudioDocPaneComponent {
 
   dismissTaskOutput(): void {
     this.activeTask.set(null);
+  }
+
+  async copyDocument(content: string): Promise<void> {
+    await this.clipboard.writeText(content);
+  }
+
+  async importFile(docId: string, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (!file) return;
+
+    const rawText = await file.text();
+    const hadUnsafeMarkup = containsScriptInjection(rawText);
+    const safeText = hadUnsafeMarkup
+      ? (this.sanitizer?.sanitizeHtml(rawText) ??
+        rawText.replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
+      : rawText;
+
+    this.workspace.updateDocument(docId, {
+      title: file.name.replace(/\.(md|txt)$/i, ''),
+      content: safeText,
+    });
+    this.importNotice.set(
+      hadUnsafeMarkup
+        ? `Imported "${file.name}" (unsafe script markup sanitized by @angular-helpers/security).`
+        : `Imported "${file.name}".`,
+    );
+    if (input) {
+      input.value = '';
+    }
   }
 }
