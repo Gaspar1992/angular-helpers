@@ -377,6 +377,7 @@ interface DropPreviewState {
                         role="tab"
                         class="flex items-center gap-1.5 px-2.5 py-1 max-w-44 truncate focus-visible:outline-2 focus-visible:outline-primary"
                         [attr.aria-selected]="pane.activeTabId === tab.id"
+                        [attr.data-tab-id]="tab.id"
                         [appStudioTruncatedTitle]="tab.title"
                         (click)="selectTab($event, pane, tab.id)"
                         (keydown)="onTabKeydown($event, pane.id, tab.id)"
@@ -756,11 +757,37 @@ export class StudioComponent {
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       const msg = this.workspace.moveTabByStep(paneId, tabId, -1);
-      if (msg) this.liveAnnouncer.announce(msg);
+      if (msg) {
+        this.liveAnnouncer.announce(msg);
+        this.refocusTab(tabId);
+      }
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       const msg = this.workspace.moveTabByStep(paneId, tabId, 1);
-      if (msg) this.liveAnnouncer.announce(msg);
+      if (msg) {
+        this.liveAnnouncer.announce(msg);
+        this.refocusTab(tabId);
+      }
+    }
+  }
+
+  private refocusTab(tabId: string): void {
+    if (!this.isBrowser) return;
+    const focusTarget = () => {
+      const container = this.paneContainerRef()?.nativeElement;
+      const tabs = container?.querySelectorAll<HTMLButtonElement>('[role="tab"][data-tab-id]');
+      if (!tabs) return;
+      for (const tabEl of tabs) {
+        if (tabEl.dataset['tabId'] === tabId) {
+          tabEl.focus();
+          break;
+        }
+      }
+    };
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      globalThis.requestAnimationFrame(focusTarget);
+    } else {
+      setTimeout(focusTarget, 0);
     }
   }
 

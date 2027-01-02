@@ -124,6 +124,14 @@ describe('StudioComponent', () => {
     const firstTab = fixture.nativeElement.querySelector('[role="tab"]') as HTMLElement;
     const beforeFirstTabId = workspace.panes()[0].tabIds[0];
     firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
+    fixture.detectChanges();
     expect(workspace.panes()[0].tabIds[1]).toBe(beforeFirstTabId);
+
+    const movedTab = fixture.nativeElement.querySelector(
+      `[role="tab"][data-tab-id="${beforeFirstTabId}"]`,
+    ) as HTMLElement;
+    movedTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
+    fixture.detectChanges();
+    expect(workspace.panes()[0].tabIds[0]).toBe(beforeFirstTabId);
   });
 });
