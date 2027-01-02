@@ -12,12 +12,22 @@ import {
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { injectAiAgent } from '@angular-helpers/ai';
+import { injectSummarizer } from '@angular-helpers/ai/tasks';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 import { injectClipboardCopy } from '../../shared/utils/clipboard-copy';
 import { StudioIconComponent, type StudioIconName } from '../studio-icon.component';
 import { renderStudioMarkdown } from '../studio-markdown';
 import { createStudioTools } from '../studio-tools';
-import { StudioWorkspaceService } from '../studio-workspace.service';
+import { StudioWorkspaceService, isDefaultChatThreadTitle } from '../studio-workspace.service';
+
+function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1000) {
+    return `${(tokens / 1000).toFixed(1)}k`;
+  }
+  return String(tokens);
+}
+
+const ESTIMATED_CONTEXT_WINDOW = 6144;
 
 @Component({
   selector: 'app-studio-ai-thread',
@@ -26,35 +36,6 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
   styleUrls: ['../studio-markdown.css'],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
-      <div
-        class="flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
-      >
-        <div class="min-w-0 flex items-center gap-2">
-          <h2 class="text-xs font-semibold m-0 truncate">AI Copilot</h2>
-          <span
-            class="badge badge-xs shrink-0 font-mono"
-            [class.badge-warning]="isSimulatedMode()"
-            [class.badge-success]="!isSimulatedMode()"
-            data-testid="ai-provider-pill"
-          >
-            {{ isSimulatedMode() ? 'Simulated' : 'Prompt API' }}
-          </span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-mono text-base-content/75">
-            {{ agent.steps().length }} step(s)
-          </span>
-          @if (isBusy()) {
-            <button type="button" class="btn btn-xs btn-outline" (click)="agent.stop()">
-              Stop
-            </button>
-          }
-          <button type="button" class="btn btn-xs btn-ghost" (click)="clearConversation()">
-            Clear
-          </button>
-        </div>
-      </div>
-
       @if (isSimulatedMode()) {
         <div
           role="status"
@@ -276,7 +257,7 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
 
       <form class="border-t border-base-300 bg-base-200 p-2.5" (submit)="submitDraft($event)">
         <div
-          class="rounded-xl border border-base-300 bg-base-100 p-2 transition-colors focus-within:border-primary"
+          class="rounded-xl border border-base-300 bg-base-100 p-2.5 transition-colors focus-within:border-primary"
         >
           <label class="sr-only" [attr.for]="'studio-ai-input-' + threadId">Ask AI Copilot</label>
           <textarea
@@ -288,24 +269,81 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
             (input)="draft.set($any($event.target).value)"
             (keydown)="onComposerKeydown($event)"
           ></textarea>
-          <div class="mt-1 flex items-center justify-between gap-2 px-1">
-            <span class="text-[11px] text-base-content/75">
-              Enter to send · Shift+Enter for newline
-            </span>
-            @if (isBusy()) {
-              <button type="button" class="btn btn-xs btn-outline" (click)="agent.stop()">
-                Stop
-              </button>
-            } @else {
-              <button
-                type="submit"
-                class="btn btn-xs btn-circle btn-primary"
-                aria-label="Send message"
-                [disabled]="!draft().trim()"
+          <div
+            class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-base-300 pt-2 px-0.5"
+          >
+            <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+              <span
+                class="inline-flex items-center gap-1.5 text-[11px] font-medium text-base-content/80"
+                data-testid="ai-provider-pill"
+                [title]="providerTooltip()"
               >
-                <app-studio-icon name="send" [size]="13" />
-              </button>
-            }
+                <span
+                  class="h-1.5 w-1.5 rounded-full shrink-0"
+                  [class.bg-success]="!isSimulatedMode()"
+                  [class.bg-warning]="isSimulatedMode()"
+                  aria-hidden="true"
+                ></span>
+                <span>{{ isSimulatedMode() ? 'Simulated' : 'Prompt API' }}</span>
+              </span>
+
+              <div
+                class="inline-flex items-center gap-1.5 text-[11px] font-mono text-base-content/75"
+                data-testid="ai-context-meter"
+                [title]="contextTelemetry().tooltip"
+              >
+                <span
+                  class="h-1.5 w-12 overflow-hidden rounded-full bg-base-300"
+                  aria-hidden="true"
+                >
+                  <span
+                    class="block h-full rounded-full transition-all"
+                    [class.bg-primary]="contextTelemetry().percent < 75"
+                    [class.bg-warning]="
+                      contextTelemetry().percent >= 75 && contextTelemetry().percent < 90
+                    "
+                    [class.bg-error]="contextTelemetry().percent >= 90"
+                    [style.width.%]="contextTelemetry().percent"
+                  ></span>
+                </span>
+                <span>{{ contextTelemetry().label }}</span>
+              </div>
+
+              @if (agent.steps().length > 0) {
+                <span class="text-[11px] font-mono text-base-content/75">
+                  {{ agent.steps().length }} step(s)
+                </span>
+              }
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              @if (agent.messages().length > 0) {
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost px-1.5 text-base-content/75 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+                  aria-label="Clear conversation"
+                  title="Clear conversation"
+                  (click)="clearConversation()"
+                >
+                  <app-studio-icon name="reset" [size]="13" />
+                </button>
+              }
+              @if (isBusy()) {
+                <button type="button" class="btn btn-xs btn-outline" (click)="agent.stop()">
+                  Stop
+                </button>
+              } @else {
+                <button
+                  type="submit"
+                  class="btn btn-xs btn-circle btn-primary"
+                  aria-label="Send message"
+                  title="Send (Enter · Shift+Enter for newline)"
+                  [disabled]="!draft().trim()"
+                >
+                  <app-studio-icon name="send" [size]="13" />
+                </button>
+              }
+            </div>
           </div>
         </div>
       </form>
@@ -320,6 +358,7 @@ export class StudioAiThreadComponent {
   readonly threadId = this.workspace.activeChatThreadId();
 
   private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
+  readonly titleSummarizer = injectSummarizer({ type: 'headline', length: 'short' });
   readonly copiedMessageId = this.clipboardCopy.copiedKey;
   readonly draft = signal('');
   readonly fallbackNotice = signal<string | null>(null);
@@ -436,7 +475,7 @@ export class StudioAiThreadComponent {
   readonly agent = injectAiAgent({
     threadId: this.threadId,
     systemPrompt:
-      'You are the AI Studio workspace & Angular Helpers docs copilot. Use search_angular_helpers_docs and open_angular_helpers_doc for library documentation, open_angular_helpers_demo to launch interactive library demos in a pane, and workspace tools for notes, tasks, map pins, and split panes.',
+      'You are the AI Studio workspace & Angular Helpers docs copilot. For documentation or search questions, call search_angular_helpers_docs (and optionally open_angular_helpers_doc) and answer directly from the returned snippets. Only call open_angular_helpers_demo when the user explicitly asks to run a live demo.',
     tools: createStudioTools(this.workspace),
     maxSteps: 4,
   });
@@ -447,6 +486,35 @@ export class StudioAiThreadComponent {
   });
 
   readonly isSimulatedMode = computed(() => this.agent.providerKind() !== 'built-in');
+
+  readonly providerTooltip = computed(() => {
+    const providerId = this.agent.activeProviderId?.() ?? this.agent.providerKind();
+    return `Provider: ${providerId} · Availability: ${this.agent.availability()}`;
+  });
+
+  readonly contextTelemetry = computed(() => {
+    const usage = this.agent.contextUsage();
+    const windowSize = this.agent.contextWindow();
+    if (usage !== null && windowSize !== null && windowSize > 0) {
+      const percent = Math.min(100, Math.round((usage / windowSize) * 100));
+      return {
+        percent,
+        label: `${formatCompactTokens(usage)} / ${formatCompactTokens(windowSize)}`,
+        isExact: true,
+        tooltip: `Context usage: ${usage} / ${windowSize} tokens (${percent}%)`,
+      };
+    }
+
+    const totalChars = this.agent.messages().reduce((sum, msg) => sum + msg.content.length, 0);
+    const estimated = totalChars > 0 ? Math.max(1, Math.ceil(totalChars / 4)) : 0;
+    const percent = Math.min(100, Math.round((estimated / ESTIMATED_CONTEXT_WINDOW) * 100));
+    return {
+      percent,
+      label: `~${formatCompactTokens(estimated)} tok`,
+      isExact: false,
+      tooltip: `Estimated context: ~${estimated} tokens (${percent}% of ~6k window). Exact quota is reported when Prompt API session is active.`,
+    };
+  });
 
   readonly errorMessage = computed(() => {
     const err = this.agent.error();
@@ -533,9 +601,56 @@ export class StudioAiThreadComponent {
     void this.runPrompt(prompt);
   }
 
+  buildFallbackTitle(prompt: string): string {
+    const stripped = prompt
+      .replace(/[`*_#>[\]()]/g, ' ')
+      .replace(/^(please|can you|could you|help me|por favor|puedes)\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!stripped) return 'New Chat';
+    const capitalized = stripped.charAt(0).toUpperCase() + stripped.slice(1);
+    if (capitalized.length <= 36) return capitalized;
+    const cut = capitalized.slice(0, 36);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > 14 ? cut.slice(0, lastSpace) : cut).trim();
+  }
+
+  private async autoTitleThreadIfDefault(prompt: string): Promise<void> {
+    const currentThread = this.workspace.chatThreads().find((t) => t.id === this.threadId);
+    if (!currentThread || !isDefaultChatThreadTitle(currentThread.title)) {
+      return;
+    }
+
+    const immediateTitle = this.buildFallbackTitle(prompt);
+    this.workspace.renameChatThread(this.threadId, immediateTitle);
+
+    if (prompt.trim().length < 24) {
+      return;
+    }
+
+    try {
+      const summary = await this.titleSummarizer.summarize(prompt);
+      const cleaned = (summary ?? '')
+        .split('\n')[0]
+        .replace(/^(headline|title|summary)\s*:\s*/i, '')
+        .replace(/^["'`\-\s]+|["'`\s.]+$/g, '')
+        .trim();
+      if (
+        cleaned.length >= 4 &&
+        cleaned.length <= 46 &&
+        !/simulated|unavailable|not supported/i.test(cleaned)
+      ) {
+        this.workspace.renameChatThread(this.threadId, cleaned);
+      }
+    } catch {
+      // Keep the immediate excerpt title when Summarizer API is unavailable.
+    }
+  }
+
   async runPrompt(prompt: string): Promise<void> {
     this.fallbackNotice.set(null);
     this.scrollToBottom();
+    void this.autoTitleThreadIfDefault(prompt);
     try {
       const reply = await this.agent.run(prompt);
       if (!reply && this.agent.status() !== 'error') {
