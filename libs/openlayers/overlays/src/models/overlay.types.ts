@@ -2,7 +2,14 @@
 
 import type { Binding, ComponentRef, Injector, Type } from '@angular/core';
 import type Overlay from 'ol/Overlay';
+import type { PanIntoViewOptions } from 'ol/Overlay';
 import type { Coordinate } from '@angular-helpers/openlayers/core';
+
+/**
+ * Auto-pan behavior for an overlay when positioned.
+ * Accepts a boolean or OpenLayers `PanIntoViewOptions` (`margin`, `animation`).
+ */
+export type OverlayAutoPan = boolean | PanIntoViewOptions;
 
 /**
  * Anchor of the overlay element relative to its `position` coordinate.
@@ -26,7 +33,7 @@ export interface OverlayConfig {
   positioning?: OverlayPositioning;
   offset?: [number, number];
   className?: string;
-  autoPan?: boolean;
+  autoPan?: OverlayAutoPan;
 }
 
 /**

@@ -15,7 +15,10 @@ import {
 } from '@angular/core';
 import Overlay from 'ol/Overlay';
 import type OLMap from 'ol/Map';
+import type MapBrowserEvent from 'ol/MapBrowserEvent';
 import type { Coordinate as OLCoordinate } from 'ol/coordinate';
+import type { EventsKey } from 'ol/events';
+import { unByKey } from 'ol/Observable';
 import { transform } from 'ol/proj';
 import {
   OL_FEATURE_ANCHOR,
@@ -23,7 +26,7 @@ import {
   OlZoneHelper,
   type Coordinate,
 } from '@angular-helpers/openlayers/core';
-import type { OverlayPositioning } from '../models/overlay.types';
+import type { OverlayAutoPan, OverlayPositioning } from '../models/overlay.types';
 
 /**
  * Declarative map popup that projects arbitrary Angular content via `<ng-content>`.
@@ -129,8 +132,11 @@ export class OlPopupComponent {
   /** Anchor of the popup element relative to `position`. */
   readonly positioning = input<OverlayPositioning>('bottom-center');
 
-  /** Whether the map auto-pans to keep the popup in view. */
-  readonly autoPan = input<boolean>(false);
+  /** Whether the map auto-pans to keep the popup in view, or OpenLayers `PanIntoViewOptions`. */
+  readonly autoPan = input<OverlayAutoPan>(false);
+
+  /** Whether clicking on the map outside the popup closes it (default: `false`). */
+  readonly closeOnMapClick = input<boolean>(false);
 
   /** Whether to render the default close button. */
   readonly closeButton = input<boolean>(false);
@@ -141,7 +147,7 @@ export class OlPopupComponent {
   /** Optional element id that labels the popup dialog. */
   readonly ariaLabelledBy = input<string | null>(null);
 
-  /** Emitted when the popup transitions from visible to hidden (close button, Escape key, or `position` set to null). */
+  /** Emitted when the popup transitions from visible to hidden (close button, Escape key, map click, or `position` set to null). */
   readonly closed = output<void>();
 
   private readonly anchoredOpen = signal<boolean>(false);
@@ -175,6 +181,10 @@ export class OlPopupComponent {
   private overlay: Overlay | null = null;
   private currentMap: OLMap | null = null;
   private wasVisible = false;
+  private lastProjectedPosition: OLCoordinate | null = null;
+  private lastAutoPan: OverlayAutoPan = false;
+  private mapClickListenerKey: EventsKey | null = null;
+  private openingOriginalEvent: Event | null = null;
   private previousActiveElement: HTMLElement | null = null;
   private unsubscribeReady: (() => void) | undefined;
   private destroyed = false;
@@ -182,13 +192,24 @@ export class OlPopupComponent {
   private readonly escapeHandler = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && this.wasVisible) {
       event.stopPropagation();
-      if (this.isAnchoredMode()) {
-        this.anchoredOpen.set(false);
-        this.applyState();
-      } else {
-        this.zoneHelper.runInsideAngular(() => this.closed.emit());
+      this.dismissPopup();
+    }
+  };
+
+  private readonly mapClickHandler = (event: MapBrowserEvent): void => {
+    if (!this.wasVisible) return;
+    if (this.openingOriginalEvent !== null) {
+      const openingEvent = this.openingOriginalEvent;
+      this.openingOriginalEvent = null;
+      if (event?.originalEvent === openingEvent) {
+        return;
       }
     }
+    const target = event?.originalEvent?.target;
+    if (target instanceof Node && this.elementRef.nativeElement.contains(target)) {
+      return;
+    }
+    this.dismissPopup();
   };
 
   constructor() {
@@ -201,7 +222,10 @@ export class OlPopupComponent {
       const click$ = this.featureAnchor?.featureClick$;
       if (!click$) return;
 
-      const subscription = click$.subscribe(() => {
+      const subscription = click$.subscribe((featureEvent) => {
+        if (!this.anchoredOpen()) {
+          this.openingOriginalEvent = featureEvent?.originalEvent ?? null;
+        }
         this.toggle();
       });
 
@@ -239,6 +263,7 @@ export class OlPopupComponent {
       this.offset();
       this.positioning();
       this.autoPan();
+      this.closeOnMapClick();
       this.applyState();
     });
   }
@@ -266,6 +291,10 @@ export class OlPopupComponent {
 
   /** @internal */
   onCloseClick(): void {
+    this.dismissPopup();
+  }
+
+  private dismissPopup(): void {
     if (this.isAnchoredMode()) {
       this.anchoredOpen.set(false);
       this.applyState();
@@ -285,7 +314,6 @@ export class OlPopupComponent {
       overlay.setOffset(this.offset());
       overlay.setPositioning(this.positioning());
       const wantsAutoPan = this.autoPan();
-      overlay.set('autoPan', wantsAutoPan);
 
       const visible = position !== null;
       if (visible && !this.wasVisible) {
@@ -295,11 +323,33 @@ export class OlPopupComponent {
         this.document.addEventListener('keydown', this.escapeHandler);
         this.featureAnchor?.setAnchorActive?.(true);
       }
-      overlay.setPosition(visible ? this.projectPosition(position, map) : undefined);
+
+      const projectedPosition = visible ? this.projectPosition(position, map) : undefined;
+      overlay.setPosition(projectedPosition);
+
+      if (visible && projectedPosition) {
+        const opened = !this.wasVisible;
+        const moved =
+          this.lastProjectedPosition === null ||
+          projectedPosition[0] !== this.lastProjectedPosition[0] ||
+          projectedPosition[1] !== this.lastProjectedPosition[1];
+        const autoPanChanged = wantsAutoPan !== this.lastAutoPan;
+        if (wantsAutoPan && (opened || moved || autoPanChanged)) {
+          overlay.panIntoView(typeof wantsAutoPan === 'object' ? wantsAutoPan : undefined);
+        }
+        this.lastProjectedPosition = [projectedPosition[0], projectedPosition[1]];
+      } else {
+        this.lastProjectedPosition = null;
+      }
+      this.lastAutoPan = wantsAutoPan;
+
+      this.syncMapClickListener(map, visible && this.closeOnMapClick());
+
       if (visible && !this.wasVisible) {
         this.focusPopup();
       }
       if (!visible && this.wasVisible) {
+        this.openingOriginalEvent = null;
         this.document.removeEventListener('keydown', this.escapeHandler);
         map.removeOverlay(overlay);
         this.featureAnchor?.setAnchorActive?.(false);
@@ -308,6 +358,23 @@ export class OlPopupComponent {
       }
       this.wasVisible = visible;
     });
+  }
+
+  private syncMapClickListener(map: OLMap, shouldListen: boolean): void {
+    if (shouldListen) {
+      if (!this.mapClickListenerKey && typeof map.on === 'function') {
+        this.mapClickListenerKey = map.on('singleclick', this.mapClickHandler);
+      }
+    } else {
+      this.detachMapClickListener();
+    }
+  }
+
+  private detachMapClickListener(): void {
+    if (this.mapClickListenerKey) {
+      unByKey(this.mapClickListenerKey);
+      this.mapClickListenerKey = null;
+    }
   }
 
   private projectPosition(position: Coordinate, map: OLMap): OLCoordinate {
@@ -343,6 +410,12 @@ export class OlPopupComponent {
     this.unsubscribeReady?.();
     this.unsubscribeReady = undefined;
     this.document.removeEventListener('keydown', this.escapeHandler);
+    if (this.mapClickListenerKey) {
+      this.zoneHelper.runOutsideAngular(() => this.detachMapClickListener());
+    }
+    this.openingOriginalEvent = null;
+    this.lastProjectedPosition = null;
+    this.lastAutoPan = false;
     this.previousActiveElement = null;
     if (this.wasVisible) {
       this.featureAnchor?.setAnchorActive?.(false);
