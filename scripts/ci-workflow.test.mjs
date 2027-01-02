@@ -211,19 +211,43 @@ describe('CI change-detection classification', () => {
         run_full: false,
         run_packages: true,
         run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['libs/browser-web-apis/src/services/camera.service.spec.ts'],
+        affectedProjects: ['@angular-helpers/browser-web-apis', 'web', 'web-e2e'],
+      }),
+      {
+        run_full: false,
+        run_packages: true,
+        run_web: false,
         run_docs: false,
       },
     );
   });
 
-  it('enables run_docs for docs, web docs/demo routes, library READMEs/manifests, and verify scripts', () => {
+  it('enables run_docs for docs, blog, landing configs, root READMEs, library sources/manifests, and verify scripts', () => {
     const docPaths = [
       'docs/angular-compatibility.md',
       'apps/web/src/app/docs/data/core.data.ts',
       'apps/web/src/app/demo/demo-layout/demo-layout.component.ts',
+      'apps/web/src/app/blog/data/posts.data.ts',
+      'apps/web/public/content/blog/en/angular-signals-web-apis.md',
+      'apps/web/src/app/core/config/packages.data.ts',
+      'apps/web/src/app/home/config/home.config.ts',
+      'README.md',
+      'README.es.md',
       'libs/core/README.md',
       'libs/ai/package.json',
       'libs/worker-http/docs-allowlist.json',
+      'libs/core/ng-package.json',
+      'libs/ai/adk/ng-package.json',
+      'libs/browser-web-apis/src/services/camera.service.ts',
+      'libs/browser-web-apis/a11y/src/index.ts',
       'scripts/verify-snippets.ts',
     ];
 
@@ -231,10 +255,49 @@ describe('CI change-detection classification', () => {
       assert.equal(isDocsPath(file), true, `Expected ${file} to match run_docs`);
     }
 
+    const excludedLibraryPaths = [
+      'libs/browser-web-apis/src/services/camera.service.spec.ts',
+      'libs/ai/testing/src/ai-testing.spec.ts',
+      'libs/core/src/utils.test.ts',
+      'libs/ai/adk/src/services/adk.service.bench.ts',
+    ];
+
+    for (const file of excludedLibraryPaths) {
+      assert.equal(isDocsPath(file), false, `Expected ${file} not to match run_docs`);
+    }
+
     assert.deepEqual(
       classifyCiChanges({
         eventName: 'pull_request',
         changedFiles: ['docs/pr-batching-protocol.md'],
+        affectedProjects: [],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['README.md'],
+        affectedProjects: [],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: false,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['README.es.md'],
         affectedProjects: [],
       }),
       {
@@ -255,6 +318,54 @@ describe('CI change-detection classification', () => {
         run_full: false,
         run_packages: false,
         run_web: true,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: [
+          'apps/web/public/content/blog/en/angular-signals-web-apis.md',
+          'apps/web/src/app/blog/data/posts.data.ts',
+        ],
+        affectedProjects: ['web'],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: true,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: [
+          'apps/web/src/app/core/config/packages.data.ts',
+          'apps/web/src/app/home/config/home.config.ts',
+        ],
+        affectedProjects: ['web'],
+      }),
+      {
+        run_full: false,
+        run_packages: false,
+        run_web: true,
+        run_docs: true,
+      },
+    );
+
+    assert.deepEqual(
+      classifyCiChanges({
+        eventName: 'pull_request',
+        changedFiles: ['libs/ai/adk/ng-package.json'],
+        affectedProjects: ['@angular-helpers/ai'],
+      }),
+      {
+        run_full: false,
+        run_packages: true,
+        run_web: false,
         run_docs: true,
       },
     );
