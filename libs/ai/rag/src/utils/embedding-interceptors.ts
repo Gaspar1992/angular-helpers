@@ -1,22 +1,23 @@
 import { type Injector, runInInjectionContext } from '@angular/core';
-import type {
-  AiEmbeddingBatchResult,
-  AiEmbeddingOptions,
-  AiEmbeddingProvider,
-  AiEmbeddingResult,
-  AiEmbeddingUsage,
-  AiFinishReason,
-  AiInterceptorFn,
-  AiInterceptorRequest,
-  AiInterceptorResult,
-  AiMiddlewareCallContext,
-  AiMiddlewareParams,
-  AiProviderMiddleware,
-  AiSession,
-  AiTurnUsage,
+import {
+  type AiEmbeddingBatchResult,
+  type AiEmbeddingOptions,
+  type AiEmbeddingProvider,
+  type AiEmbeddingResult,
+  type AiEmbeddingUsage,
+  type AiFinishReason,
+  type AiInterceptorFn,
+  type AiInterceptorRequest,
+  type AiInterceptorResult,
+  type AiMiddlewareCallContext,
+  type AiMiddlewareParams,
+  type AiProviderMiddleware,
+  type AiSession,
+  type AiTurnUsage,
+  createAbortErrorFromReason,
+  isAbortError,
 } from '@angular-helpers/ai';
 import type { AiRegisteredEmbeddingProvider } from '../rag.types';
-import { createAbortError, isAbortError } from './abort-utils';
 
 const ADAPTED_MIDDLEWARE_SYMBOL = Symbol.for('@angular-helpers/ai:adapted-middleware');
 
@@ -341,13 +342,13 @@ async function executeWithFailover<T>(
   invoke: (provider: AiEmbeddingProvider) => Promise<T>,
 ): Promise<T> {
   if (signal?.aborted) {
-    throw createAbortError(signal.reason);
+    throw createAbortErrorFromReason(signal.reason);
   }
 
   let lastError: unknown;
   for (let i = 0; i < entries.length; i += 1) {
     if (signal?.aborted) {
-      throw createAbortError(signal.reason);
+      throw createAbortErrorFromReason(signal.reason);
     }
     try {
       return await invoke(entries[i].provider);

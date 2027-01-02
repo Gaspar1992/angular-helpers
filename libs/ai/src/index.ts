@@ -130,6 +130,12 @@ export type {
 } from './utils/ai-schema';
 
 export {
+  createAbortErrorFromReason,
+  createAbortErrorFromSignal,
+  isAbortError,
+  sleepWithAbort,
+} from './utils/abort-utils';
+export {
   AiSchemaValidationError,
   isStandardSchema,
   resolveJsonSchemaConstraint,

@@ -19,6 +19,7 @@ import {
   AI_SSR_TIMEOUT_MS,
   type AiEmbeddingOptions,
   type AiEmbeddingProvider,
+  createAbortErrorFromReason,
 } from '@angular-helpers/ai';
 import { resolveInjectedEmbeddingProvider } from '../providers/rag.providers';
 import type {
@@ -30,7 +31,6 @@ import type {
   IndexTextOptions,
   InjectRagRetrieverOptions,
 } from '../rag.types';
-import { createAbortError } from '../utils/abort-utils';
 import { chunkText } from '../utils/chunk-text';
 import { formatRagContext, toRagCitations } from '../utils/format-rag-context';
 import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
@@ -305,7 +305,7 @@ export function injectRagRetriever<
         };
         const embedded = await resolvedProvider.embed(query, embedOptions);
         if (signal.aborted) {
-          throw createAbortError(signal.reason);
+          throw createAbortErrorFromReason(signal.reason);
         }
 
         const effectiveHybrid = callOptions.hybrid ?? options.hybrid;

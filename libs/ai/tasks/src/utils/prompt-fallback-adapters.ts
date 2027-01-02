@@ -3,6 +3,7 @@ import {
   type AiProvider,
   type AiSession,
   buildAiProbeAvailabilityOptions,
+  createAbortErrorFromSignal,
 } from '@angular-helpers/ai';
 import type {
   AiLanguageDetectionResult,
@@ -98,10 +99,6 @@ function probePromptAvailability(
   return availabilityOptions ? provider.availability(availabilityOptions) : provider.availability();
 }
 
-function createAbortError(abortSignal: AbortSignal): unknown {
-  return abortSignal.reason ?? new Error('The operation was aborted.');
-}
-
 function createPromptSession(
   provider: AiProvider,
   systemPrompt: string,
@@ -147,7 +144,7 @@ async function createIsolatedPromptSession(
       throw new Error('AI task prompt fallback session has been destroyed.');
     }
     if (callSignal?.aborted) {
-      throw createAbortError(callSignal);
+      throw createAbortErrorFromSignal(callSignal);
     }
   };
 

@@ -32,7 +32,8 @@ import type {
 import { AI_SSR_SUPPORT, AI_SSR_TIMEOUT_MS } from '../providers/ai.providers';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { isAbortError } from '../utils/abort-utils';
+import { createAiSessionController } from '../utils/ai-session-controller';
 import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 import { promptInputToText } from '../utils/prompt-input';
 

@@ -31,13 +31,10 @@ import {
   AI_SSR_SUPPORT,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { createAbortErrorFromSignal, isAbortError } from '../utils/abort-utils';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import {
-  createAbortError,
-  createAiSessionControllerFromDeps,
-  isAbortError,
-} from '../utils/ai-session-controller';
+import { createAiSessionControllerFromDeps } from '../utils/ai-session-controller';
 import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 
 interface HandleDependencies {
@@ -194,7 +191,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     try {
       session = await controller.ensureSession();
       if (!isCurrentRequest(requestController)) {
-        throw createAbortError(requestController.signal);
+        throw createAbortErrorFromSignal(requestController.signal);
       }
 
       const promptOptions = turnMetadata.createPromptOptions(requestController.signal, () =>
@@ -241,7 +238,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     try {
       session = await controller.ensureSession();
       if (!isCurrentRequest(requestController)) {
-        throw createAbortError(requestController.signal);
+        throw createAbortErrorFromSignal(requestController.signal);
       }
 
       const promptOptions = turnMetadata.createPromptOptions(requestController.signal, () =>
@@ -294,7 +291,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     try {
       session = await controller.ensureSession();
       if (!isCurrentRequest(requestController)) {
-        throw createAbortError(requestController.signal);
+        throw createAbortErrorFromSignal(requestController.signal);
       }
 
       const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
@@ -306,7 +303,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
       >(input, jsonConstraint, promptOptions);
 
       if (!isCurrentRequest(requestController)) {
-        throw createAbortError(requestController.signal);
+        throw createAbortErrorFromSignal(requestController.signal);
       }
 
       return await validateAiSchema<[T] extends [never] ? InferAiSchema<Schema> : T>(
@@ -362,7 +359,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     try {
       session = await controller.ensureSession();
       if (!isCurrentRequest(requestController)) {
-        throw createAbortError(requestController.signal);
+        throw createAbortErrorFromSignal(requestController.signal);
       }
       if (typeof session.append !== 'function') {
         throw new Error('Active AI provider does not support session.append().');
