@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 58 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 59 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -28,7 +28,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (58 Entry Points)
+## Complete Secondary Entry Point Index (59 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -76,6 +76,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/openlayers/testing` (source: `libs/openlayers/testing/src/public-api.ts`)
 - `@angular-helpers/openlayers/webgl` (source: `libs/openlayers/webgl/src/index.ts`)
 - `@angular-helpers/testing/forms` (source: `libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/matchers` (source: `libs/testing/matchers/src/index.ts`)
 - `@angular-helpers/testing/router` (source: `libs/testing/router/src/index.ts`)
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/broadcast-channel` (source: `libs/yjs/broadcast-channel/src/index.ts`)
@@ -418,6 +419,7 @@ export class InteractiveMapComponent {}
 ### Secondary Entry Points
 
 - `@angular-helpers/testing/forms` (`libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/matchers` (`libs/testing/matchers/src/index.ts`)
 - `@angular-helpers/testing/router` (`libs/testing/router/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
