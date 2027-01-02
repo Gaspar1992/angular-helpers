@@ -1131,4 +1131,47 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     fixture.detectChanges();
     expect(demoHeader.querySelector('#desktop-dropdown-menu')).toBeNull();
   });
+
+  it('formats the install popover header with @next for next-channel packages and bare name for latest-channel packages', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const cases = [
+      { route: '/demo/ai', expectedHeader: '@angular-helpers/ai@next' },
+      { route: '/demo/browser-apis', expectedHeader: '@angular-helpers/browser-web-apis' },
+    ];
+
+    for (const { route, expectedHeader } of cases) {
+      await router.navigateByUrl(route);
+      fixture.detectChanges();
+
+      const desktopInstall = host.querySelector<HTMLButtonElement>(
+        '[data-testid="demo-contextual-install"]',
+      );
+      expect(desktopInstall).not.toBeNull();
+      desktopInstall?.click();
+      fixture.detectChanges();
+
+      const desktopPopover = host.querySelector<HTMLElement>(
+        '[data-testid="demo-install-popover"]',
+      );
+      expect(desktopPopover?.querySelector('code')?.textContent?.trim()).toBe(expectedHeader);
+      expect(desktopPopover?.getAttribute('aria-label')).toBe(`Install ${expectedHeader}`);
+
+      const mobileInstall = host.querySelector<HTMLButtonElement>(
+        '[data-testid="mobile-contextual-install"]',
+      );
+      expect(mobileInstall).not.toBeNull();
+      mobileInstall?.click();
+      fixture.detectChanges();
+
+      const mobilePopover = host.querySelector<HTMLElement>(
+        '[data-testid="mobile-install-popover"]',
+      );
+      expect(mobilePopover?.querySelector('code')?.textContent?.trim()).toBe(expectedHeader);
+      expect(mobilePopover?.getAttribute('aria-label')).toBe(`Install ${expectedHeader}`);
+    }
+  });
 });
