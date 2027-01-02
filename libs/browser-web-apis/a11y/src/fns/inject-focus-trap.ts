@@ -84,6 +84,40 @@ export interface FocusTrapRef {
   readonly focusFirst: () => void;
 }
 
+const activeTrapStacks = new WeakMap<Document, symbol[]>();
+
+function pushActiveTrap(doc: Document, token: symbol): void {
+  let stack = activeTrapStacks.get(doc);
+  if (!stack) {
+    stack = [];
+    activeTrapStacks.set(doc, stack);
+  }
+  const existingIndex = stack.indexOf(token);
+  if (existingIndex !== -1) {
+    stack.splice(existingIndex, 1);
+  }
+  stack.push(token);
+}
+
+function removeActiveTrap(doc: Document, token: symbol): void {
+  const stack = activeTrapStacks.get(doc);
+  if (!stack) {
+    return;
+  }
+  const index = stack.indexOf(token);
+  if (index !== -1) {
+    stack.splice(index, 1);
+  }
+  if (stack.length === 0) {
+    activeTrapStacks.delete(doc);
+  }
+}
+
+function isTopActiveTrap(doc: Document, token: symbol): boolean {
+  const stack = activeTrapStacks.get(doc);
+  return Boolean(stack && stack.length > 0 && stack[stack.length - 1] === token);
+}
+
 function resolveElement(input: ElementInput | null | undefined): Element | null {
   const raw = isSignal(input) ? input() : input;
   if (!raw) {
@@ -184,12 +218,73 @@ function hasOpaqueBoundaryAncestor(
   return false;
 }
 
+function isDisabledElement(el: Element): boolean {
+  if (typeof el.matches === 'function') {
+    try {
+      if (el.matches(':disabled')) {
+        return true;
+      }
+    } catch {
+      // Fall back to property check for minimal DOM mocks
+    }
+  }
+
+  return 'disabled' in el && Boolean((el as HTMLButtonElement).disabled);
+}
+
+function getParentElementAcrossShadow(el: Element): Element | null {
+  if (el.parentElement) {
+    return el.parentElement;
+  }
+  const rootNode = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+  if (rootNode && 'host' in rootNode) {
+    return (rootNode as ShadowRoot).host;
+  }
+  return null;
+}
+
+function isEligibleInitialFocus(el: Element, win: Window | null): el is HTMLElement {
+  if (!isFocusableElement(el) || !el.isConnected || isDisabledElement(el)) {
+    return false;
+  }
+
+  if (typeof el.matches === 'function' && !el.matches(FOCUSABLE_SELECTOR)) {
+    return false;
+  }
+
+  let current: Element | null = el;
+  while (current) {
+    if (
+      current.hasAttribute('hidden') ||
+      current.hasAttribute('inert') ||
+      isHiddenByClosedDetails(current)
+    ) {
+      return false;
+    }
+
+    if (win) {
+      const style = win.getComputedStyle(current);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse'
+      ) {
+        return false;
+      }
+    }
+
+    current = getParentElementAcrossShadow(current);
+  }
+
+  return true;
+}
+
 function passesTabbableAttributes(el: Element): el is HTMLElement {
   if (!isFocusableElement(el)) {
     return false;
   }
 
-  if ('disabled' in el && Boolean((el as HTMLButtonElement).disabled)) {
+  if (isDisabledElement(el)) {
     return false;
   }
 
@@ -394,6 +489,78 @@ function collectFocusableElements(
   }
 }
 
+function isNamedRadioInput(el: HTMLElement): el is HTMLInputElement {
+  return (
+    el.tagName === 'INPUT' &&
+    (el as HTMLInputElement).type === 'radio' &&
+    (el as HTMLInputElement).name.length > 0
+  );
+}
+
+function collapseRadioGroups(elements: HTMLElement[], doc: Document): HTMLElement[] {
+  let groupsByRoot: Map<
+    Node | null,
+    Map<HTMLFormElement | null, Map<string, HTMLInputElement[]>>
+  > | null = null;
+
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
+    if (!isNamedRadioInput(el)) {
+      continue;
+    }
+
+    if (!groupsByRoot) {
+      groupsByRoot = new Map();
+    }
+
+    const rootNode = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+    let groupsByForm = groupsByRoot.get(rootNode);
+    if (!groupsByForm) {
+      groupsByForm = new Map();
+      groupsByRoot.set(rootNode, groupsByForm);
+    }
+
+    const form = el.form ?? null;
+    let groupsByName = groupsByForm.get(form);
+    if (!groupsByName) {
+      groupsByName = new Map();
+      groupsByForm.set(form, groupsByName);
+    }
+
+    let group = groupsByName.get(el.name);
+    if (!group) {
+      group = [];
+      groupsByName.set(el.name, group);
+    }
+
+    group.push(el);
+  }
+
+  if (!groupsByRoot) {
+    return elements;
+  }
+
+  const active = getDeepActiveElement(doc);
+  const keptRadios = new Set<HTMLElement>();
+
+  for (const groupsByForm of groupsByRoot.values()) {
+    for (const groupsByName of groupsByForm.values()) {
+      for (const group of groupsByName.values()) {
+        const checked = group.find((radio) => radio.checked);
+        if (checked) {
+          keptRadios.add(checked);
+        } else if (active && group.includes(active as HTMLInputElement)) {
+          keptRadios.add(active as HTMLInputElement);
+        } else {
+          keptRadios.add(group[0]);
+        }
+      }
+    }
+  }
+
+  return elements.filter((el) => !isNamedRadioInput(el) || keptRadios.has(el));
+}
+
 function getFocusableElements(container: Element, doc: Document): HTMLElement[] {
   const win = doc.defaultView;
   const hiddenCache = new Map<Element, boolean>();
@@ -405,7 +572,7 @@ function getFocusableElements(container: Element, doc: Document): HTMLElement[] 
   const result: HTMLElement[] = [];
   const visited = new Set<Element>();
   collectFocusableElements(container.shadowRoot ?? container, win, result, visited, hiddenCache);
-  return result;
+  return collapseRadioGroups(result, doc);
 }
 
 function findInShadowRoots(root: Element | ShadowRoot, selector: string): Element | null {
@@ -480,6 +647,7 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
       }
     };
 
+    const trapToken = Symbol('focusTrap');
     let previouslyFocusedElement: HTMLElement | null = null;
     let addedTabindexContainer: Element | null = null;
 
@@ -532,11 +700,7 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
               : null
             : resolveElement(initialFocus);
 
-        if (
-          candidate &&
-          isFocusableElement(candidate) &&
-          !isSubtreeHidden(candidate, doc.defaultView)
-        ) {
+        if (candidate && isEligibleInitialFocus(candidate, doc.defaultView)) {
           candidate.focus();
           return;
         }
@@ -546,7 +710,7 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (!isActive()) {
+      if (!isActive() || !isTopActiveTrap(doc, trapToken)) {
         return;
       }
 
@@ -598,6 +762,7 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
       const activeEl = getDeepActiveElement(doc);
       previouslyFocusedElement = activeEl && isFocusableElement(activeEl) ? activeEl : null;
 
+      pushActiveTrap(doc, trapToken);
       runOutside(() => {
         doc.addEventListener('keydown', handleKeyDown);
       });
@@ -613,6 +778,7 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
         return;
       }
 
+      removeActiveTrap(doc, trapToken);
       doc.removeEventListener('keydown', handleKeyDown);
       isActive.set(false);
       cleanupContainerTabindex();
