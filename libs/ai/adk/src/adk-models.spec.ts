@@ -1172,5 +1172,160 @@ describe('@angular-helpers/ai/adk multi-model support', () => {
         contextUsage: 21,
       });
     });
+
+    it('translates chunk.reasoning into ADK thought parts and chunk.citations into groundingMetadata end-to-end', async () => {
+      const reasoningAndCitationDriver = defineAiProviderDriver({
+        id: 'reasoning-citations-test',
+        streamFormat: 'sse',
+        buildRequest(ctx) {
+          return {
+            url: ctx.config.baseUrl ?? 'https://example.test/v1/chat',
+            method: 'POST',
+            body: { stream: ctx.stream },
+          };
+        },
+        parseFrame(frame) {
+          if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
+            return null;
+          }
+          const rec = frame as Record<string, unknown>;
+          return {
+            ...(typeof rec['reasoning'] === 'string' ? { reasoning: rec['reasoning'] } : {}),
+            ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
+            ...(Array.isArray(rec['citations'])
+              ? {
+                  citations: rec['citations'] as Array<{
+                    title?: string;
+                    url?: string;
+                    snippet?: string;
+                    startIndex?: number;
+                    endIndex?: number;
+                  }>,
+                }
+              : {}),
+          };
+        },
+      });
+
+      const sseFrames = [
+        'data: {"reasoning":"Checking sources... "}\n\n',
+        'data: {"reasoning":"Verified."}\n\n',
+        'data: {"text":"Angular 22 supports signals.","citations":[{"url":"https://angular.dev/guide/signals","title":"Angular Signals","snippet":"Angular 22 supports signals.","startIndex":0,"endIndex":28},{"url":"https://angular.dev/guide/signals","title":"Angular Signals","snippet":"Angular 22 supports signals.","startIndex":0,"endIndex":28}]}\n\n',
+        'data: [DONE]\n\n',
+      ];
+
+      const model = createAdkWireModel(reasoningAndCitationDriver, {
+        model: 'custom/reasoner',
+        fetch: vi.fn(async () => makeStreamResponse(sseFrames)),
+      });
+
+      // Direct LlmResponse verification
+      const llmResponses = await collectResponses(
+        model.generateContentAsync(createLlmRequest(), true),
+      );
+      expect(llmResponses).toHaveLength(4);
+      expect(llmResponses[0]).toEqual({
+        content: { role: 'model', parts: [{ text: 'Checking sources... ', thought: true }] },
+        partial: true,
+      });
+      expect(llmResponses[1]).toEqual({
+        content: { role: 'model', parts: [{ text: 'Verified.', thought: true }] },
+        partial: true,
+      });
+      expect(llmResponses[2]).toEqual({
+        content: { role: 'model', parts: [{ text: 'Angular 22 supports signals.' }] },
+        partial: true,
+      });
+      expect(llmResponses[3]).toEqual({
+        content: {
+          role: 'model',
+          parts: [
+            { text: 'Checking sources... Verified.', thought: true },
+            { text: 'Angular 22 supports signals.' },
+          ],
+        },
+        partial: false,
+        turnComplete: true,
+        groundingMetadata: {
+          groundingChunks: [
+            {
+              web: {
+                uri: 'https://angular.dev/guide/signals',
+                title: 'Angular Signals',
+              },
+            },
+          ],
+          groundingSupports: [
+            {
+              segment: {
+                startIndex: 0,
+                endIndex: 28,
+                text: 'Angular 22 supports signals.',
+              },
+              groundingChunkIndices: [0],
+            },
+          ],
+        },
+      });
+
+      // End-to-end through LlmAgent -> InMemoryRunner -> createAdkWebHandler (streaming SSE)
+      const runner = new InMemoryRunner({
+        appName: 'wire-reasoning-citations-test',
+        agent: new LlmAgent({
+          name: 'grounded_agent',
+          model,
+          instruction: 'Cite sources.',
+        }),
+      });
+
+      const handler = createAdkWebHandler({
+        runner,
+        includeThoughts: true,
+      });
+
+      const sseRes = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'Tell me about signals.' }],
+            stream: true,
+            stateless: true,
+          }),
+        }),
+      );
+
+      expect(sseRes.status).toBe(200);
+      const rawSse = await sseRes.text();
+      const parsedFrames = rawSse
+        .split('\n\n')
+        .map((block) => block.trim())
+        .filter((block) => block.startsWith('data:') && block !== 'data: [DONE]')
+        .map((block) => JSON.parse(block.slice(5).trim()) as Record<string, unknown>);
+
+      // Thoughts must appear once per delta and NOT be duplicated on the final turn event
+      expect(parsedFrames.filter((f) => 'thought' in f)).toEqual([
+        { thought: 'Checking sources... ' },
+        { thought: 'Verified.' },
+      ]);
+      expect(parsedFrames.filter((f) => 'text' in f)).toEqual([
+        { text: 'Angular 22 supports signals.' },
+      ]);
+      expect(parsedFrames.filter((f) => 'citations' in f)).toEqual([
+        {
+          citations: [
+            {
+              id: 'grounding-0',
+              title: 'Angular Signals',
+              url: 'https://angular.dev/guide/signals',
+              snippet: 'Angular 22 supports signals.',
+              startIndex: 0,
+              endIndex: 28,
+              metadata: { source: 'web', chunkIndex: 0 },
+            },
+          ],
+        },
+      ]);
+    });
   });
 });

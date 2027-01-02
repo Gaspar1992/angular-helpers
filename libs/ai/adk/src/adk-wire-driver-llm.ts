@@ -1,5 +1,5 @@
 import { BaseLlm, type BaseLlmConnection, type LlmRequest, type LlmResponse } from '@google/adk';
-import type { AiToolCall } from '@angular-helpers/ai';
+import type { AiCitation, AiToolCall } from '@angular-helpers/ai';
 import {
   parseWireStream,
   type AiBaseHttpProviderConfig,
@@ -9,10 +9,12 @@ import {
 import {
   accumulateWireUsage,
   applyGenerationConfigToWireBody,
+  buildLlmGroundingMetadata,
   buildLlmUsageMetadata,
   translateLlmRequestToWireContext,
   type AdkPart,
 } from './adk-llm-translation';
+import { getAdkCitationDedupKey } from './adk-sse-translator';
 
 /** Constructor parameters for `AdkWireDriverLlm`. */
 export interface AdkWireDriverLlmParams<TConfig extends AiBaseHttpProviderConfig> {
@@ -240,8 +242,11 @@ export class AdkWireDriverLlm<
       this.driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
       (stream ? this.driver.streamFormat : 'json');
     let accumulatedText = '';
+    let accumulatedThought = '';
     let callSeq = 0;
     const collectedToolCalls: AiToolCall[] = [];
+    const collectedCitations: AiCitation[] = [];
+    const seenCitationKeys = new Set<string>();
     const pendingOpenAiCalls = new Map<number, PendingOpenAiToolCall>();
     const pendingAnthropicBlocks = new Map<number, PendingAnthropicToolBlock>();
     const usageState: {
@@ -312,17 +317,42 @@ export class AdkWireDriverLlm<
           }
         }
 
+        if (chunk.citations && chunk.citations.length > 0) {
+          for (const citation of chunk.citations) {
+            const key = getAdkCitationDedupKey(citation);
+            if (key.length > 0 && seenCitationKeys.has(key)) {
+              continue;
+            }
+            if (key.length > 0) {
+              seenCitationKeys.add(key);
+            }
+            collectedCitations.push(citation);
+          }
+        }
+
+        const partialParts: AdkPart[] = [];
+        if (chunk.reasoning && chunk.reasoning.length > 0) {
+          accumulatedThought += chunk.reasoning;
+          if (stream) {
+            partialParts.push({ text: chunk.reasoning, thought: true });
+          }
+        }
+
         if (chunk.text && chunk.text.length > 0) {
           accumulatedText += chunk.text;
           if (stream) {
-            yield {
-              content: {
-                role: 'model',
-                parts: [{ text: chunk.text }],
-              },
-              partial: true,
-            };
+            partialParts.push({ text: chunk.text });
           }
+        }
+
+        if (stream && partialParts.length > 0) {
+          yield {
+            content: {
+              role: 'model',
+              parts: partialParts,
+            },
+            partial: true,
+          };
         }
       }
     } catch (error: unknown) {
@@ -371,6 +401,9 @@ export class AdkWireDriverLlm<
     }
 
     const parts: AdkPart[] = [];
+    if (accumulatedThought.length > 0) {
+      parts.push({ text: accumulatedThought, thought: true });
+    }
     if (accumulatedText.length > 0) {
       parts.push({ text: accumulatedText });
     }
@@ -389,8 +422,9 @@ export class AdkWireDriverLlm<
       usageState.outputTokens,
       usageState.totalTokens,
     );
+    const groundingMetadata = buildLlmGroundingMetadata(collectedCitations);
 
-    if (parts.length === 0 && !usageMetadata) {
+    if (parts.length === 0 && !usageMetadata && !groundingMetadata) {
       yield {
         content: { role: 'model', parts: [] },
         partial: false,
@@ -404,6 +438,7 @@ export class AdkWireDriverLlm<
       partial: false,
       turnComplete: true,
       ...(usageMetadata ? { usageMetadata } : {}),
+      ...(groundingMetadata ? { groundingMetadata } : {}),
     };
   }
 
