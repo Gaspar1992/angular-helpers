@@ -8,7 +8,7 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
     description:
       'Executes regular expressions safely in a Web Worker to prevent ReDoS (Regular Expression Denial of Service) attacks. Provides timeout protection, complexity analysis, and safe mode enforcement.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/regex',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
     ssrSupport: 'ssr-noop',
@@ -34,7 +34,7 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { RegexSecurityService } from '@angular-helpers/security';
+import { RegexSecurityService } from '@angular-helpers/security/regex';
 
 @Component({
   selector: 'app-regex-security-demo',
@@ -75,7 +75,7 @@ This protects your main UI thread (preventing freezing and dropped frames at 60 
             language: 'ts',
             content: `import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RegexSecurityService } from '@angular-helpers/security';
+import { RegexSecurityService } from '@angular-helpers/security/regex';
 
 @Component({
   selector: 'app-secure-validator',
@@ -197,7 +197,7 @@ export class SecureValidatorComponent {
     description:
       'Fluent builder for constructing regular expressions with built-in security analysis. Supports method chaining for readable pattern construction. Obtain an instance via RegexSecurityService.builder().',
     scope: 'root',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/regex',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'ssr-safe',
@@ -302,7 +302,7 @@ export class SecureValidatorComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { RegexSecurityService } from '@angular-helpers/security';
+import { RegexSecurityService } from '@angular-helpers/security/regex';
 
 @Component({
   selector: 'app-regex-security-builder-demo',
@@ -329,7 +329,7 @@ export class PatternComponent {
     description:
       'Provides cryptographic operations using the Web Crypto API (SubtleCrypto). Supports hashing, AES-GCM encryption/decryption, key generation, key import/export, and secure random generation.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -433,7 +433,7 @@ export class PatternComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebCryptoService } from '@angular-helpers/security';
+import { WebCryptoService } from '@angular-helpers/security/crypto';
 
 @Component({
   selector: 'app-web-crypto-demo',
@@ -477,7 +477,7 @@ export class CryptoComponent {
     description:
       'Transparent AES-GCM encrypted storage on top of localStorage/sessionStorage. Supports ephemeral in-memory keys for single-session security or passphrase-derived keys via PBKDF2 for cross-session persistence.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API',
     ssrSupport: 'browser-only',
@@ -534,7 +534,7 @@ When called without arguments, clears the entire storage target.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { SecureStorageService } from '@angular-helpers/security';
+import { SecureStorageService } from '@angular-helpers/security/crypto';
 
 @Component({
   selector: 'app-secure-storage-demo',
@@ -575,7 +575,7 @@ export class UserSettingsComponent {
     description:
       'Structured input sanitization to defend against XSS, URL injection, and unsafe HTML. This is defense-in-depth and does NOT replace a Content Security Policy (CSP).',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/sanitization',
     requiresSecureContext: false,
     browserSupport: 'All browsers with DOMParser support',
     ssrSupport: 'browser-only',
@@ -633,7 +633,7 @@ Does NOT use \`eval\` or \`Function\` — uses JSON.parse only.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { InputSanitizerService } from '@angular-helpers/security';
+import { InputSanitizerService } from '@angular-helpers/security/sanitization';
 
 @Component({
   selector: 'app-input-sanitizer-demo',
@@ -674,7 +674,7 @@ export class CommentComponent {
     description:
       'Entropy-based password strength evaluation. All methods are synchronous and side-effect free — safely wrappable in Angular computed(). Detects sequences, repetitions, keyboard walks, and common passwords.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers (pure TypeScript, no external deps)',
     ssrSupport: 'ssr-safe',
@@ -694,7 +694,7 @@ Never throws — returns score 0 for empty or null-like input.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { PasswordStrengthService } from '@angular-helpers/security';
+import { PasswordStrengthService } from '@angular-helpers/security/auth';
 
 @Component({
   selector: 'app-password-strength-demo',
@@ -725,7 +725,7 @@ export class RegistrationComponent {
     description:
       'Client-side JWT decode and inspection utilities. Explicitly NON-verifying — signature validation must happen server-side. Use for reading expiration, extracting claims for UX, or detecting expired tokens to redirect to login.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     requiresSecureContext: false,
     browserSupport: 'All browsers (pure TypeScript, no external deps)',
     ssrSupport: 'ssr-safe',
@@ -765,7 +765,7 @@ or the token is malformed.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { JwtService } from '@angular-helpers/security';
+import { JwtService } from '@angular-helpers/security/auth';
 
 @Component({
   selector: 'app-jwt-demo',
@@ -793,7 +793,7 @@ export class SessionGuard {
     description:
       'Have I Been Pwned k-anonymity leaked-password check. Only the first 5 hex chars of the SHA-1 hash leave the browser; the full password is never transmitted. Fail-open on network errors.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API and fetch',
     ssrSupport: 'browser-only',
@@ -822,7 +822,7 @@ unsupported environments return \`{ leaked: false, error: 'unsupported' }\`.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { HibpService } from '@angular-helpers/security';
+import { HibpService } from '@angular-helpers/security/auth';
 
 @Component({
   selector: 'app-hibp-demo',
@@ -845,7 +845,7 @@ export class RegistrationComponent {
     description:
       'Double-submit CSRF token helper. Generates cryptographically secure tokens via WebCryptoService and persists them in the configured storage. Pair with withCsrfHeader() functional interceptor for automatic header injection.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'ssr-safe',
@@ -891,7 +891,7 @@ automatically — call  to save it.`,
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { CsrfService } from '@angular-helpers/security';
+import { CsrfService } from '@angular-helpers/security/auth';
 
 @Component({
   selector: 'app-csrf-demo',
@@ -917,7 +917,7 @@ export class CsrfDemoComponent {
     description:
       'Modular RFC 7636 OAuth 2.0 PKCE helper for browser SPAs. Generates high-entropy code_verifier and state tokens via WebCryptoService, derives S256 code_challenge digests, stores single-use state in sessionStorage, and pairs with injectOAuthPkce() and the origin-scoped withBearerToken() HTTP interceptor.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/auth',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API and sessionStorage',
     ssrSupport: 'ssr-safe',
@@ -1005,7 +1005,7 @@ export class OAuthPkceDemoComponent {
 }`,
     fnVersion: {
       name: 'injectOAuthPkce',
-      importPath: '@angular-helpers/security',
+      importPath: '@angular-helpers/security/auth',
       returnType: 'OAuthPkceRef',
       description:
         'Signal-first injection primitive wrapping OAuthPkceService. Exposes reactive isSupported, busy, authorizationUrl, callbackResult, and error signals along with createAuthorizationUrl(), consumeCallback(), and reset().',
@@ -1053,7 +1053,7 @@ export class OAuthPkceDemoComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectOAuthPkce } from '@angular-helpers/security';
+import { injectOAuthPkce } from '@angular-helpers/security/auth';
 
 @Component({
   selector: 'app-oauth-pkce-fn-demo',
@@ -1084,7 +1084,7 @@ export class OAuthPkceFnDemoComponent {
     description:
       'Client-side rate limiter with per-key policies. Supports token-bucket (smooth limiting with burst capacity) and sliding-window (strict max operations per time window). Signal-based state for reactive UIs.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/session',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'ssr-safe',
@@ -1140,7 +1140,7 @@ when \`key\` is omitted.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security';
+import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security/session';
 
 @Component({
   selector: 'app-rate-limiter-demo',
@@ -1376,7 +1376,7 @@ export class InjectSessionIdleDemoComponent {
     description:
       'Copies sensitive strings to the clipboard with verified automatic clearing. Mirrors password-manager behaviour: reads the clipboard before clearing and skips when the content no longer matches what was written, preventing clobbering of unrelated user copies.',
     scope: 'provided',
-    importPath: '@angular-helpers/security',
+    importPath: '@angular-helpers/security/crypto',
     requiresSecureContext: true,
     browserSupport: 'Browsers with navigator.clipboard (modern Chromium, Firefox, Safari)',
     ssrSupport: 'browser-only',
@@ -1421,7 +1421,7 @@ export class InjectSessionIdleDemoComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { SensitiveClipboardService } from '@angular-helpers/security';
+import { SensitiveClipboardService } from '@angular-helpers/security/crypto';
 
 @Component({
   selector: 'app-sensitive-clipboard-demo',

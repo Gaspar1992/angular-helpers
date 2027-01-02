@@ -1,6 +1,5 @@
 {
   "core": ["detectTransferables", "getGlobalWindow", "isPlatformBrowser", "isPlatformServer"],
-  "core/router": ["injectNavigationState", "injectRouteTitle"],
   "core/state": ["STATE_SOURCE"],
   "core/utils": [
     "WebSocketCorrelationManager",

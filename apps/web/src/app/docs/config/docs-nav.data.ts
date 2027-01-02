@@ -16,6 +16,7 @@ export interface NavItem {
   hasFn?: boolean;
   experimental?: boolean;
   since?: AngularVersion;
+  fnSince?: AngularVersion;
 }
 
 export interface NavSection {
@@ -50,14 +51,34 @@ export function getNavLibrariesForVersion(version: AngularVersion): readonly Lib
       sections: lib.sections
         .map((section) => ({
           ...section,
-          items: section.items.filter(
-            (item) => !item.experimental && item.since !== AngularVersion.v22,
-          ),
+          items: section.items
+            .filter((item) => !item.experimental && item.since !== AngularVersion.v22)
+            .map((item) =>
+              item.fnSince === AngularVersion.v22 ? { ...item, hasFn: false } : item,
+            ),
         }))
         .filter((section) => section.items.length > 0),
     })).filter((lib) => lib.sections.length > 0);
   }
   return DOCS_NAV_LIBRARIES;
+}
+
+export function getExcludedFnRoutesForVersion(version: AngularVersion): ReadonlySet<string> {
+  if (version !== AngularVersion.v21) {
+    return new Set();
+  }
+
+  const excluded = new Set<string>();
+  for (const lib of DOCS_NAV_LIBRARIES) {
+    for (const section of lib.sections) {
+      for (const item of section.items) {
+        if (item.fnSince === AngularVersion.v22) {
+          excluded.add(item.route);
+        }
+      }
+    }
+  }
+  return excluded;
 }
 
 export function getExcludedNavRoutesForVersion(version: AngularVersion): ReadonlySet<string> {

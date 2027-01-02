@@ -267,4 +267,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/openlayers/core',
     symbolKind: 'function',
   },
+  {
+    route: '/docs/openlayers/with-projections',
+    description:
+      'Composable OpenLayers feature factory from @angular-helpers/openlayers/core that registers custom proj4 coordinate projections and optional projection extents during Angular environment initialization.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/openlayers/core',
+    symbolKind: 'function',
+  },
 ];

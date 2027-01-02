@@ -229,6 +229,18 @@ export const CORE_NAV: LibraryNav = {
           since: AngularVersion.v22,
         },
         {
+          label: 'injectNavigationState',
+          route: '/docs/core/inject-navigation-state',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
+          label: 'injectRouteTitle',
+          route: '/docs/core/inject-route-title',
+          hasFn: true,
+          since: AngularVersion.v22,
+        },
+        {
           label: 'linkedQueryParam',
           route: '/docs/core/linked-query-param',
           hasFn: true,

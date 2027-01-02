@@ -8,7 +8,7 @@ export const BROWSER_WEB_APIS_MEDIA_DEVICE_SERVICES: ServiceDoc[] = [
     description:
       'Manages camera access via the MediaDevices API. Handles permission checks, stream lifecycle, and photo capture with typed constraints.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -75,7 +75,7 @@ export const BROWSER_WEB_APIS_MEDIA_DEVICE_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { CameraService } from '@angular-helpers/browser-web-apis';
+import { CameraService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-camera-demo',
@@ -106,7 +106,7 @@ export class PhotoComponent {
             name: 'avatar-capture.component.ts',
             language: 'ts',
             content: `import { Component, inject, signal, ViewChild, ElementRef, type OnInit, type OnDestroy } from '@angular/core';
-import { CameraService } from '@angular-helpers/browser-web-apis';
+import { CameraService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-avatar-capture',
@@ -224,7 +224,7 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     description:
       'Wraps the Geolocation API with typed Promises and Observables. Supports one-time position queries and continuous position watching with automatic cleanup.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -262,7 +262,7 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { GeolocationService } from '@angular-helpers/browser-web-apis';
+import { GeolocationService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-geolocation-demo',
@@ -284,7 +284,7 @@ export class MapComponent {
 }`,
     fnVersion: {
       name: 'injectGeolocation',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'GeolocationRef',
       description:
         'Provides reactive geolocation via signals. Tracks position, errors, and watch state with automatic cleanup on component destroy.',
@@ -311,7 +311,7 @@ export class MapComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectGeolocation } from '@angular-helpers/browser-web-apis';
+import { injectGeolocation } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-geolocation-fn-demo',
@@ -330,7 +330,7 @@ export class MapComponent {
     description:
       'Enumerates and manages media input/output devices (cameras, microphones, speakers). Provides reactive device change detection.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -389,7 +389,7 @@ export class MapComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { MediaDevicesService } from '@angular-helpers/browser-web-apis';
+import { MediaDevicesService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-media-devices-demo',
@@ -412,7 +412,7 @@ export class DeviceSelectorComponent {
     description:
       'Wraps the MediaRecorder API for recording audio and video from a MediaStream. Provides start, pause, resume, and stop controls with Observable state and data streams.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (14.1+) · Edge ✓',
     ssrSupport: 'browser-only',
@@ -477,7 +477,7 @@ export class DeviceSelectorComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
+import { MediaRecorderService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-media-recorder-demo',
@@ -508,7 +508,7 @@ export class RecorderComponent {
     description:
       'Triggers haptic feedback patterns via the Vibration API. Includes built-in presets for common interactions (success, error, notification, double-tap).',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/system',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓ (mobile-focused)',
     ssrSupport: 'browser-only',
@@ -559,7 +559,7 @@ export class RecorderComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { VibrationService } from '@angular-helpers/browser-web-apis';
+import { VibrationService } from '@angular-helpers/browser-web-apis/system';
 
 @Component({
   selector: 'app-vibration-demo',
@@ -639,7 +639,7 @@ export class HapticButtonComponent {
     description:
       'Text-to-speech via the Web Speech Synthesis API. Supports voice selection, language, pitch, rate, and volume. Exposes speaking state as an Observable.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -690,7 +690,7 @@ export class HapticButtonComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
+import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-speech-synthesis-demo',
@@ -719,7 +719,7 @@ export class VoiceComponent {
     description:
       'Detects user idle state and screen lock status using the Idle Detection API. Useful for auto-logout, presence indicators, or pausing resource-intensive tasks.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -745,7 +745,7 @@ Note: You must call requestPermission() and be granted access before starting.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
+import { IdleDetectorService } from '@angular-helpers/browser-web-apis/experimental';
 
 @Component({
   selector: 'app-idle-detector-demo',
@@ -811,7 +811,7 @@ export class PresenceComponent {
     description:
       'Provides access to the EyeDropper API for picking colors from anywhere on the screen. Opens a system color picker that returns the selected color in sRGB hex format.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -826,7 +826,7 @@ export class PresenceComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { EyeDropperService } from '@angular-helpers/browser-web-apis';
+import { EyeDropperService } from '@angular-helpers/browser-web-apis/experimental';
 
 @Component({
   selector: 'app-eye-dropper-demo',
@@ -920,7 +920,7 @@ export class ScannerComponent {
     description:
       'Manages Web Audio API contexts, nodes, and audio processing. Supports oscillators, gain control, analysers for visualization, audio decoding, and playback.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
@@ -1003,7 +1003,7 @@ should copy the buffers or pass \`{ clone: true }\`.`,
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { WebAudioService } from '@angular-helpers/browser-web-apis';
+import { WebAudioService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-web-audio-demo',
@@ -1031,7 +1031,7 @@ export class ToneComponent {
     description:
       'Provides access to the Gamepad API for reading game controller input. Supports connection events, polling for button/axis state, and listing connected gamepads.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
     ssrSupport: 'browser-only',
@@ -1072,7 +1072,7 @@ export class ToneComponent {
       },
     ],
     example: `import { Component, inject } from '@angular/core';
-import { GamepadService } from '@angular-helpers/browser-web-apis';
+import { GamepadService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-gamepad-demo',
@@ -1091,7 +1091,7 @@ export class GameInputComponent {
 }`,
     fnVersion: {
       name: 'injectGamepad',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/sensors',
       returnType: 'GamepadRef',
       description:
         'Polls a gamepad and exposes its state as reactive signals. Automatically starts polling and cleans up on destroy.',
@@ -1118,7 +1118,7 @@ export class GameInputComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectGamepad } from '@angular-helpers/browser-web-apis';
+import { injectGamepad } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-gamepad-fn-demo',
@@ -1377,7 +1377,7 @@ export class NfcComponent {
     description:
       'Provides reactive access to the DeviceMotionEvent API for accelerometer and gyroscope motion data with iOS permission support.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
@@ -1405,7 +1405,7 @@ export class NfcComponent {
     ],
     example: `import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DeviceMotionService } from '@angular-helpers/browser-web-apis';
+import { DeviceMotionService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-device-motion-demo',
@@ -1434,7 +1434,7 @@ export class DeviceMotionDemoComponent {
     description:
       'Provides reactive access to the DeviceOrientationEvent API for compass heading and physical device tilt (alpha, beta, gamma).',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/sensors',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
@@ -1462,7 +1462,7 @@ export class DeviceMotionDemoComponent {
     ],
     example: `import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DeviceOrientationService } from '@angular-helpers/browser-web-apis';
+import { DeviceOrientationService } from '@angular-helpers/browser-web-apis/sensors';
 
 @Component({
   selector: 'app-device-orientation-demo',
@@ -1491,7 +1491,7 @@ export class DeviceOrientationDemoComponent {
     description:
       'Wraps the Web Speech Recognition API with reactive transcript streams and lifecycle-safe cleanup.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ · Edge ✓',
     category: 'media-device',
@@ -1518,7 +1518,7 @@ export class DeviceOrientationDemoComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { SpeechRecognitionService } from '@angular-helpers/browser-web-apis';
+import { SpeechRecognitionService } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-speech-recognition-demo',
@@ -1552,7 +1552,7 @@ export class SpeechRecognitionDemoComponent {
     description:
       'Provides typed Angular integration for the WebHID API to connect and communicate with Human Interface Devices.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/hardware',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
@@ -1617,7 +1617,7 @@ export class SpeechRecognitionDemoComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { WebHidService } from '@angular-helpers/browser-web-apis';
+import { WebHidService } from '@angular-helpers/browser-web-apis/hardware';
 
 @Component({
   selector: 'app-web-hid-demo',
@@ -1645,7 +1645,7 @@ export class WebHidDemoComponent {
     description:
       'Provides typed Angular integration for the Web Serial API to open, read, and write to serial ports.',
     scope: 'provided',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/hardware',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
@@ -1698,7 +1698,7 @@ export class WebHidDemoComponent {
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { WebSerialService } from '@angular-helpers/browser-web-apis';
+import { WebSerialService } from '@angular-helpers/browser-web-apis/hardware';
 
 @Component({
   selector: 'app-web-serial-demo',
@@ -1726,7 +1726,7 @@ export class WebSerialDemoComponent {
     apiName: 'injectUserMedia',
     description: `Signal-driven \`navigator.mediaDevices.getUserMedia()\` primitive with reactive \`MaybeSignal<MediaStreamConstraints>\` auto-switching, stale async guards, SSR safety, and automatic \`DestroyRef\` track cleanup.`,
     scope: 'injection-context',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'media-device',
@@ -1749,7 +1749,7 @@ export class WebSerialDemoComponent {
     ],
     fnVersion: {
       name: 'injectUserMedia',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/media',
       returnType: 'UserMediaRef',
       description:
         'Zero-config reactive getUserMedia primitive with automatic constraint switching and DestroyRef cleanup.',
@@ -1781,7 +1781,7 @@ export class WebSerialDemoComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectUserMedia } from '@angular-helpers/browser-web-apis';
+import { injectUserMedia } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-user-media-fn-demo',
@@ -1796,7 +1796,7 @@ export class UserMediaFnDemoComponent {
 }`,
     },
     example: `import { Component, signal } from '@angular/core';
-import { injectUserMedia } from '@angular-helpers/browser-web-apis';
+import { injectUserMedia } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-user-media-demo',
@@ -1819,7 +1819,7 @@ export class UserMediaDemoComponent {
     apiName: 'injectDisplayMedia',
     description: `Signal-driven \`navigator.mediaDevices.getDisplayMedia()\` primitive for screen, window, and tab capture with per-track \`ended\` listeners, SSR safety, and automatic \`DestroyRef\` cleanup.`,
     scope: 'injection-context',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'media-device',
@@ -1842,7 +1842,7 @@ export class UserMediaDemoComponent {
     ],
     fnVersion: {
       name: 'injectDisplayMedia',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/media',
       returnType: 'DisplayMediaRef',
       description:
         'Zero-config reactive getDisplayMedia primitive with browser stop-sharing synchronization and DestroyRef cleanup.',
@@ -1874,7 +1874,7 @@ export class UserMediaDemoComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectDisplayMedia } from '@angular-helpers/browser-web-apis';
+import { injectDisplayMedia } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-display-media-fn-demo',
@@ -1889,7 +1889,7 @@ export class DisplayMediaFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectDisplayMedia } from '@angular-helpers/browser-web-apis';
+import { injectDisplayMedia } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-display-media-demo',
@@ -1911,7 +1911,7 @@ export class DisplayMediaDemoComponent {
     apiName: 'injectMediaDevicesList',
     description: `Signal-driven reactive media device enumeration primitive exposing filtered camera, microphone, and speaker signals, permission-aware label hydration, \`devicechange\` subscription, and \`DestroyRef\` cleanup.`,
     scope: 'injection-context',
-    importPath: '@angular-helpers/browser-web-apis',
+    importPath: '@angular-helpers/browser-web-apis/media',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'media-device',
@@ -1934,7 +1934,7 @@ export class DisplayMediaDemoComponent {
     ],
     fnVersion: {
       name: 'injectMediaDevicesList',
-      importPath: '@angular-helpers/browser-web-apis',
+      importPath: '@angular-helpers/browser-web-apis/media',
       returnType: 'MediaDevicesListRef',
       description:
         'Zero-config reactive media device list with filtered videoInputs, audioInputs, audioOutputs, and permission hydration.',
@@ -1973,7 +1973,7 @@ export class DisplayMediaDemoComponent {
         },
       ],
       example: `import { Component } from '@angular/core';
-import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis';
+import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-media-devices-list-fn-demo',
@@ -1988,7 +1988,7 @@ export class MediaDevicesListFnDemoComponent {
 }`,
     },
     example: `import { Component } from '@angular/core';
-import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis';
+import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis/media';
 
 @Component({
   selector: 'app-media-devices-list-demo',
