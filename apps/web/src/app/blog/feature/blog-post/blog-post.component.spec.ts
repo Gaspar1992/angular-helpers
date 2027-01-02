@@ -16,6 +16,7 @@ import { SearchService, type SearchResult } from '../../../core/services/search.
 import { BlogPostComponent } from './blog-post.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
 import * as relatedPostsUtils from '../../utils/related-posts';
+import * as resolveRelatedPackageUtils from '../../utils/resolve-related-package';
 
 const MOCK_SUGGESTIONS: SearchResult[] = [
   {
@@ -1387,8 +1388,13 @@ describe('BlogPostComponent', () => {
     ).toBeNull();
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
+    const tryInstallHeading = tryInstallSection?.querySelector('#try-install-heading');
+    expect(tryInstallHeading?.textContent?.trim()).toBe('Núcleo y primitivas');
     const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
-    expect(taglineParagraph?.getAttribute('lang')).toBe('en');
+    expect(taglineParagraph?.textContent?.trim()).toBe(
+      'Utilidades de contexto de inyección, pools de workers y detección de plataforma SSR.',
+    );
+    expect(taglineParagraph?.getAttribute('lang')).toBeNull();
 
     const shareSection = el.querySelector('section app-share-actions')?.closest('section');
     expect(shareSection?.getAttribute('lang')).toBeNull();
@@ -1511,6 +1517,12 @@ describe('BlogPostComponent', () => {
     ).toBeNull();
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
+    expect(tryInstallSection?.querySelector('#try-install-heading')?.textContent?.trim()).toBe(
+      'AI Utilities',
+    );
+    expect(tryInstallSection?.querySelector('#try-install-heading + p')?.textContent?.trim()).toBe(
+      'Browser-native Prompt API, streaming providers, W3C tasks, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
+    );
     expect(
       tryInstallSection?.querySelector('#try-install-heading + p')?.getAttribute('lang'),
     ).toBeNull();
@@ -1535,6 +1547,82 @@ describe('BlogPostComponent', () => {
         item.post.lang === 'es' ? 'es' : null,
       );
     });
+  });
+
+  it('renders localized Spanish AI package title and tagline without lang="en" on Spanish AI posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'ai-rag-reasoning-ssr-and-indexeddb-threads-es',
+        title: 'RAG, razonamiento, SSR e hilos en IndexedDB con IA en Angular',
+        publishedAt: '2026-12-25',
+        package: 'ai',
+        tags: ['ai', 'angular', 'signals'],
+        excerpt: 'Construye flujos de IA con Angular Signals.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(tryInstallSection?.querySelector('#try-install-heading')?.textContent?.trim()).toBe(
+      'Utilidades de IA',
+    );
+    const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
+    expect(taglineParagraph?.textContent?.trim()).toBe(
+      'Prompt API nativa del navegador, proveedores en streaming, tareas W3C, Google ADK SSR, formularios con IA, harness de testing y WebMCP para Angular 22.',
+    );
+    expect(taglineParagraph?.getAttribute('lang')).toBeNull();
+  });
+
+  it('falls back to English package title and tagline with lang="en" on Spanish posts when no Spanish localization exists', () => {
+    const spy = vi.spyOn(resolveRelatedPackageUtils, 'resolveRelatedPackage').mockReturnValue({
+      icon: '🧩',
+      name: 'future-pkg',
+      title: 'Future Package',
+      npmPackage: '@angular-helpers/future-pkg',
+      tagline: 'English-only fallback tagline for an unlocalized package.',
+      description: 'Future package description.',
+      highlights: [],
+      highlightsLabel: 'Features',
+      installCmd: 'ng add @angular-helpers/future-pkg',
+      docsLink: '/docs/future-pkg',
+      demoLink: null,
+      badge: null,
+      promise: 'lightweight',
+    });
+
+    try {
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        meta: {
+          slug: 'future-pkg-intro-es',
+          title: 'Introducción a Future Package',
+          publishedAt: '2026-12-25',
+          package: 'future-pkg',
+          tags: ['angular'],
+          excerpt: 'Resumen en español.',
+          lang: 'es',
+        },
+      });
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+      expect(tryInstallSection?.querySelector('#try-install-heading')?.textContent?.trim()).toBe(
+        'Future Package',
+      );
+      const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
+      expect(taglineParagraph?.textContent?.trim()).toBe(
+        'English-only fallback tagline for an unlocalized package.',
+      );
+      expect(taglineParagraph?.getAttribute('lang')).toBe('en');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('memoizes tagLinks across repeated checks and filters empty or whitespace-only tags', () => {

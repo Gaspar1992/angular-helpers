@@ -215,7 +215,7 @@ test.describe('Accessibility Audits — Core, Docs, Blog & Demo Routes (WCAG 2.2
     expect(scanResults.violations, 'Violations on /es').toEqual([]);
   });
 
-  test('Spanish blog post should inherit lang="es", mark English tagline with lang="en", localize release badges, and have no a11y violations', async ({
+  test('Spanish blog post should inherit lang="es", localize install card copy and release badges, and have no a11y violations', async ({
     page,
   }) => {
     const route = '/blog/ai-browser-native-prompt-api-and-webmcp-es';
@@ -231,9 +231,10 @@ test.describe('Accessibility Audits — Core, Docs, Blog & Demo Routes (WCAG 2.2
 
     const tryInstallSection = page.locator('section[aria-labelledby="try-install-heading"]');
     await expect(tryInstallSection).not.toHaveAttribute('lang', /.*/);
-    await expect(tryInstallSection.locator('#try-install-heading + p')).toHaveAttribute(
+    await expect(tryInstallSection.locator('#try-install-heading')).toHaveText('Utilidades de IA');
+    await expect(tryInstallSection.locator('#try-install-heading + p')).not.toHaveAttribute(
       'lang',
-      'en',
+      /.*/,
     );
 
     const continueSection = page.locator('section[aria-labelledby="continue-reading-heading"]');

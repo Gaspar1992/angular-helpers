@@ -28,6 +28,7 @@ import { LocaleService } from '../../../core/services/locale.service';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
+import { ES_PACKAGES } from '../../../es/es-packages.data';
 import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
@@ -398,6 +399,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                 class="mt-14 p-6 sm:p-8 rounded-2xl bg-base-200 border border-border-subtle"
               >
                 @if (relatedPackage(); as pkg) {
+                  @let card = relatedPackageCard();
                   <div class="flex flex-col gap-5">
                     <div class="flex flex-col gap-1.5">
                       <span class="text-[11px] font-black uppercase tracking-[0.18em] text-primary">
@@ -407,13 +409,13 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                         id="try-install-heading"
                         class="text-xl sm:text-2xl font-black text-base-content tracking-tight m-0"
                       >
-                        {{ pkg.title ?? pkg.npmPackage }}
+                        {{ card?.title ?? pkg.title ?? pkg.npmPackage }}
                       </h2>
                       <p
-                        [attr.lang]="isSpanishPost() ? 'en' : null"
+                        [attr.lang]="card?.isEnglishFallback ? 'en' : null"
                         class="text-sm text-text-muted m-0"
                       >
-                        {{ pkg.tagline }}
+                        {{ card?.tagline ?? pkg.tagline }}
                       </p>
                     </div>
 
@@ -831,6 +833,38 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly relatedPackageCard = computed<{
+    readonly title: string;
+    readonly tagline: string;
+    readonly isEnglishFallback: boolean;
+  } | null>(() => {
+    const pkg = this.relatedPackage();
+    if (!pkg) return null;
+
+    if (!this.isSpanishPost()) {
+      return {
+        title: pkg.title ?? pkg.npmPackage,
+        tagline: pkg.tagline,
+        isEnglishFallback: false,
+      };
+    }
+
+    const localized = ES_PACKAGES.find((entry) => entry.name === pkg.name);
+    if (localized?.isLocalized) {
+      return {
+        title: localized.title,
+        tagline: localized.tagline,
+        isEnglishFallback: false,
+      };
+    }
+
+    return {
+      title: pkg.title ?? pkg.npmPackage,
+      tagline: pkg.tagline,
+      isEnglishFallback: true,
+    };
+  });
 
   readonly installReleaseChannel = computed<ReleaseChannel>(() => {
     const pkg = this.relatedPackage();
