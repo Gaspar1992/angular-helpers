@@ -19,6 +19,21 @@ export {
   type TestingConfigUpdate,
 } from './queries';
 export { screen, type Screen } from './screen';
+export {
+  createEvent,
+  fireEvent,
+  type CreateEventFunction,
+  type CreateEventMethods,
+  type CreateEventObject,
+  type FireEventFunction,
+  type FireEventInit,
+  type FireEventInitMap,
+  type FireEventMethods,
+  type FireEventObject,
+  type FireEventTarget,
+  type FireEventTargetProperties,
+  type FireEventType,
+} from './fire-event';
 export * from './user-event';
 export * from './render';
 export * from './wait-for';

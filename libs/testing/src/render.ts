@@ -25,6 +25,7 @@ import {
   type MetadataOverride,
 } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { registerMountedFixture } from './mounted-fixtures.internal';
 import { prettyDOM } from './pretty-dom';
 import {
   createQueries,
@@ -845,6 +846,8 @@ export async function render<T = Record<string, unknown>>(
       hostChangeDetectorRef.markForCheck();
     };
 
+    registerMountedFixture(fixture, templateOptions.detectInitialChanges !== false);
+
     return new RenderResult(
       fixture,
       componentInstance,
@@ -1037,6 +1040,8 @@ export async function render<T = Record<string, unknown>>(
   ) {
     await applyInitialDeferBlockStates(fixture, componentOptions.deferBlockStates);
   }
+
+  registerMountedFixture(fixture, componentOptions.detectInitialChanges !== false);
 
   return new RenderResult(
     fixture,

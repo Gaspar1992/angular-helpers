@@ -51,7 +51,26 @@ export interface MutationSignalOptions<
   ) => void;
 }
 
-export interface MutationSignal<TInput, TResult, TError = unknown> {
+export interface MutationCallOptions<
+  TResult,
+  TError = unknown,
+  TInput = unknown,
+  TContext = unknown,
+> {
+  /** Optional callback invoked when this mutation call resolves. */
+  onSuccess?: (value: TResult, input: TInput, context: TContext | undefined) => void;
+  /** Optional callback invoked when this mutation call rejects. */
+  onError?: (error: TError, input: TInput, context: TContext | undefined) => void;
+  /** Optional callback invoked when this mutation call settles. */
+  onSettled?: (
+    value: TResult | undefined,
+    error: TError | undefined,
+    input: TInput,
+    context: TContext | undefined,
+  ) => void;
+}
+
+export interface MutationSignal<TInput, TResult, TError = unknown, TContext = unknown> {
   /** Current lifecycle status of the mutation. */
   readonly status: Signal<MutationStatus>;
   /** Whether the latest mutation is currently in flight. */
@@ -60,9 +79,13 @@ export interface MutationSignal<TInput, TResult, TError = unknown> {
   readonly value: Signal<TResult | undefined>;
   /** Error thrown by the latest failed mutation, if any. */
   readonly error: Signal<TError | undefined>;
+  /** Input passed to the latest mutation call, or `undefined` before any call or after `reset()`. */
+  readonly variables: Signal<TInput | undefined>;
   /** Triggers the async mutation and returns the resolved result or `undefined` if failed/stale. */
   readonly mutate: (
-    ...args: TInput extends void ? [input?: TInput] : [input: TInput]
+    ...args: TInput extends void
+      ? [input?: TInput, options?: MutationCallOptions<TResult, TError, TInput, TContext>]
+      : [input: TInput, options?: MutationCallOptions<TResult, TError, TInput, TContext>]
   ) => Promise<TResult | undefined>;
   /** Cancels tracking of any in-flight mutation and resets state to idle. */
   readonly reset: () => void;
@@ -111,7 +134,7 @@ function awaitWithAbort<T>(
 
 /**
  * Wraps an imperative async `Promise` workflow with reactive Angular signals (`status`,
- * `isPending`, `value`, `error`) and automatic race-condition protection.
+ * `isPending`, `value`, `error`, `variables`) and automatic race-condition protection.
  *
  * Each `mutate()` invocation receives an optional `{ signal }` (`AbortSignal`) as its second
  * argument. Superseded in-flight requests and requests settling after `DestroyRef` teardown
@@ -123,7 +146,7 @@ function awaitWithAbort<T>(
 export function mutationSignal<TInput, TResult, TError = unknown, TContext = unknown>(
   mutationFn: (input: TInput, context: MutationContext) => Promise<TResult>,
   options?: MutationSignalOptions<TResult, TError, TInput, TContext>,
-): MutationSignal<TInput, TResult, TError> {
+): MutationSignal<TInput, TResult, TError, TContext> {
   const injector = options?.injector;
   const browserOnly = options?.browserOnly ?? false;
   if (!injector) {
@@ -146,6 +169,7 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
     options?.equal ? { equal: options.equal } : undefined,
   );
   const errorSig = signal<TError | undefined>(undefined);
+  const variablesSig = signal<TInput | undefined>(undefined);
   const isPending = computed(() => statusSig() === 'pending');
 
   let currentRequestId = 0;
@@ -209,19 +233,30 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
     }
   };
 
-  const mutate = async (input?: TInput): Promise<TResult | undefined> => {
+  const mutate = async (
+    input?: TInput,
+    callOptions?: MutationCallOptions<TResult, TError, TInput, TContext>,
+  ): Promise<TResult | undefined> => {
     if (isDestroyed || (browserOnly && !platform.isBrowser)) {
       return undefined;
     }
+
+    const onCallSuccess = callOptions?.onSuccess;
+    const onCallError = callOptions?.onError;
+    const onCallSettled = callOptions?.onSettled;
 
     abortActive();
     const requestId = ++currentRequestId;
     const controller = new AbortController();
     activeController = controller;
+    const isCallActive = (): boolean =>
+      !isDestroyed && requestId === currentRequestId && !controller.signal.aborted;
+
+    const typedInput = input as TInput;
+    variablesSig.set(typedInput);
     statusSig.set('pending');
     errorSig.set(undefined);
 
-    const typedInput = input as TInput;
     let rollbackContext: TContext | undefined;
 
     if (options?.onMutate) {
@@ -240,7 +275,7 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
         if (activeController === controller) {
           activeController = null;
         }
-        if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+        if (!isCallActive()) {
           return undefined;
         }
 
@@ -248,11 +283,19 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
         errorSig.set(typedError);
         statusSig.set('error');
         invokeError(typedError, typedInput, undefined);
-        invokeSettled(undefined, typedError, typedInput, undefined);
+        if (isCallActive()) {
+          onCallError?.(typedError, typedInput, undefined);
+        }
+        if (isCallActive()) {
+          invokeSettled(undefined, typedError, typedInput, undefined);
+        }
+        if (isCallActive()) {
+          onCallSettled?.(undefined, typedError, typedInput, undefined);
+        }
         return undefined;
       }
 
-      if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+      if (!isCallActive()) {
         return undefined;
       }
     }
@@ -262,20 +305,28 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
       if (activeController === controller) {
         activeController = null;
       }
-      if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+      if (!isCallActive()) {
         return undefined;
       }
 
       valueSig.set(result);
       statusSig.set('success');
       invokeSuccess(result, typedInput, rollbackContext);
-      invokeSettled(result, undefined, typedInput, rollbackContext);
+      if (isCallActive()) {
+        onCallSuccess?.(result, typedInput, rollbackContext);
+      }
+      if (isCallActive()) {
+        invokeSettled(result, undefined, typedInput, rollbackContext);
+      }
+      if (isCallActive()) {
+        onCallSettled?.(result, undefined, typedInput, rollbackContext);
+      }
       return result;
     } catch (err) {
       if (activeController === controller) {
         activeController = null;
       }
-      if (isDestroyed || requestId !== currentRequestId || controller.signal.aborted) {
+      if (!isCallActive()) {
         return undefined;
       }
 
@@ -283,7 +334,15 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
       errorSig.set(typedError);
       statusSig.set('error');
       invokeError(typedError, typedInput, rollbackContext);
-      invokeSettled(undefined, typedError, typedInput, rollbackContext);
+      if (isCallActive()) {
+        onCallError?.(typedError, typedInput, rollbackContext);
+      }
+      if (isCallActive()) {
+        invokeSettled(undefined, typedError, typedInput, rollbackContext);
+      }
+      if (isCallActive()) {
+        onCallSettled?.(undefined, typedError, typedInput, rollbackContext);
+      }
       return undefined;
     }
   };
@@ -294,6 +353,7 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
     statusSig.set('idle');
     valueSig.set(options?.initialValue);
     errorSig.set(undefined);
+    variablesSig.set(undefined);
   };
 
   return {
@@ -301,7 +361,8 @@ export function mutationSignal<TInput, TResult, TError = unknown, TContext = unk
     isPending,
     value: valueSig.asReadonly(),
     error: errorSig.asReadonly(),
-    mutate: mutate as MutationSignal<TInput, TResult, TError>['mutate'],
+    variables: variablesSig.asReadonly(),
+    mutate: mutate as MutationSignal<TInput, TResult, TError, TContext>['mutate'],
     reset,
   };
 }
