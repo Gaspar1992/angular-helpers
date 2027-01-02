@@ -331,6 +331,18 @@ describe('apps/web/project.json Nx cache inputs', () => {
         'libs/browser-web-apis/ng-package.json',
         'apps/web/src/app/docs/data/core.data.ts',
       ],
+      'generate-schematics-preview': [
+        'scripts/generate-schematics-preview.ts',
+        'scripts/lib/format-with-oxfmt.ts',
+        'scripts/lib/schematics-require-validator.mjs',
+        'libs/schematics/src/utils/versions.ts',
+        'libs/schematics/src/ng-add/schema.json',
+        'libs/schematics/src/api-service/index.ts',
+        'libs/schematics/src/api-service/schema.json',
+        'libs/schematics/src/signal-store/schema.json',
+        'libs/browser-web-apis/package.json',
+        'libs/core/package.json',
+      ],
       'build-workers': [...webDocGeneratorDependencies],
       build: [
         'vite.config.ts',
