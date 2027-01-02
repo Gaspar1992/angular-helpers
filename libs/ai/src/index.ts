@@ -127,15 +127,21 @@ export type {
   StandardSchemaV1Result,
   StandardSchemaV1SuccessResult,
   StandardSchemaV1Types,
-} from './utils/ai-schema';
+} from '@angular-helpers/ai/utils';
 
+export {
+  createAbortErrorFromReason,
+  createAbortErrorFromSignal,
+  isAbortError,
+  sleepWithAbort,
+} from './utils/abort-utils';
 export {
   AiSchemaValidationError,
   isStandardSchema,
   resolveJsonSchemaConstraint,
   validateAiSchema,
   validateJsonSchema,
-} from './utils/ai-schema';
+} from '@angular-helpers/ai/utils';
 export {
   aiAvailabilityRank,
   buildAiProbeAvailabilityOptions,
@@ -173,7 +179,11 @@ export {
   normalizeAiAvailability,
   normalizeAiSamplingMode,
 } from './adapters/built-in-prompt.adapter';
-export { wrapAiProvider } from './utils/ai-middleware';
+export {
+  wrapAiProvider,
+  resolveDiAiInterceptors as ɵresolveDiAiInterceptors,
+} from './utils/ai-middleware';
+export { invokeInContext as ɵinvokeInContext } from './utils/ai-interceptors';
 export { createAiTelemetryMiddleware } from './utils/ai-telemetry-middleware';
 export {
   createAiTelemetryInterceptor,
@@ -232,3 +242,14 @@ export { injectStructuredObject } from './fns/inject-structured-object';
 export { aiResource } from './fns/ai-resource';
 export { injectAiAgent } from './fns/inject-ai-agent';
 export { exposeSignalAsTool, provideAiTools, registerAiTool } from './fns/tool-lifecycle';
+export {
+  fnv1aHex as ɵfnv1aHex,
+  injectAiSsrContext as ɵinjectAiSsrContext,
+  isPlainJsonSerializable as ɵisPlainJsonSerializable,
+  readTransferStateOnce as ɵreadTransferStateOnce,
+  resolveTransferStateKey as ɵresolveTransferStateKey,
+  runAiSsrTask as ɵrunAiSsrTask,
+  type AiSsrContext as ɵAiSsrContext,
+  type AiSsrContextOptions as ɵAiSsrContextOptions,
+  type RunAiSsrTaskOptions as ɵRunAiSsrTaskOptions,
+} from './utils/ai-ssr-helpers';

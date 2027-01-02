@@ -24,7 +24,8 @@ import {
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
 import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
-import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { isAbortError } from '../utils/abort-utils';
+import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const defaultGenerateId = createFallbackIdGenerator('ai-msg-');

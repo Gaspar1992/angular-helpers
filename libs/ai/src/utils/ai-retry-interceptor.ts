@@ -1,8 +1,6 @@
 import type { AiInterceptorFn, AiInterceptorRequest } from '../models/ai.types';
+import { createAbortErrorFromReason, isAbortError, sleepWithAbort } from './abort-utils';
 import {
-  abortableSleep,
-  createAbortError,
-  isAbortError,
   isAsyncIterableValue,
   isStreamingAiOperation,
   isThenableValue,
@@ -191,7 +189,7 @@ export function createAiRetryInterceptor(options: AiRetryInterceptorOptions = {}
   const backoffFactor = Math.max(1, options.backoffFactor ?? DEFAULT_BACKOFF_FACTOR);
   const jitter = options.jitter ?? false;
   const random = options.random ?? Math.random;
-  const sleep = options.sleep ?? abortableSleep;
+  const sleep = options.sleep ?? sleepWithAbort;
 
   const canRetry = (error: unknown, attempt: number, request: AiInterceptorRequest): boolean => {
     if (request.signal?.aborted || isAbortError(error)) {
@@ -208,7 +206,7 @@ export function createAiRetryInterceptor(options: AiRetryInterceptorOptions = {}
       return (async (): Promise<unknown> => {
         for (let attempt = 0; ; attempt += 1) {
           if (request.signal?.aborted) {
-            throw createAbortError(request.signal.reason);
+            throw createAbortErrorFromReason(request.signal.reason);
           }
           try {
             return await Promise.resolve().then(() => next(request));
@@ -243,7 +241,7 @@ export function createAiRetryInterceptor(options: AiRetryInterceptorOptions = {}
       async *[Symbol.asyncIterator](): AsyncIterator<unknown> {
         for (let attempt = 0; ; attempt += 1) {
           if (request.signal?.aborted) {
-            throw createAbortError(request.signal.reason);
+            throw createAbortErrorFromReason(request.signal.reason);
           }
 
           let hasYielded = false;
@@ -263,7 +261,7 @@ export function createAiRetryInterceptor(options: AiRetryInterceptorOptions = {}
             iterator = resolved[Symbol.asyncIterator]();
             while (true) {
               if (request.signal?.aborted) {
-                throw createAbortError(request.signal.reason);
+                throw createAbortErrorFromReason(request.signal.reason);
               }
               const step = await iterator.next();
               if (step.done) {

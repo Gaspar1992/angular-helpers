@@ -17,7 +17,7 @@ import {
   withRoutingPolicy,
   withToolRegistry,
 } from '../providers/ai.providers';
-import { AiSchemaValidationError } from '../utils/ai-schema';
+import { AiSchemaValidationError } from '@angular-helpers/ai/utils';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { injectLanguageModel } from './inject-language-model';
 

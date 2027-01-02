@@ -35,44 +35,6 @@ export function isThenableValue(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-/** @internal */
-export function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const message =
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The AI operation was aborted.';
-  const error = new Error(message);
-  error.name = 'AbortError';
-  return error;
-}
-
-/** @internal */
-export function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === 'AbortError' || error.name === 'DOMException');
-}
-
-/** @internal */
-export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) {
-    return Promise.reject(createAbortError(signal.reason));
-  }
-  if (ms <= 0) {
-    return Promise.resolve();
-  }
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = (): void => {
-      clearTimeout(timer);
-      reject(createAbortError(signal?.reason));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function isToolTurnInput(input: AiInterceptorRequest['input']): input is AiToolTurnInput {
   return (
     typeof input === 'object' &&
