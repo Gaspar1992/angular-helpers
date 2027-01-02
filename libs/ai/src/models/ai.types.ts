@@ -607,6 +607,8 @@ export interface LanguageModelHandle {
   readonly downloadProgress: Signal<number | null>;
   readonly isGenerating: Signal<boolean>;
   readonly text: Signal<string>;
+  readonly reasoning: Signal<string>;
+  readonly citations: Signal<readonly AiCitation[]>;
   readonly error: Signal<unknown>;
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
@@ -892,6 +894,8 @@ export interface AiStructuredObjectHandle<T> {
   readonly object: Signal<DeepPartial<T> | undefined>;
   readonly isLoading: Signal<boolean>;
   readonly status: Signal<AiStructuredObjectStatus>;
+  readonly reasoning: Signal<string>;
+  readonly citations: Signal<readonly AiCitation[]>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly availabilitySettled?: Signal<boolean>;
@@ -982,6 +986,8 @@ export interface AiResourceHandle<T> {
   readonly partialValue: Signal<DeepPartial<T> | undefined>;
   readonly status: Signal<AiResourceStatus>;
   readonly isLoading: Signal<boolean>;
+  readonly reasoning: Signal<string>;
+  readonly citations: Signal<readonly AiCitation[]>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;

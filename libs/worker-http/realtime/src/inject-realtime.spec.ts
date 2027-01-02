@@ -202,18 +202,28 @@ describe('injectWorkerSse & injectWorkerWebSocket', () => {
       expect(sharedWorker.postedMessages.some((m) => m['type'] === 'close-sse')).toBe(true);
       expect(sharedWorker.terminateSpy).not.toHaveBeenCalled();
 
-      // 3. Existing MessagePort
+      // 3. Existing MessagePort with authenticated POST SSE config
       const port = new FakeMessagePort();
       const portInjector = createEnvironmentInjector([], parentInjector);
       const portRef = injectWorkerSse(
         port as unknown as MessagePort,
-        { url: '/events-port' },
+        {
+          url: '/events-port',
+          method: 'POST',
+          headers: { Authorization: 'Bearer token' },
+          body: { channel: 'alerts' },
+          withCredentials: true,
+        },
         { injector: portInjector },
       );
       expect(port.startSpy).toHaveBeenCalledTimes(1);
       expect(port.postedMessages[0]).toMatchObject({
         type: 'connect-sse',
         url: '/events-port',
+        method: 'POST',
+        headers: { Authorization: 'Bearer token' },
+        body: { channel: 'alerts' },
+        withCredentials: true,
       });
       portInjector.destroy();
       expect(portRef.status().state).toBe('closed');

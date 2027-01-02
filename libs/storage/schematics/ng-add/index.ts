@@ -51,7 +51,10 @@ export function ngAdd(options: Schema = {}): Rule {
         '  1. Use injectStorageSignal() or injectStorageResource() in your components and services',
       );
       context.logger.info(
-        '  2. Configure passphrase or workerFactory inside provideStorage({ ... }) if using encryption or workers',
+        '  2. Configure provideStorage(withCrypto(passphrase), withToon(), withWorker(...)) as needed',
+      );
+      context.logger.info(
+        '  3. In your Web Worker, call attachStorageWorker(withWorkerCrypto(), withWorkerToon()) for encryption/TOON, or bare attachStorageWorker() for a minimal JSON worker',
       );
 
       return tree;

@@ -43,6 +43,19 @@ export {
 } from './inject-route-title';
 export type { RouteScope } from './router-signal.internal';
 export {
+  injectIsActiveRoute,
+  type ActiveRouteTarget,
+  type ActiveRouteTargetInput,
+  type InjectIsActiveRouteOptions,
+} from './inject-is-active-route';
+export {
+  injectBreadcrumbs,
+  type BreadcrumbItem,
+  type BreadcrumbLabelResolver,
+  type BreadcrumbRootItem,
+  type InjectBreadcrumbsOptions,
+} from './inject-breadcrumbs';
+export {
   LINKED_QUERY_PARAM_CONFIG,
   linkedQueryParam,
   paramToBoolean,

@@ -38,6 +38,7 @@ import {
   createAiSessionControllerFromDeps,
   isAbortError,
 } from '../utils/ai-session-controller';
+import { createAiTurnMetadata } from '../utils/ai-turn-metadata';
 
 interface HandleDependencies {
   readonly options: LanguageModelOptions;
@@ -65,6 +66,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   const error = signal<unknown>(null);
   const { contextUsage, contextWindow, lastTurnUsage, cumulativeUsage, syncContextMetrics } =
     createContextMetrics();
+  const turnMetadata = createAiTurnMetadata();
   const contextOverflow = signal(false);
 
   let activeAbortController: AbortController | null = null;
@@ -123,6 +125,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
       abortActiveRequest();
       detachOverflowListener();
       syncContextMetrics(null);
+      turnMetadata.reset();
       contextOverflow.set(false);
     },
   });
@@ -151,6 +154,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     text.set('');
     error.set(null);
     syncContextMetrics(null);
+    turnMetadata.reset();
     contextOverflow.set(false);
   }
 
@@ -180,6 +184,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
 
     error.set(null);
+    turnMetadata.reset();
     isGenerating.set(true);
     activeAbortController?.abort();
     const requestController = new AbortController();
@@ -192,7 +197,10 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
         throw createAbortError(requestController.signal);
       }
 
-      const result = await session.prompt(input, { signal: requestController.signal });
+      const promptOptions = turnMetadata.createPromptOptions(requestController.signal, () =>
+        isCurrentRequest(requestController),
+      );
+      const result = await session.prompt(input, promptOptions);
       if (isCurrentRequest(requestController)) {
         text.set(result);
       }
@@ -205,6 +213,9 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     } finally {
       if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
+        if (isCurrentRequest(requestController)) {
+          turnMetadata.syncFromSession(session);
+        }
       }
       if (activeAbortController === requestController) {
         activeAbortController = null;
@@ -220,6 +231,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
 
     error.set(null);
     text.set('');
+    turnMetadata.reset();
     isGenerating.set(true);
     activeAbortController?.abort();
     const requestController = new AbortController();
@@ -232,10 +244,11 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
         throw createAbortError(requestController.signal);
       }
 
+      const promptOptions = turnMetadata.createPromptOptions(requestController.signal, () =>
+        isCurrentRequest(requestController),
+      );
       let accumulated = '';
-      for await (const chunk of session.promptStreaming(input, {
-        signal: requestController.signal,
-      })) {
+      for await (const chunk of session.promptStreaming(input, promptOptions)) {
         if (!isCurrentRequest(requestController)) {
           break;
         }
@@ -251,6 +264,9 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     } finally {
       if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
+        if (isCurrentRequest(requestController)) {
+          turnMetadata.syncFromSession(session);
+        }
       }
       if (activeAbortController === requestController) {
         activeAbortController = null;
@@ -268,6 +284,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
 
     error.set(null);
+    turnMetadata.reset();
     isGenerating.set(true);
     activeAbortController?.abort();
     const requestController = new AbortController();
@@ -281,9 +298,12 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
       }
 
       const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
+      const promptOptions = turnMetadata.createPromptOptions(requestController.signal, () =>
+        isCurrentRequest(requestController),
+      );
       const rawResult = await session.promptStructured<
         [T] extends [never] ? InferAiSchema<Schema> : T
-      >(input, jsonConstraint, { signal: requestController.signal });
+      >(input, jsonConstraint, promptOptions);
 
       if (!isCurrentRequest(requestController)) {
         throw createAbortError(requestController.signal);
@@ -301,6 +321,9 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     } finally {
       if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
+        if (isCurrentRequest(requestController)) {
+          turnMetadata.syncFromSession(session);
+        }
       }
       if (activeAbortController === requestController) {
         activeAbortController = null;
@@ -387,6 +410,8 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     downloadProgress: controller.downloadProgress,
     isGenerating: isGenerating.asReadonly(),
     text: text.asReadonly(),
+    reasoning: turnMetadata.reasoning,
+    citations: turnMetadata.citations,
     error: error.asReadonly(),
     contextUsage,
     contextWindow,

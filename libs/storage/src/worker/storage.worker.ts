@@ -1,4 +1,8 @@
 /// <reference lib="webworker" />
-import { attachStorageWorker } from '@angular-helpers/storage/worker';
+import {
+  attachStorageWorker,
+  withWorkerCrypto,
+  withWorkerToon,
+} from '@angular-helpers/storage/worker';
 
-attachStorageWorker();
+attachStorageWorker(withWorkerCrypto(), withWorkerToon());

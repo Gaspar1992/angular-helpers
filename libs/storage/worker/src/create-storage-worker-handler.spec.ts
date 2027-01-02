@@ -7,6 +7,7 @@ import {
 } from './create-storage-worker-handler';
 import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import { decrypt, encrypt } from './utils/crypto.utils';
+import { withWorkerCrypto, withWorkerSerializer, withWorkerToon } from './worker-features';
 
 describe('createStorageWorkerHandler', () => {
   let posted: Array<{ message: unknown; transfer?: Transferable[] }>;
@@ -864,5 +865,255 @@ describe('createStorageWorkerHandler', () => {
     expect(store.size).toBe(0);
 
     handler.dispose();
+  });
+
+  describe('composable worker features and diagnostics', () => {
+    function stubInMemoryIndexedDB(): Map<string, string> {
+      const store = new Map<string, string>();
+      const mockDB = {
+        objectStoreNames: { contains: vi.fn().mockReturnValue(true) },
+        transaction: vi.fn().mockReturnValue({
+          objectStore: vi.fn().mockReturnValue({
+            put: vi.fn((val: string, key: string) => {
+              const req: { onsuccess: (() => void) | null } = { onsuccess: null };
+              setTimeout(() => {
+                store.set(key, val);
+                req.onsuccess?.();
+              }, 0);
+              return req;
+            }),
+            get: vi.fn((key: string) => {
+              const req: { result: string | undefined; onsuccess: (() => void) | null } = {
+                result: store.get(key),
+                onsuccess: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+          }),
+        }),
+        close: vi.fn(),
+      };
+
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: { result: typeof mockDB; onsuccess: (() => void) | null } = {
+            result: mockDB,
+            onsuccess: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      return store;
+    }
+
+    it('handles encrypted and TOON read/write operations with attachStorageWorker(withWorkerCrypto(), withWorkerToon())', async () => {
+      vi.stubGlobal('BroadcastChannel', undefined);
+      const store = stubInMemoryIndexedDB();
+
+      const globalPosted: Array<{ message: unknown; transfer?: Transferable[] }> = [];
+      const origOnMessage = (globalThis as unknown as StorageWorkerScope).onmessage;
+      const origPostMessage = (globalThis as unknown as StorageWorkerScope).postMessage;
+
+      try {
+        (globalThis as unknown as StorageWorkerScope).postMessage = (message, transfer) => {
+          globalPosted.push({ message, transfer });
+        };
+
+        const handler = attachStorageWorker(withWorkerCrypto(), withWorkerToon());
+        expect((globalThis as unknown as StorageWorkerScope).onmessage).toBe(handler.handleMessage);
+
+        await handler.handleMessage({
+          data: {
+            type: 'write',
+            requestId: 'r-enc-toon-w',
+            key: 'profile',
+            payload: { user: 'Ada', roles: ['admin', 'editor'] },
+            options: { encrypt: true, passphrase: 'worker-secret-passphrase', serializer: 'toon' },
+          },
+        } as MessageEvent<WorkerStorageRequest>);
+
+        expect(globalPosted[0]?.message).toEqual({
+          type: 'response',
+          requestId: 'r-enc-toon-w',
+        });
+        const storedRaw = store.get('profile');
+        expect(typeof storedRaw).toBe('string');
+        expect(storedRaw).not.toContain('Ada');
+
+        await handler.handleMessage({
+          data: {
+            type: 'read',
+            requestId: 'r-enc-toon-r',
+            key: 'profile',
+            options: { encrypt: true, passphrase: 'worker-secret-passphrase', serializer: 'toon' },
+          },
+        } as MessageEvent<WorkerStorageRequest>);
+
+        expect(globalPosted[1]?.message).toEqual({
+          type: 'response',
+          requestId: 'r-enc-toon-r',
+          payload: { user: 'Ada', roles: ['admin', 'editor'] },
+        });
+
+        handler.dispose();
+        expect((globalThis as unknown as StorageWorkerScope).onmessage).toBeNull();
+      } finally {
+        (globalThis as unknown as StorageWorkerScope).onmessage = origOnMessage;
+        (globalThis as unknown as StorageWorkerScope).postMessage = origPostMessage;
+      }
+    });
+
+    it('rejects encrypt: true, serializer: "toon", and unregistered serializers on bare attachStorageWorker() with worker-specific diagnostics', async () => {
+      vi.stubGlobal('BroadcastChannel', undefined);
+      stubInMemoryIndexedDB();
+
+      const handler = attachStorageWorker({ scope });
+
+      await handler.handleMessage({
+        data: {
+          type: 'write',
+          requestId: 'r-no-crypto-w',
+          key: 'k1',
+          payload: { secret: true },
+          options: { encrypt: true, passphrase: 'pw' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[0]?.message).toEqual({
+        type: 'error',
+        requestId: 'r-no-crypto-w',
+        error:
+          '[IndexedDBTransport] Encryption requested (encrypt: true), but withWorkerCrypto() was not provided in attachStorageWorker(...).',
+      });
+
+      await handler.handleMessage({
+        data: {
+          type: 'read',
+          requestId: 'r-no-crypto-r',
+          key: 'k1',
+          options: { encrypt: true, passphrase: 'pw' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[1]?.message).toEqual({
+        type: 'error',
+        requestId: 'r-no-crypto-r',
+        error:
+          '[IndexedDBTransport] Encryption requested (encrypt: true), but withWorkerCrypto() was not provided in attachStorageWorker(...).',
+      });
+
+      await handler.handleMessage({
+        data: {
+          type: 'write',
+          requestId: 'r-no-toon-w',
+          key: 'k2',
+          payload: { compact: true },
+          options: { serializer: 'toon' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[2]?.message).toEqual({
+        type: 'error',
+        requestId: 'r-no-toon-w',
+        error:
+          '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withWorkerToon() was not provided in attachStorageWorker(...).',
+      });
+
+      await handler.handleMessage({
+        data: {
+          type: 'read',
+          requestId: 'r-no-custom-r',
+          key: 'k3',
+          options: { serializer: 'superjson' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[3]?.message).toEqual({
+        type: 'error',
+        requestId: 'r-no-custom-r',
+        error:
+          '[IndexedDBTransport] Serializer "superjson" is not registered. Provide withWorkerSerializer(...) in attachStorageWorker(...).',
+      });
+
+      handler.dispose();
+    });
+
+    it('supports withWorkerSerializer() and combining StorageWorkerHandlerOptions with StorageWorkerFeature arguments', async () => {
+      vi.stubGlobal('BroadcastChannel', undefined);
+      const store = stubInMemoryIndexedDB();
+
+      const customSerializer = {
+        name: 'custom-yaml',
+        serialize: vi.fn(<T>(data: T) => `yaml:${JSON.stringify(data)}`),
+        deserialize: vi.fn(<T>(text: string) => JSON.parse(text.replace(/^yaml:/, '')) as T),
+      };
+
+      const handler = attachStorageWorker(
+        {
+          scope,
+          resolveOptions: (opts) => ({ ...opts, dbName: 'combined-db' }),
+        },
+        withWorkerCrypto(),
+        withWorkerToon(),
+        withWorkerSerializer(customSerializer),
+      );
+
+      await handler.handleMessage({
+        data: {
+          type: 'write',
+          requestId: 'r-comb-custom-w',
+          key: 'doc',
+          payload: { title: 'Spec' },
+          options: { serializer: 'custom-yaml' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(store.get('doc')).toBe('yaml:{"title":"Spec"}');
+
+      await handler.handleMessage({
+        data: {
+          type: 'read',
+          requestId: 'r-comb-custom-r',
+          key: 'doc',
+          options: { serializer: 'custom-yaml' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[1]?.message).toEqual({
+        type: 'response',
+        requestId: 'r-comb-custom-r',
+        payload: { title: 'Spec' },
+      });
+
+      await handler.handleMessage({
+        data: {
+          type: 'write',
+          requestId: 'r-comb-enc-w',
+          key: 'secret-doc',
+          payload: { classified: 42 },
+          options: { encrypt: true, passphrase: 'pw', serializer: 'toon' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      await handler.handleMessage({
+        data: {
+          type: 'read',
+          requestId: 'r-comb-enc-r',
+          key: 'secret-doc',
+          options: { encrypt: true, passphrase: 'pw', serializer: 'toon' },
+        },
+      } as MessageEvent<WorkerStorageRequest>);
+
+      expect(posted[3]?.message).toEqual({
+        type: 'response',
+        requestId: 'r-comb-enc-r',
+        payload: { classified: 42 },
+      });
+
+      handler.dispose();
+    });
   });
 });

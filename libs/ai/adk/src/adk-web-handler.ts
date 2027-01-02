@@ -5,7 +5,7 @@ import {
   type Event,
   type RunConfig,
 } from '@google/adk';
-import type { AiToolCall } from '@angular-helpers/ai';
+import type { AiCitation, AiToolCall } from '@angular-helpers/ai';
 import {
   AdkRequestValidationError,
   buildAdkUserContent,
@@ -17,6 +17,7 @@ import {
   ADK_SSE_DONE_FRAME,
   createAdkStreamTranslationState,
   formatSseDataFrame,
+  getAdkCitationDedupKey,
   translateAdkEventToFrames,
 } from './adk-sse-translator';
 import type {
@@ -389,6 +390,9 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       const iterator = createEventStream();
       const translationState = createAdkStreamTranslationState();
       let text = '';
+      let thought = '';
+      const citations: AiCitation[] = [];
+      const seenCitationKeys = new Set<string>();
       const toolCalls: AiToolCall[] = [];
       const toolResults: AdkSseToolResult[] = [];
       let usage: AdkSseUsage | undefined;
@@ -408,6 +412,21 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
             }
             if (frame.text) {
               text += frame.text;
+            }
+            if (frame.thought) {
+              thought += frame.thought;
+            }
+            if (frame.citations && frame.citations.length > 0) {
+              for (const citation of frame.citations) {
+                const key = getAdkCitationDedupKey(citation);
+                if (key.length > 0 && seenCitationKeys.has(key)) {
+                  continue;
+                }
+                if (key.length > 0) {
+                  seenCitationKeys.add(key);
+                }
+                citations.push(citation);
+              }
             }
             if (frame.toolCalls && frame.toolCalls.length > 0) {
               toolCalls.push(...frame.toolCalls);
@@ -438,6 +457,8 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       return new Response(
         JSON.stringify({
           text,
+          ...(thought.length > 0 ? { thought } : {}),
+          ...(citations.length > 0 ? { citations } : {}),
           ...(toolCalls.length > 0 ? { toolCalls } : {}),
           ...(toolResults.length > 0 ? { toolResults } : {}),
           ...(usage ? { usage } : {}),

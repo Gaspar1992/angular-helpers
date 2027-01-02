@@ -2,15 +2,14 @@ import type {
   AiChatMessage,
   AiCitation,
   AiFinishReason,
+  AiPromptMessage,
   AiProvider,
-  AiSession,
-  AiSessionOptions,
   AiToolCall,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type {
-  AiWireDriver,
+  AiWireChunk,
   AiWireStreamError,
   AiWireToolCallDelta,
   AiWireUsage,
@@ -228,6 +227,256 @@ function extractResponsesReasoningText(entry: Record<string, unknown>): string {
   return parts.join('');
 }
 
+const OPENAI_RESPONSES_SESSION_STATE = Symbol('openAiResponsesSessionState');
+
+interface OpenAiResponsesSessionState {
+  readonly [OPENAI_RESPONSES_SESSION_STATE]: true;
+  lastResponseId: string | undefined;
+  syncedMessageCount: number;
+  lastExplicitPreviousResponseId: string | undefined;
+  pendingSyncedMessageCount: number | undefined;
+  pendingExplicitPreviousResponseId: string | undefined;
+}
+
+function createOpenAiResponsesSessionState(): OpenAiResponsesSessionState {
+  return {
+    [OPENAI_RESPONSES_SESSION_STATE]: true,
+    lastResponseId: undefined,
+    syncedMessageCount: 0,
+    lastExplicitPreviousResponseId: undefined,
+    pendingSyncedMessageCount: undefined,
+    pendingExplicitPreviousResponseId: undefined,
+  };
+}
+
+function isOpenAiResponsesSessionState(value: unknown): value is OpenAiResponsesSessionState {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    OPENAI_RESPONSES_SESSION_STATE in value &&
+    (value as { [OPENAI_RESPONSES_SESSION_STATE]?: unknown })[OPENAI_RESPONSES_SESSION_STATE] ===
+      true
+  );
+}
+
+function normalizeResponseId(value: string | undefined): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+function parseResponsesFrame(
+  frame: string | Record<string, unknown>,
+  config: OpenAiResponsesProviderConfig,
+): AiWireChunk | null {
+  if (typeof frame === 'string') {
+    return null;
+  }
+
+  let eventType: string | undefined =
+    typeof frame['event'] === 'string' ? frame['event'] : undefined;
+  let payload: Record<string, unknown>;
+  if ('data' in frame && isPlainRecord(frame['data'])) {
+    payload = frame['data'];
+  } else if (eventType === 'error' && typeof frame['data'] === 'string') {
+    return {
+      error: parseResponsesError(frame['data']),
+      finishReason: 'error',
+    };
+  } else {
+    payload = frame;
+  }
+
+  if (!eventType && typeof payload['type'] === 'string') {
+    eventType = payload['type'];
+  }
+
+  if (eventType === 'response.failed' || eventType === 'error') {
+    const responseObj = isPlainRecord(payload['response']) ? payload['response'] : undefined;
+    const rawError = responseObj?.['error'] ?? payload['error'] ?? payload;
+    return {
+      error: parseResponsesError(rawError),
+      finishReason: 'error',
+    };
+  }
+
+  if (eventType === 'response.output_text.delta') {
+    const delta = payload['delta'];
+    return typeof delta === 'string' && delta.length > 0 ? { text: delta } : null;
+  }
+
+  if (eventType === 'response.function_call_arguments.delta') {
+    const delta = payload['delta'];
+    if (typeof delta !== 'string' || delta.length === 0) {
+      return null;
+    }
+    const index =
+      typeof payload['output_index'] === 'number'
+        ? payload['output_index']
+        : typeof payload['index'] === 'number'
+          ? payload['index']
+          : 0;
+    const id =
+      typeof payload['call_id'] === 'string' && payload['call_id'].length > 0
+        ? payload['call_id']
+        : typeof payload['item_id'] === 'string' && payload['item_id'].length > 0
+          ? payload['item_id']
+          : typeof payload['id'] === 'string' && payload['id'].length > 0
+            ? payload['id']
+            : undefined;
+    const name =
+      typeof payload['name'] === 'string' && payload['name'].length > 0
+        ? payload['name']
+        : undefined;
+    const toolCallDelta: AiWireToolCallDelta = {
+      index,
+      ...(id !== undefined ? { id } : {}),
+      ...(name !== undefined ? { name } : {}),
+      argumentsDelta: delta,
+    };
+    return { toolCallDeltas: [toolCallDelta] };
+  }
+
+  if (
+    eventType === 'response.reasoning_summary_text.delta' ||
+    eventType === 'response.reasoning_text.delta' ||
+    eventType === 'response.reasoning.delta'
+  ) {
+    const delta = payload['delta'];
+    return typeof delta === 'string' && delta.length > 0 ? { reasoning: delta } : null;
+  }
+
+  if (eventType === 'response.output_text.annotation.added') {
+    const citation = parseResponsesAnnotation(payload['annotation']);
+    return citation ? { citations: [citation] } : null;
+  }
+
+  if (eventType === 'response.output_item.done') {
+    const call = parseFunctionCallItem(payload['item']);
+    return call ? { toolCalls: [call] } : null;
+  }
+
+  if (eventType === 'response.completed' || eventType === 'response.incomplete') {
+    const responseObj = isPlainRecord(payload['response']) ? payload['response'] : undefined;
+    if (responseObj?.['status'] === 'failed') {
+      return {
+        error: parseResponsesError(responseObj['error'] ?? responseObj),
+        finishReason: 'error',
+      };
+    }
+    const usage = parseResponsesUsage(
+      responseObj?.['usage'] ?? payload['usage'],
+      config.contextWindow,
+    );
+    const isIncomplete =
+      eventType === 'response.incomplete' || responseObj?.['status'] === 'incomplete';
+    const finishReason: AiFinishReason = isIncomplete
+      ? mapResponsesIncompleteReason(
+          responseObj?.['incomplete_details'] ?? payload['incomplete_details'],
+        )
+      : hasOutputFunctionCall(responseObj?.['output'] ?? payload['output'])
+        ? 'tool-calls'
+        : 'stop';
+    const responseId = !isIncomplete
+      ? (extractResponseId(responseObj) ?? extractResponseId(payload))
+      : undefined;
+    return {
+      ...(usage !== undefined ? { usage } : {}),
+      finishReason,
+      ...(responseId !== undefined ? { responseId } : {}),
+    };
+  }
+
+  if (eventType && eventType.startsWith('response.')) {
+    return null;
+  }
+
+  if (
+    payload['status'] === 'failed' ||
+    (payload['error'] !== undefined && payload['error'] !== null)
+  ) {
+    return {
+      error: parseResponsesError(payload['error'] ?? payload),
+      finishReason: 'error',
+    };
+  }
+
+  const textParts: string[] = [];
+  const reasoningParts: string[] = [];
+  const citations: AiCitation[] = [];
+  const toolCalls: AiToolCall[] = [];
+
+  if (Array.isArray(payload['output'])) {
+    for (const entry of payload['output']) {
+      if (!isPlainRecord(entry)) {
+        continue;
+      }
+      if (entry['type'] === 'function_call') {
+        const call = parseFunctionCallItem(entry);
+        if (call) {
+          toolCalls.push(call);
+        }
+      } else if (entry['type'] === 'reasoning') {
+        const reasoningText = extractResponsesReasoningText(entry);
+        if (reasoningText.length > 0) {
+          reasoningParts.push(reasoningText);
+        }
+      } else if (entry['type'] === 'message' && Array.isArray(entry['content'])) {
+        for (const part of entry['content']) {
+          if (!isPlainRecord(part)) {
+            continue;
+          }
+          if (
+            (part['type'] === 'output_text' || part['type'] === 'text') &&
+            typeof part['text'] === 'string' &&
+            part['text'].length > 0
+          ) {
+            textParts.push(part['text']);
+          }
+          if (Array.isArray(part['annotations'])) {
+            for (const rawAnnotation of part['annotations']) {
+              const parsed = parseResponsesAnnotation(rawAnnotation);
+              if (parsed) {
+                citations.push(parsed);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (
+    textParts.length === 0 &&
+    typeof payload['output_text'] === 'string' &&
+    payload['output_text'].length > 0
+  ) {
+    textParts.push(payload['output_text']);
+  }
+
+  const text = textParts.length > 0 ? textParts.join('') : undefined;
+  const reasoning = reasoningParts.length > 0 ? reasoningParts.join('') : undefined;
+  const usage = parseResponsesUsage(payload['usage'], config.contextWindow);
+  const rawStatus = typeof payload['status'] === 'string' ? payload['status'] : undefined;
+  let finishReason: AiFinishReason | undefined;
+  if (rawStatus === 'completed') {
+    finishReason = toolCalls.length > 0 ? 'tool-calls' : 'stop';
+  } else if (rawStatus === 'incomplete' || isPlainRecord(payload['incomplete_details'])) {
+    finishReason = mapResponsesIncompleteReason(payload['incomplete_details']);
+  } else if (rawStatus === 'cancelled') {
+    finishReason = 'other';
+  }
+  const responseId = extractResponseId(payload);
+
+  const chunk = buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
+  if (!chunk && responseId === undefined) {
+    return null;
+  }
+
+  return {
+    ...chunk,
+    ...(responseId !== undefined ? { responseId } : {}),
+  };
+}
+
 /**
  * Protocol driver for the OpenAI Responses API (`/v1/responses`) supporting
  * event-typed SSE streaming (`response.output_text.delta`, `response.output_item.done`,
@@ -237,7 +486,34 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
   id: 'openai-responses',
   streamFormat: 'sse-events',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
+  createSessionState(config) {
+    if (config.autoChainResponses !== true) {
+      return undefined;
+    }
+    return createOpenAiResponsesSessionState();
+  },
+  cloneSessionState(state) {
+    if (!isOpenAiResponsesSessionState(state)) {
+      return undefined;
+    }
+    return {
+      [OPENAI_RESPONSES_SESSION_STATE]: true,
+      lastResponseId: state.lastResponseId,
+      syncedMessageCount: state.syncedMessageCount,
+      lastExplicitPreviousResponseId: state.lastExplicitPreviousResponseId,
+      pendingSyncedMessageCount: undefined,
+      pendingExplicitPreviousResponseId: undefined,
+    };
+  },
+  buildRequest({
+    config,
+    messages,
+    chatMessages,
+    tools,
+    responseConstraint,
+    stream,
+    sessionState,
+  }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
     const instructionParts: string[] = [];
 
@@ -245,39 +521,101 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
       instructionParts.push(config.instructions);
     }
 
-    let input: Record<string, unknown>[];
+    const explicitPreviousResponseId = normalizeResponseId(
+      typeof config.previousResponseId === 'function'
+        ? config.previousResponseId()
+        : config.previousResponseId,
+    );
+
+    const chainState =
+      config.autoChainResponses === true && isOpenAiResponsesSessionState(sessionState)
+        ? sessionState
+        : undefined;
+
+    let nonSystemChatMessages: AiChatMessage[] | undefined;
+    let nonSystemMessages: AiPromptMessage[] | undefined;
+
     if (chatMessages) {
-      input = serializeResponsesChatMessages(chatMessages, instructionParts);
-    } else {
-      input = [];
-      for (const msg of messages) {
-        const text = promptInputToText(msg);
+      nonSystemChatMessages = [];
+      for (const msg of chatMessages) {
         if (msg.role === 'system') {
+          if (msg.content.trim().length > 0) {
+            instructionParts.push(msg.content);
+          }
+        } else {
+          nonSystemChatMessages.push(msg);
+        }
+      }
+    } else {
+      nonSystemMessages = [];
+      for (const msg of messages) {
+        if (msg.role === 'system') {
+          const text = promptInputToText(msg);
           if (text.trim().length > 0) {
             instructionParts.push(text);
           }
         } else {
-          input.push({
-            role: msg.role === 'assistant' ? 'assistant' : 'user',
-            content: text,
-          });
+          nonSystemMessages.push(msg);
         }
       }
     }
 
-    const previousResponseId =
-      typeof config.previousResponseId === 'function'
-        ? config.previousResponseId()
-        : config.previousResponseId;
+    const nonSystemCount = nonSystemChatMessages
+      ? nonSystemChatMessages.length
+      : nonSystemMessages!.length;
+
+    let previousResponseId = explicitPreviousResponseId;
+    let sliceStart = 0;
+
+    if (chainState) {
+      const historyShrunk = nonSystemCount < chainState.syncedMessageCount;
+      const explicitOverrideActive = explicitPreviousResponseId !== undefined;
+      const explicitOverrideChanged =
+        explicitPreviousResponseId !== chainState.lastExplicitPreviousResponseId;
+
+      if (explicitOverrideActive) {
+        previousResponseId = explicitPreviousResponseId;
+        if (
+          !historyShrunk &&
+          !explicitOverrideChanged &&
+          explicitPreviousResponseId === chainState.lastResponseId &&
+          chainState.syncedMessageCount > 0
+        ) {
+          sliceStart = chainState.syncedMessageCount;
+        }
+      } else if (!historyShrunk && chainState.lastResponseId !== undefined) {
+        previousResponseId = chainState.lastResponseId;
+        if (chainState.syncedMessageCount > 0) {
+          sliceStart = chainState.syncedMessageCount;
+        }
+      } else {
+        previousResponseId = undefined;
+      }
+
+      chainState.pendingSyncedMessageCount = nonSystemCount + 1;
+      chainState.pendingExplicitPreviousResponseId = explicitPreviousResponseId;
+    }
+
+    let input: Record<string, unknown>[];
+    if (nonSystemChatMessages) {
+      const deltaChatMessages =
+        sliceStart > 0 ? nonSystemChatMessages.slice(sliceStart) : nonSystemChatMessages;
+      input = serializeResponsesChatMessages(deltaChatMessages, instructionParts);
+    } else {
+      const deltaMessages =
+        sliceStart > 0 ? nonSystemMessages!.slice(sliceStart) : nonSystemMessages!;
+      input = deltaMessages.map((msg) => ({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: promptInputToText(msg),
+      }));
+    }
 
     const body: Record<string, unknown> = {
       model: config.model,
       input,
       stream,
       ...(instructionParts.length > 0 ? { instructions: instructionParts.join('\n\n') } : {}),
-      ...(typeof previousResponseId === 'string' && previousResponseId.trim().length > 0
-        ? { previous_response_id: previousResponseId }
-        : {}),
+      ...(previousResponseId !== undefined ? { previous_response_id: previousResponseId } : {}),
       ...(typeof config.store === 'boolean' ? { store: config.store } : {}),
       ...(typeof config.maxOutputTokens === 'number'
         ? { max_output_tokens: config.maxOutputTokens }
@@ -313,280 +651,29 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
       body,
     };
   },
-  parseFrame(frame, config) {
-    if (typeof frame === 'string') {
-      return null;
-    }
-
-    let eventType: string | undefined =
-      typeof frame['event'] === 'string' ? frame['event'] : undefined;
-    let payload: Record<string, unknown>;
-    if ('data' in frame && isPlainRecord(frame['data'])) {
-      payload = frame['data'];
-    } else if (eventType === 'error' && typeof frame['data'] === 'string') {
-      return {
-        error: parseResponsesError(frame['data']),
-        finishReason: 'error',
-      };
-    } else {
-      payload = frame;
-    }
-
-    if (!eventType && typeof payload['type'] === 'string') {
-      eventType = payload['type'];
-    }
-
-    if (eventType === 'response.failed' || eventType === 'error') {
-      const responseObj = isPlainRecord(payload['response']) ? payload['response'] : undefined;
-      const rawError = responseObj?.['error'] ?? payload['error'] ?? payload;
-      return {
-        error: parseResponsesError(rawError),
-        finishReason: 'error',
-      };
-    }
-
-    if (eventType === 'response.output_text.delta') {
-      const delta = payload['delta'];
-      return typeof delta === 'string' && delta.length > 0 ? { text: delta } : null;
-    }
-
-    if (eventType === 'response.function_call_arguments.delta') {
-      const delta = payload['delta'];
-      if (typeof delta !== 'string' || delta.length === 0) {
-        return null;
-      }
-      const index =
-        typeof payload['output_index'] === 'number'
-          ? payload['output_index']
-          : typeof payload['index'] === 'number'
-            ? payload['index']
-            : 0;
-      const id =
-        typeof payload['call_id'] === 'string' && payload['call_id'].length > 0
-          ? payload['call_id']
-          : typeof payload['item_id'] === 'string' && payload['item_id'].length > 0
-            ? payload['item_id']
-            : typeof payload['id'] === 'string' && payload['id'].length > 0
-              ? payload['id']
-              : undefined;
-      const name =
-        typeof payload['name'] === 'string' && payload['name'].length > 0
-          ? payload['name']
-          : undefined;
-      const toolCallDelta: AiWireToolCallDelta = {
-        index,
-        ...(id !== undefined ? { id } : {}),
-        ...(name !== undefined ? { name } : {}),
-        argumentsDelta: delta,
-      };
-      return { toolCallDeltas: [toolCallDelta] };
-    }
-
+  parseFrame(frame, config, sessionState) {
+    const chunk = parseResponsesFrame(frame, config);
     if (
-      eventType === 'response.reasoning_summary_text.delta' ||
-      eventType === 'response.reasoning_text.delta' ||
-      eventType === 'response.reasoning.delta'
+      chunk?.responseId &&
+      !chunk.error &&
+      config.autoChainResponses === true &&
+      isOpenAiResponsesSessionState(sessionState)
     ) {
-      const delta = payload['delta'];
-      return typeof delta === 'string' && delta.length > 0 ? { reasoning: delta } : null;
-    }
-
-    if (eventType === 'response.output_text.annotation.added') {
-      const citation = parseResponsesAnnotation(payload['annotation']);
-      return citation ? { citations: [citation] } : null;
-    }
-
-    if (eventType === 'response.output_item.done') {
-      const call = parseFunctionCallItem(payload['item']);
-      return call ? { toolCalls: [call] } : null;
-    }
-
-    if (eventType === 'response.completed' || eventType === 'response.incomplete') {
-      const responseObj = isPlainRecord(payload['response']) ? payload['response'] : undefined;
-      if (responseObj?.['status'] === 'failed') {
-        return {
-          error: parseResponsesError(responseObj['error'] ?? responseObj),
-          finishReason: 'error',
-        };
+      sessionState.lastResponseId = chunk.responseId;
+      if (sessionState.pendingSyncedMessageCount !== undefined) {
+        sessionState.syncedMessageCount = sessionState.pendingSyncedMessageCount;
       }
-      const usage = parseResponsesUsage(
-        responseObj?.['usage'] ?? payload['usage'],
-        config.contextWindow,
-      );
-      const isIncomplete =
-        eventType === 'response.incomplete' || responseObj?.['status'] === 'incomplete';
-      const finishReason: AiFinishReason = isIncomplete
-        ? mapResponsesIncompleteReason(
-            responseObj?.['incomplete_details'] ?? payload['incomplete_details'],
-          )
-        : hasOutputFunctionCall(responseObj?.['output'] ?? payload['output'])
-          ? 'tool-calls'
-          : 'stop';
-      const responseId = !isIncomplete
-        ? (extractResponseId(responseObj) ?? extractResponseId(payload))
-        : undefined;
-      return {
-        ...(usage !== undefined ? { usage } : {}),
-        finishReason,
-        ...(responseId !== undefined ? { responseId } : {}),
-      };
+      sessionState.lastExplicitPreviousResponseId = sessionState.pendingExplicitPreviousResponseId;
+      sessionState.pendingSyncedMessageCount = undefined;
+      sessionState.pendingExplicitPreviousResponseId = undefined;
     }
-
-    if (eventType && eventType.startsWith('response.')) {
-      return null;
-    }
-
-    if (
-      payload['status'] === 'failed' ||
-      (payload['error'] !== undefined && payload['error'] !== null)
-    ) {
-      return {
-        error: parseResponsesError(payload['error'] ?? payload),
-        finishReason: 'error',
-      };
-    }
-
-    const textParts: string[] = [];
-    const reasoningParts: string[] = [];
-    const citations: AiCitation[] = [];
-    const toolCalls: AiToolCall[] = [];
-
-    if (Array.isArray(payload['output'])) {
-      for (const entry of payload['output']) {
-        if (!isPlainRecord(entry)) {
-          continue;
-        }
-        if (entry['type'] === 'function_call') {
-          const call = parseFunctionCallItem(entry);
-          if (call) {
-            toolCalls.push(call);
-          }
-        } else if (entry['type'] === 'reasoning') {
-          const reasoningText = extractResponsesReasoningText(entry);
-          if (reasoningText.length > 0) {
-            reasoningParts.push(reasoningText);
-          }
-        } else if (entry['type'] === 'message' && Array.isArray(entry['content'])) {
-          for (const part of entry['content']) {
-            if (!isPlainRecord(part)) {
-              continue;
-            }
-            if (
-              (part['type'] === 'output_text' || part['type'] === 'text') &&
-              typeof part['text'] === 'string' &&
-              part['text'].length > 0
-            ) {
-              textParts.push(part['text']);
-            }
-            if (Array.isArray(part['annotations'])) {
-              for (const rawAnnotation of part['annotations']) {
-                const parsed = parseResponsesAnnotation(rawAnnotation);
-                if (parsed) {
-                  citations.push(parsed);
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
-    if (
-      textParts.length === 0 &&
-      typeof payload['output_text'] === 'string' &&
-      payload['output_text'].length > 0
-    ) {
-      textParts.push(payload['output_text']);
-    }
-
-    const text = textParts.length > 0 ? textParts.join('') : undefined;
-    const reasoning = reasoningParts.length > 0 ? reasoningParts.join('') : undefined;
-    const usage = parseResponsesUsage(payload['usage'], config.contextWindow);
-    const rawStatus = typeof payload['status'] === 'string' ? payload['status'] : undefined;
-    let finishReason: AiFinishReason | undefined;
-    if (rawStatus === 'completed') {
-      finishReason = toolCalls.length > 0 ? 'tool-calls' : 'stop';
-    } else if (rawStatus === 'incomplete' || isPlainRecord(payload['incomplete_details'])) {
-      finishReason = mapResponsesIncompleteReason(payload['incomplete_details']);
-    } else if (rawStatus === 'cancelled') {
-      finishReason = 'other';
-    }
-    const responseId = extractResponseId(payload);
-
-    const chunk = buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
-    if (!chunk && responseId === undefined) {
-      return null;
-    }
-
-    return {
-      ...chunk,
-      ...(responseId !== undefined ? { responseId } : {}),
-    };
+    return chunk;
   },
 });
-
-function createChainedResponsesSession(
-  config: OpenAiResponsesProviderConfig,
-  options: AiSessionOptions,
-): Promise<AiSession> {
-  let lastResponseId: string | undefined;
-
-  const sessionDriver: AiWireDriver<OpenAiResponsesProviderConfig> = {
-    ...openAiResponsesWireDriver,
-    buildRequest(ctx) {
-      const explicit =
-        typeof ctx.config.previousResponseId === 'function'
-          ? ctx.config.previousResponseId()
-          : ctx.config.previousResponseId;
-      const effectivePreviousResponseId =
-        typeof explicit === 'string' && explicit.trim().length > 0 ? explicit : lastResponseId;
-      return openAiResponsesWireDriver.buildRequest({
-        ...ctx,
-        config: {
-          ...ctx.config,
-          ...(effectivePreviousResponseId !== undefined
-            ? { previousResponseId: effectivePreviousResponseId }
-            : {}),
-        },
-      });
-    },
-    parseFrame(frame, frameConfig) {
-      const chunk = openAiResponsesWireDriver.parseFrame(frame, frameConfig);
-      if (chunk?.responseId && !chunk.error) {
-        lastResponseId = chunk.responseId;
-      }
-      return chunk;
-    },
-  };
-
-  const sessionProvider = createAiProvider(sessionDriver, config);
-  return sessionProvider.createSession(options).then((innerSession) => {
-    const innerDestroy = innerSession.destroy;
-    Object.defineProperty(innerSession, 'destroy', {
-      value: () => {
-        lastResponseId = undefined;
-        innerDestroy();
-      },
-      configurable: true,
-      enumerable: true,
-      writable: true,
-    });
-    return innerSession;
-  });
-}
 
 /**
  * Creates an `AiProvider` targeting the OpenAI Responses API (`/v1/responses`).
  */
 export function createOpenAiResponsesProvider(config: OpenAiResponsesProviderConfig): AiProvider {
-  const baseProvider = createAiProvider(openAiResponsesWireDriver, config);
-  if (config.autoChainResponses !== true) {
-    return baseProvider;
-  }
-
-  return {
-    ...baseProvider,
-    createSession: (options: AiSessionOptions = {}) =>
-      createChainedResponsesSession(config, options),
-  };
+  return createAiProvider(openAiResponsesWireDriver, config);
 }

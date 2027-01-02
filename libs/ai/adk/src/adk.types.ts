@@ -1,5 +1,5 @@
 import type { Event, RunConfig, Runner } from '@google/adk';
-import type { AiToolCall } from '@angular-helpers/ai';
+import type { AiCitation, AiToolCall } from '@angular-helpers/ai';
 
 /** Structural subset of Google ADK's `BaseSessionService` used for automatic session bootstrap. */
 export interface AdkSessionServiceLike {
@@ -87,7 +87,11 @@ export interface AdkSseFrame {
   readonly usage?: AdkSseUsage;
   readonly toolCalls?: readonly AiToolCall[];
   readonly thought?: string;
+  readonly citations?: readonly AiCitation[];
   readonly toolResult?: AdkSseToolResult;
+  readonly author?: string;
+  readonly agentTransfer?: string;
+  readonly artifactDelta?: Readonly<Record<string, number>>;
   readonly error?: { readonly message: string };
 }
 
@@ -97,11 +101,18 @@ export interface AdkEventTranslationOptions {
   readonly includeThoughts?: boolean;
   /** Whether to emit `tool_call` (`toolCalls`) and `tool_result` (`toolResult`) frames. Default: `true`. */
   readonly includeToolEvents?: boolean;
+  /**
+   * Whether to emit structured `agentTransfer` and `artifactDelta` frames from `event.actions`.
+   * Default: `false`.
+   */
+  readonly includeActions?: boolean;
 }
 
-/** Mutable per-stream state used to deduplicate partial and final ADK SSE text events. */
+/** Mutable per-stream state used to deduplicate partial and final ADK SSE text and thought events. */
 export interface AdkStreamTranslationState {
   sawPartialContent: boolean;
+  sawPartialThought: boolean;
+  lastAuthor?: string;
 }
 
 /** Configuration for `createAdkWebHandler()` and `createAdkExpressHandler()`. */
