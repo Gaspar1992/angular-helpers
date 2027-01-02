@@ -1021,4 +1021,73 @@ describe('LocalStorageTransport', () => {
     expect(maxDeleteInFlight).toBe(3);
     expect(store.size).toBe(0);
   });
+
+  it('should delegate update() to the active transport, notify local broadcast listeners, and post a BroadcastChannel write message', async () => {
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener = vi.fn();
+      removeEventListener = vi.fn();
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    let persisted: number | undefined;
+    const idbUpdateSpy = vi
+      .spyOn((transport as any).indexedDB, 'update')
+      .mockImplementation(
+        async (_key: string, updater: (current: number | undefined) => number) => {
+          persisted = updater(persisted);
+          return persisted;
+        },
+      );
+
+    const opts = {
+      storageType: 'indexeddb' as const,
+      dbName: 'local-db',
+      storeName: 'counters',
+    };
+    const writerCb = vi.fn();
+    const siblingCb = vi.fn();
+    const unsubWriter = transport.onChange<number>('hits', writerCb, { ...opts, origin: 'a' });
+    const unsubSibling = transport.onChange<number>('hits', siblingCb, { ...opts, origin: 'b' });
+
+    const next = await transport.update<number>('hits', (n = 0) => n + 1, {
+      ...opts,
+      origin: 'a',
+    });
+
+    expect(next).toBe(1);
+    expect(idbUpdateSpy).toHaveBeenCalledTimes(1);
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledTimes(1);
+    expect(siblingCb).toHaveBeenCalledWith(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'hits',
+      storageType: 'indexeddb',
+      dbName: 'local-db',
+      storeName: 'counters',
+    });
+
+    await expect(
+      transport.update<number>(
+        'hits',
+        () => {
+          throw new Error('local updater failed');
+        },
+        { ...opts, origin: 'a' },
+      ),
+    ).rejects.toThrow('local updater failed');
+    expect(siblingCb).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+
+    unsubWriter();
+    unsubSibling();
+  });
 });

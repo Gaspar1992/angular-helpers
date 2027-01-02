@@ -548,4 +548,35 @@ describe('CacheApiTransport', () => {
       expect(await transport.keys()).toEqual([]);
     });
   });
+
+  it('should serialize concurrent update() calls per key and release lock when updater throws', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport(passphrase, undefined, testStrategies);
+
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          transport.update<number>('cache-hits', (n = 0) => n + 1, { cacheName: 'atomic-cache' }),
+        ),
+      );
+
+      expect(results).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(await transport.read<number>('cache-hits', { cacheName: 'atomic-cache' })).toBe(8);
+
+      await expect(
+        transport.update<number>(
+          'cache-hits',
+          () => {
+            throw new Error('cache boom');
+          },
+          { cacheName: 'atomic-cache' },
+        ),
+      ).rejects.toThrow('cache boom');
+
+      expect(
+        await transport.update<number>('cache-hits', (n = 0) => n + 2, {
+          cacheName: 'atomic-cache',
+        }),
+      ).toBe(10);
+    });
+  });
 });

@@ -902,4 +902,96 @@ describe('WorkerStorageTransport', () => {
     unsubB();
     unsubOther();
   });
+
+  it('should serialize concurrent update() calls across worker read, main-thread updater, and worker write', async () => {
+    const workerStore = new Map<string, unknown>();
+    const actionLog: string[] = [];
+    const statefulWorker: any = {
+      postMessage: vi.fn((message: WorkerStorageRequest) => {
+        actionLog.push(`${message.type}:${message.key}`);
+        setTimeout(() => {
+          if (message.type === 'read' && message.key) {
+            statefulWorker.onmessage?.({
+              data: {
+                type: 'response',
+                requestId: message.requestId,
+                payload: workerStore.get(message.key),
+              },
+            } as MessageEvent);
+          } else if (message.type === 'write' && message.key) {
+            workerStore.set(message.key, message.payload);
+            statefulWorker.onmessage?.({
+              data: { type: 'response', requestId: message.requestId },
+            } as MessageEvent);
+          }
+        }, 2);
+      }),
+      onmessage: null,
+      onerror: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      terminate: vi.fn(),
+    };
+
+    const workerTransport = WorkerStorageTransport.create(
+      () => statefulWorker as unknown as Worker,
+    );
+    const onChangeCb = vi.fn();
+    const unsub = workerTransport.onChange<number>('worker-hits', onChangeCb, {
+      storageType: 'indexeddb',
+      dbName: 'wdb',
+      storeName: 'wstore',
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        workerTransport.update<number>('worker-hits', (n = 0) => n + 1, {
+          storageType: 'indexeddb',
+          dbName: 'wdb',
+          storeName: 'wstore',
+        }),
+      ),
+    );
+
+    expect(results).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(workerStore.get('worker-hits')).toBe(6);
+    expect(onChangeCb).toHaveBeenCalledTimes(6);
+    expect(onChangeCb).toHaveBeenLastCalledWith(6);
+    // Strict alternating read -> write pairs confirm serialization
+    expect(actionLog).toEqual([
+      'read:worker-hits',
+      'write:worker-hits',
+      'read:worker-hits',
+      'write:worker-hits',
+      'read:worker-hits',
+      'write:worker-hits',
+      'read:worker-hits',
+      'write:worker-hits',
+      'read:worker-hits',
+      'write:worker-hits',
+      'read:worker-hits',
+      'write:worker-hits',
+    ]);
+
+    // Updater error skips write, releases lock, and allows subsequent update
+    await expect(
+      workerTransport.update<number>(
+        'worker-hits',
+        () => {
+          throw new Error('worker updater boom');
+        },
+        { storageType: 'indexeddb', dbName: 'wdb', storeName: 'wstore' },
+      ),
+    ).rejects.toThrow('worker updater boom');
+    expect(workerStore.get('worker-hits')).toBe(6);
+    expect(
+      await workerTransport.update<number>('worker-hits', (n = 0) => n + 4, {
+        storageType: 'indexeddb',
+        dbName: 'wdb',
+        storeName: 'wstore',
+      }),
+    ).toBe(10);
+
+    unsub();
+  });
 });

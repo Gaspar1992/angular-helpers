@@ -18,6 +18,11 @@ export interface StorageNamespace extends StorageTransport {
 
   read<T = unknown>(key: string, options?: StorageNamespaceOptions<T>): Promise<T | undefined>;
   write<T = unknown>(key: string, data: T, options?: StorageNamespaceOptions<T>): Promise<void>;
+  update<T = unknown>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageNamespaceOptions<T>,
+  ): Promise<T>;
   delete(key: string, options?: StorageNamespaceOptions): Promise<void>;
 
   /**
@@ -112,6 +117,34 @@ async function runKeyedBatch<Item>(
   );
 }
 
+const fallbackUpdateQueues = new WeakMap<StorageTransport, Map<string, Promise<unknown>>>();
+
+function runFallbackUpdateLock<T>(
+  transport: StorageTransport,
+  lockKey: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  let queues = fallbackUpdateQueues.get(transport);
+  if (!queues) {
+    queues = new Map<string, Promise<unknown>>();
+    fallbackUpdateQueues.set(transport, queues);
+  }
+
+  const previous = queues.get(lockKey) ?? Promise.resolve();
+  const resultPromise = previous.then(() => task());
+  const settled = resultPromise.then(
+    () => undefined,
+    () => undefined,
+  );
+  queues.set(lockKey, settled);
+
+  return resultPromise.finally(() => {
+    if (queues.get(lockKey) === settled) {
+      queues.delete(lockKey);
+    }
+  });
+}
+
 /**
  * Pure, tree-shakable factory creating a prefix-scoped `StorageNamespace` handle
  * around any `StorageTransport` without requiring an Angular injection context.
@@ -144,6 +177,24 @@ export function createStorageNamespace(
     options?: StorageNamespaceOptions<T>,
   ): Promise<void> =>
     transport.write<T>(applyStorageKeyPrefix(key, normalizedPrefix), data, mergeOptions(options));
+
+  const update = <T = unknown>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageNamespaceOptions<T>,
+  ): Promise<T> => {
+    const prefixedKey = applyStorageKeyPrefix(key, normalizedPrefix);
+    const merged = mergeOptions(options);
+    if (transport.update) {
+      return transport.update<T>(prefixedKey, updater, merged);
+    }
+    return runFallbackUpdateLock(transport, prefixedKey, async () => {
+      const current = await transport.read<T>(prefixedKey, merged);
+      const next = updater(current);
+      await transport.write<T>(prefixedKey, next, merged);
+      return next;
+    });
+  };
 
   const del = (key: string, options?: StorageNamespaceOptions): Promise<void> =>
     transport.delete(applyStorageKeyPrefix(key, normalizedPrefix), mergeOptions(options));
@@ -247,6 +298,7 @@ export function createStorageNamespace(
     prefix: normalizedPrefix,
     read,
     write,
+    update,
     delete: del,
     get: read,
     set: write,

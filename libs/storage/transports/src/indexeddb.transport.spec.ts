@@ -1525,4 +1525,353 @@ describe('IndexedDBTransport', () => {
       expect(maxInFlight).toBe(4);
     });
   });
+
+  describe('Atomic update()', () => {
+    function createStrictSerializedIndexedDB() {
+      const storeMap = new Map<string, string>();
+      const txLog: Array<{ mode: string; ops: string[] }> = [];
+      let rwChain: Promise<void> = Promise.resolve();
+
+      const dbHandle: any = {
+        name: 'ah_db',
+        version: 1,
+        objectStoreNames: {
+          contains: vi.fn(() => true),
+        },
+        createObjectStore: vi.fn(),
+        transaction: vi.fn((_storeName: string, mode: string) => {
+          const entry = { mode, ops: [] as string[] };
+          txLog.push(entry);
+
+          const tx: any = {
+            error: null,
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            abort: vi.fn(() => {
+              if (aborted || finished) return;
+              aborted = true;
+              finished = true;
+              queueMicrotask(() => {
+                tx.onabort?.();
+                releaseLock?.();
+              });
+            }),
+            objectStore: vi.fn(),
+          };
+
+          let active = true;
+          let aborted = false;
+          let finished = false;
+          let pendingRequests = 0;
+          let releaseLock: (() => void) | undefined;
+          const staged = new Map(storeMap);
+
+          let readyPromise: Promise<void>;
+          if (mode === 'readwrite') {
+            const prev = rwChain;
+            let unlock!: () => void;
+            rwChain = new Promise<void>((resolve) => {
+              unlock = resolve;
+            });
+            releaseLock = unlock;
+            readyPromise = prev;
+          } else {
+            readyPromise = Promise.resolve();
+          }
+
+          const finishIfIdle = () => {
+            if (aborted || finished || pendingRequests > 0) return;
+            active = false;
+            finished = true;
+            if (mode === 'readwrite') {
+              storeMap.clear();
+              for (const [k, v] of staged.entries()) {
+                storeMap.set(k, v);
+              }
+            }
+            tx.oncomplete?.();
+            releaseLock?.();
+          };
+
+          const ensureActive = () => {
+            if (!active || aborted || finished) {
+              throw new DOMException('The transaction is not active.', 'TransactionInactiveError');
+            }
+          };
+
+          const store: any = {
+            get: vi.fn((key: string) => {
+              ensureActive();
+              entry.ops.push(`get:${key}`);
+              pendingRequests++;
+              const req: any = {
+                result: undefined,
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              readyPromise.then(() => {
+                setTimeout(() => {
+                  if (aborted) return;
+                  req.result = mode === 'readwrite' ? storeMap.get(key) : storeMap.get(key);
+                  if (mode === 'readwrite') {
+                    staged.clear();
+                    for (const [k, v] of storeMap.entries()) {
+                      staged.set(k, v);
+                    }
+                  }
+                  pendingRequests--;
+                  req.onsuccess?.();
+                  // If no new request was issued synchronously inside onsuccess, auto-commit!
+                  if (pendingRequests === 0) {
+                    finishIfIdle();
+                  }
+                }, 0);
+              });
+              return req;
+            }),
+            put: vi.fn((value: string, key: string) => {
+              ensureActive();
+              entry.ops.push(`put:${key}`);
+              pendingRequests++;
+              const req: any = {
+                result: key,
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              readyPromise.then(() => {
+                setTimeout(() => {
+                  if (aborted) return;
+                  staged.set(key, value);
+                  pendingRequests--;
+                  req.onsuccess?.();
+                  if (pendingRequests === 0) {
+                    finishIfIdle();
+                  }
+                }, 0);
+              });
+              return req;
+            }),
+          };
+
+          tx.objectStore.mockReturnValue(store);
+          return tx;
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: dbHandle,
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      return { storeMap, txLog };
+    }
+
+    it('runs 20 concurrent unencrypted updates in single readwrite transactions without lost updates', async () => {
+      const { txLog } = createStrictSerializedIndexedDB();
+      const atomicTransport = new IndexedDBTransport();
+
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          atomicTransport.update<number>('hits', (current = 0) => current + 1),
+        ),
+      );
+
+      expect(results).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+      expect(await atomicTransport.read<number>('hits')).toBe(20);
+      // First 20 transactions are the 20 single-transaction readwrite updates; 21st is the final read
+      const updateTxs = txLog.slice(0, 20);
+      expect(updateTxs).toHaveLength(20);
+      for (const tx of updateTxs) {
+        expect(tx.mode).toBe('readwrite');
+        expect(tx.ops).toEqual(['get:hits', 'put:hits']);
+      }
+    });
+
+    it('uses single readwrite transaction for synchronous inline StorageSerializer', async () => {
+      const { txLog } = createStrictSerializedIndexedDB();
+      const atomicTransport = new IndexedDBTransport();
+      const inlineSerializer: StorageSerializer<number> = {
+        read: (raw) => Number(raw.replace('num:', '')),
+        write: (val) => `num:${val}`,
+      };
+
+      const next = await atomicTransport.update<number>('counter', (current = 10) => current + 5, {
+        serializer: inlineSerializer,
+      });
+
+      expect(next).toBe(15);
+      expect(txLog).toHaveLength(1);
+      expect(txLog[0]).toEqual({ mode: 'readwrite', ops: ['get:counter', 'put:counter'] });
+      expect(await atomicTransport.read<number>('counter', { serializer: inlineSerializer })).toBe(
+        15,
+      );
+    });
+
+    it('serializes concurrent encrypted updates without TransactionInactiveError or lost updates', async () => {
+      createStrictSerializedIndexedDB();
+      const asyncCrypto: StorageCryptoStrategy = {
+        encrypt: vi.fn(async (plain: string) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          return `enc:${plain}`;
+        }),
+        decrypt: vi.fn(async (raw: string) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          return raw.slice(4);
+        }),
+      };
+      const encryptedTransport = new IndexedDBTransport(passphrase, { crypto: asyncCrypto });
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          encryptedTransport.update<number>('secret-hits', (current = 0) => current + 1, {
+            encrypt: true,
+          }),
+        ),
+      );
+
+      expect(results).toEqual(Array.from({ length: 10 }, (_, i) => i + 1));
+      expect(await encryptedTransport.read<number>('secret-hits', { encrypt: true })).toBe(10);
+    });
+
+    it('serializes concurrent async StorageSerializerStrategy updates without TransactionInactiveError or lost updates', async () => {
+      createStrictSerializedIndexedDB();
+      const asyncSerializer: StorageSerializerStrategy = {
+        name: 'async-custom',
+        serialize: vi.fn(async (data: unknown) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          return `ser:${JSON.stringify(data)}`;
+        }),
+        deserialize: vi.fn(async <T>(raw: string) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          return JSON.parse(raw.slice(4)) as T;
+        }),
+      };
+      const customTransport = new IndexedDBTransport(undefined, {
+        serializers: [asyncSerializer],
+      });
+
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          customTransport.update<number>('async-hits', (current = 0) => current + 1, {
+            serializer: 'async-custom',
+          }),
+        ),
+      );
+
+      expect(results).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(await customTransport.read<number>('async-hits', { serializer: 'async-custom' })).toBe(
+        8,
+      );
+    });
+
+    it('uses navigator.locks when available on the async update path', async () => {
+      createStrictSerializedIndexedDB();
+      const requestedLocks: string[] = [];
+      let lockQueue: Promise<unknown> = Promise.resolve();
+      const mockLocks = {
+        request: vi.fn((name: string, cb: () => Promise<unknown>) => {
+          requestedLocks.push(name);
+          const next = lockQueue.then(() => cb());
+          lockQueue = next.catch(() => undefined);
+          return next;
+        }),
+      };
+      const originalLocks = (navigator as { locks?: unknown }).locks;
+      Object.defineProperty(navigator, 'locks', {
+        value: mockLocks,
+        configurable: true,
+      });
+
+      try {
+        const asyncCrypto: StorageCryptoStrategy = {
+          encrypt: vi.fn(async (plain: string) => `enc:${plain}`),
+          decrypt: vi.fn(async (raw: string) => raw.slice(4)),
+        };
+        const lockedTransport = new IndexedDBTransport(passphrase, { crypto: asyncCrypto });
+
+        await Promise.all([
+          lockedTransport.update<number>('locked-key', (n = 0) => n + 1, {
+            encrypt: true,
+            dbName: 'app_db',
+            storeName: 'items',
+          }),
+          lockedTransport.update<number>('locked-key', (n = 0) => n + 1, {
+            encrypt: true,
+            dbName: 'app_db',
+            storeName: 'items',
+          }),
+        ]);
+
+        expect(mockLocks.request).toHaveBeenCalledTimes(2);
+        expect(requestedLocks).toEqual([
+          'ah-storage:idb:app_db:items:locked-key',
+          'ah-storage:idb:app_db:items:locked-key',
+        ]);
+        expect(
+          await lockedTransport.read<number>('locked-key', {
+            encrypt: true,
+            dbName: 'app_db',
+            storeName: 'items',
+          }),
+        ).toBe(2);
+      } finally {
+        Object.defineProperty(navigator, 'locks', {
+          value: originalLocks,
+          configurable: true,
+        });
+      }
+    });
+
+    it('aborts the write, releases locks, and rejects when updater throws', async () => {
+      const { storeMap } = createStrictSerializedIndexedDB();
+      const atomicTransport = new IndexedDBTransport(passphrase, {
+        crypto: {
+          encrypt: async (p) => `enc:${p}`,
+          decrypt: async (c) => c.slice(4),
+        },
+      });
+
+      await atomicTransport.write('safe', 5);
+      await expect(
+        atomicTransport.update<number>('safe', () => {
+          throw new Error('updater exploded');
+        }),
+      ).rejects.toThrow('updater exploded');
+      expect(await atomicTransport.read<number>('safe')).toBe(5);
+      expect(storeMap.get('safe')).toBe('5');
+
+      // Subsequent update still succeeds on both sync and async locked paths
+      expect(await atomicTransport.update<number>('safe', (n = 0) => n + 1)).toBe(6);
+
+      await atomicTransport.write('enc-safe', 10, { encrypt: true });
+      await expect(
+        atomicTransport.update<number>(
+          'enc-safe',
+          () => {
+            throw new Error('async updater exploded');
+          },
+          { encrypt: true },
+        ),
+      ).rejects.toThrow('async updater exploded');
+      expect(await atomicTransport.read<number>('enc-safe', { encrypt: true })).toBe(10);
+      expect(
+        await atomicTransport.update<number>('enc-safe', (n = 0) => n + 2, { encrypt: true }),
+      ).toBe(12);
+    });
+  });
 });

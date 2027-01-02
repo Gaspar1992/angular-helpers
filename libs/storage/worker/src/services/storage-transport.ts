@@ -12,6 +12,18 @@ export interface StorageTransport {
   write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void>;
 
   /**
+   * Atomically reads, transforms, and persists a value for the given key.
+   * When supported by the underlying backend (e.g. IndexedDB without async
+   * encryption/serialization), executes inside a single readwrite transaction;
+   * otherwise serializes concurrent updates per key.
+   */
+  update?<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T>;
+
+  /**
    * Deletes a persisted value asynchronously
    */
   delete(key: string, options?: StorageSignalOptions): Promise<void>;

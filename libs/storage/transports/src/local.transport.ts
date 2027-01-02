@@ -24,6 +24,7 @@ import { WorkerStorageTransport } from './worker.transport';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { cloneStorageValue } from './clone-storage-value';
 import { runKeyedBatch } from './run-keyed-batch';
+import { runWithKeyLock } from './run-with-key-lock';
 
 const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
   name: 'toon',
@@ -600,6 +601,47 @@ export class LocalStorageTransport implements StorageTransport {
       this.notifyLocalBroadcastListeners(key, mergedOptions, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
     }
+  }
+
+  private buildFallbackLockKey(key: string, options: StorageSignalOptions): string {
+    const storageType = options.storageType ?? this.storageType;
+    if (storageType === 'indexeddb') {
+      return `ah-storage:idb:${options.dbName ?? this.dbName}:${options.storeName ?? this.storeName}:${key}`;
+    }
+    if (storageType === 'cacheapi') {
+      return `ah-storage:cache:${options.cacheName ?? this.cacheName}:${key}`;
+    }
+    return `ah-storage:local:${storageType}:${key}`;
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    const mergedOptions = this.mergeOptions(options);
+    this.assertPassphraseIfEncrypted(mergedOptions);
+
+    if (this.workerTransport) {
+      return await this.workerTransport.update<T>(key, updater, mergedOptions);
+    }
+
+    const transport = this.resolveTransport(mergedOptions.storageType);
+    const next = transport.update
+      ? await transport.update<T>(key, updater, mergedOptions)
+      : await runWithKeyLock(this.buildFallbackLockKey(key, mergedOptions), async () => {
+          const current = await transport.read<T>(key, mergedOptions);
+          const updated = updater(current);
+          await transport.write<T>(key, updated, mergedOptions);
+          return updated;
+        });
+
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      this.notifyLocalBroadcastListeners(key, mergedOptions, next, true);
+      this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
+    }
+
+    return next;
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {

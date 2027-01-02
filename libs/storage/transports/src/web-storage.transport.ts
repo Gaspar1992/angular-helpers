@@ -3,6 +3,7 @@ import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
 import { runKeyedBatch } from './run-keyed-batch';
+import { runWithKeyLock } from './run-with-key-lock';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -451,6 +452,90 @@ export class WebStorageTransport implements StorageTransport {
       resolvedPassphrase,
       options?.origin,
     );
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+
+    if (!this.platform.isBrowser) {
+      return updater(undefined);
+    }
+
+    const storageType = options?.storageType ?? 'local';
+    const storage = this.getStorage(storageType);
+    if (!storage) {
+      return updater(undefined);
+    }
+
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+    const isPlainJson = !encryptData && (!serializerName || serializerName === 'json');
+
+    if (isPlainJson) {
+      const raw = storage.getItem(key);
+      let current: T | undefined;
+      if (raw !== null) {
+        try {
+          current = JSON.parse(raw) as T;
+        } catch (err) {
+          this.logger.error(`[WebStorageTransport] Error reading key:`, key, err);
+          current = undefined;
+        }
+      }
+
+      const next = updater(current);
+      const plainText = JSON.stringify(next);
+      storage.setItem(key, plainText);
+      await this.notifyLocalWrite(
+        key,
+        storage,
+        plainText,
+        plainText,
+        false,
+        serializerName,
+        undefined,
+        options?.origin,
+      );
+      return next;
+    }
+
+    const lockKey = `ah-storage:web:${storageType}:${key}`;
+    return await runWithKeyLock(lockKey, async () => {
+      const current = await this.read<T>(key, options);
+      const next = updater(current);
+
+      const plainText = await serializeWithStrategies(
+        next,
+        serializerName,
+        this.serializers,
+        'WebStorageTransport',
+      );
+      let payload = plainText;
+      let resolvedPassphrase: string | undefined;
+
+      if (encryptData) {
+        resolvedPassphrase = options?.passphrase ?? this.secretPassphrase;
+        if (!resolvedPassphrase) throw new Error('Encryption passphrase not provided');
+        payload = await this.crypto!.encrypt(plainText, resolvedPassphrase);
+      }
+
+      storage.setItem(key, payload);
+      await this.notifyLocalWrite(
+        key,
+        storage,
+        plainText,
+        payload,
+        encryptData,
+        serializerName,
+        resolvedPassphrase,
+        options?.origin,
+      );
+      return next;
+    });
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {

@@ -4,6 +4,7 @@ import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/st
 import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { runKeyedBatch } from './run-keyed-batch';
+import { runWithKeyLock } from './run-with-key-lock';
 import {
   findSerializer,
   isPlaceholderPassphrase,
@@ -615,6 +616,55 @@ export class StorageTransportRouter implements StorageTransport {
       this.notifyLocalBroadcastListeners(key, options, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
     }
+  }
+
+  private buildFallbackLockKey(key: string, options?: StorageSignalOptions): string {
+    const storageType = options?.storageType ?? 'local';
+    if (storageType === 'indexeddb') {
+      return `ah-storage:idb:${options?.dbName ?? DEFAULT_DB_NAME}:${options?.storeName ?? DEFAULT_STORE_NAME}:${key}`;
+    }
+    if (storageType === 'cacheapi') {
+      return `ah-storage:cache:${options?.cacheName ?? DEFAULT_CACHE_NAME}:${key}`;
+    }
+    return `ah-storage:router:${storageType}:${key}`;
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+
+    if (this.shouldUseWorker(options?.storageType)) {
+      const worker = this.workerTransport!;
+      if (worker.update) {
+        return await worker.update<T>(key, updater, options);
+      }
+      return await runWithKeyLock(this.buildFallbackLockKey(key, options), async () => {
+        const current = await worker.read<T>(key, options);
+        const next = updater(current);
+        await worker.write<T>(key, next, options);
+        return next;
+      });
+    }
+
+    const transport = this.resolveTransport(options?.storageType);
+    const next = transport.update
+      ? await transport.update<T>(key, updater, options)
+      : await runWithKeyLock(this.buildFallbackLockKey(key, options), async () => {
+          const current = await transport.read<T>(key, options);
+          const updated = updater(current);
+          await transport.write<T>(key, updated, options);
+          return updated;
+        });
+
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      this.notifyLocalBroadcastListeners(key, options, next, true);
+      this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
+    }
+
+    return next;
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {

@@ -8,6 +8,7 @@ import type {
 } from '@angular-helpers/storage/worker';
 import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
 import { cloneStorageValue } from './clone-storage-value';
+import { runWithKeyLock } from './run-with-key-lock';
 
 const DEFAULT_DB_NAME = 'ah_db';
 const DEFAULT_STORE_NAME = 'kv';
@@ -222,6 +223,14 @@ export class WorkerStorageTransport implements StorageTransport {
     );
   }
 
+  private buildLockKey(key: string, options?: StorageSignalOptions): string {
+    const storageType = options?.storageType ?? 'indexeddb';
+    if (storageType === 'cacheapi') {
+      return `ah-storage:cache:${options?.cacheName ?? DEFAULT_CACHE_NAME}:${key}`;
+    }
+    return `ah-storage:idb:${options?.dbName ?? DEFAULT_DB_NAME}:${options?.storeName ?? DEFAULT_STORE_NAME}:${key}`;
+  }
+
   write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.ensureWorker();
     return this.postRequest<void>('write', key, data, this.buildWorkerOptions(options)).then(() => {
@@ -231,6 +240,21 @@ export class WorkerStorageTransport implements StorageTransport {
         this.buildChangeEventNamespace(options),
         options?.origin,
       );
+    });
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.ensureWorker();
+    const lockKey = this.buildLockKey(key, options);
+    return await runWithKeyLock(lockKey, async () => {
+      const current = await this.read<T>(key, options);
+      const next = updater(current);
+      await this.write<T>(key, next, options);
+      return next;
     });
   }
 
