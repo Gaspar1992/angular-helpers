@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "SchematicsAngularHelpersAiAgent",
+  "title": "@angular-helpers/ai ai-agent generator options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the AI agent service to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the AI agent service?"
+    },
+    "systemPrompt": {
+      "type": "string",
+      "description": "Optional system prompt instructing the AI agent."
+    },
+    "maxSteps": {
+      "type": "integer",
+      "description": "Maximum number of autonomous reasoning/tool steps per turn.",
+      "default": 5,
+      "minimum": 1
+    },
+    "includeTool": {
+      "type": "boolean",
+      "description": "Scaffold a typed sample defineAiTool() wired into injectAiAgent().",
+      "default": true
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The directory path where the AI agent service should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

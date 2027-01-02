@@ -1,0 +1,105 @@
+import { Injectable<% if (includeTool) { %>, inject<% } %> } from '@angular/core';
+import {
+  <% if (includeTool) { %>AI_EMBEDDING_PROVIDER,
+  <% } %>chunkText,
+  createInMemoryVectorStore,
+  <% if (includeTool) { %>createRagRetrievalTool,
+  <% } %>injectRagRetriever,
+  <% if (includeTool) { %>type AiEmbeddingProvider,
+  <% } %>type AiVectorDocument,
+  type AiVectorQueryOptions,
+  type AiVectorSearchResult,
+  type ChunkTextOptions,
+  type TextChunk,
+} from '@angular-helpers/ai/rag';
+
+export interface <%= classify(name) %>DocumentMetadata extends Record<string, unknown> {
+  readonly source?: string;
+  readonly title?: string;
+}
+
+/**
+ * Signal-first RAG service backed by `@angular-helpers/ai/rag`.
+ *
+ * Configure an embedding provider in `app.config.ts` via `provideAi(withEmbeddingProvider(...))`
+ * using a BFF proxy or local Ollama endpoint so API keys never live in browser bundles.
+ */
+@Injectable({ providedIn: 'root' })
+export class <%= classify(name) %>RagService {
+  readonly store = createInMemoryVectorStore<<%= classify(name) %>DocumentMetadata>();
+
+  private readonly retriever = injectRagRetriever<<%= classify(name) %>DocumentMetadata>({
+    store: this.store,
+    topK: <%= topK %>,
+  });
+<% if (includeTool) { %>
+  private readonly embeddingProvider = inject(AI_EMBEDDING_PROVIDER, { optional: true });
+<% } %>
+  readonly results = this.retriever.results;
+  readonly context = this.retriever.context;
+  readonly isLoading = this.retriever.isLoading;
+  readonly error = this.retriever.error;
+
+  /**
+   * Splits raw text into deterministic overlapping chunks.
+   */
+  chunkDocument(text: string, options?: ChunkTextOptions): readonly TextChunk[] {
+    return chunkText(text, options);
+  }
+
+  /**
+   * Chunks, embeds, and indexes a text document into the in-memory vector store.
+   */
+  indexDocument(
+    id: string,
+    text: string,
+    metadata?: <%= classify(name) %>DocumentMetadata,
+    chunking?: ChunkTextOptions | false,
+  ): Promise<readonly AiVectorDocument<<%= classify(name) %>DocumentMetadata>[]> {
+    return this.retriever.indexText(id, text, { metadata, chunking });
+  }
+
+  /**
+   * Retrieves the top-K most relevant indexed chunks for a natural-language query.
+   */
+  search(
+    query: string,
+    options?: AiVectorQueryOptions<<%= classify(name) %>DocumentMetadata>,
+  ): Promise<readonly AiVectorSearchResult<<%= classify(name) %>DocumentMetadata>[]> {
+    return this.retriever.retrieve(query, options);
+  }
+
+  /**
+   * Builds a grounded prompt combining the retrieved context with the user prompt.
+   */
+  buildGroundedPrompt(userPrompt: string): string {
+    return this.retriever.buildGroundedPrompt(userPrompt);
+  }
+
+  /**
+   * Clears indexed documents and resets retrieval state.
+   */
+  async clear(): Promise<void> {
+    this.retriever.clear();
+    await this.store.clear();
+  }
+<% if (includeTool) { %>
+  /**
+   * Creates an `AiToolDescriptor` that exposes this knowledge base to `injectAiAgent()`.
+   */
+  createRetrievalTool(provider?: AiEmbeddingProvider) {
+    const resolvedProvider = provider ?? this.embeddingProvider;
+    if (!resolvedProvider) {
+      throw new Error(
+        'No AiEmbeddingProvider is registered. Configure withEmbeddingProvider() in provideAi() or pass a provider explicitly.',
+      );
+    }
+
+    return createRagRetrievalTool<<%= classify(name) %>DocumentMetadata>({
+      store: this.store,
+      provider: resolvedProvider,
+      name: '<%= toolName %>',
+      defaultTopK: <%= topK %>,
+    });
+  }
+<% } %>}
