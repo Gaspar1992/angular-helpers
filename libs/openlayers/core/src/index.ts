@@ -7,6 +7,7 @@ export {
   type FitOptions,
   type MapViewOptions,
 } from './services/map.service';
+export type { MapInteractionOptions } from './models/map.types';
 export { OlZoneHelper } from './services/zone-helper.service';
 export { OlGeometryService } from './services/geometry.service';
 export { OlTimeService } from './services/time.service';

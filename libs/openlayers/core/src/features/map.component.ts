@@ -22,13 +22,44 @@ import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, EMPTY, Observable, Subject, share, switchMap } from 'rxjs';
 import OLMap from 'ol/Map';
 import View, { type FitOptions as OLFitOptions } from 'ol/View';
+import type Collection from 'ol/Collection';
+import { defaults as defaultInteractions } from 'ol/interaction/defaults';
+import type Interaction from 'ol/interaction/Interaction';
+import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
+import DragPan from 'ol/interaction/DragPan';
+import DragRotate from 'ol/interaction/DragRotate';
+import DragZoom from 'ol/interaction/DragZoom';
+import KeyboardPan from 'ol/interaction/KeyboardPan';
+import KeyboardZoom from 'ol/interaction/KeyboardZoom';
+import MouseWheelZoom from 'ol/interaction/MouseWheelZoom';
+import PinchRotate from 'ol/interaction/PinchRotate';
+import PinchZoom from 'ol/interaction/PinchZoom';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
 import { get as getProjection, transform, transformExtent } from 'ol/proj';
 import type { Coordinate, Extent, Pixel, ViewState } from '../models/types';
-import type { FitOptions } from '../models/map.types';
+import type { FitOptions, MapInteractionOptions } from '../models/map.types';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
+
+interface NormalizedMapInteractions {
+  mouseWheelZoom: boolean;
+  dragPan: boolean;
+  doubleClickZoom: boolean;
+  pinchZoom: boolean;
+  pinchRotate: boolean;
+  altShiftDragRotate: boolean;
+  shiftDragZoom: boolean;
+  keyboard: boolean;
+  onFocusOnly: boolean;
+}
+
+type ToggleableInteractionKey = Exclude<keyof NormalizedMapInteractions, 'onFocusOnly'>;
+
+interface ManagedDefaultInteraction {
+  key: ToggleableInteractionKey;
+  interaction: Interaction;
+}
 
 export interface MapClickEvent {
   coordinate: Coordinate;
@@ -118,6 +149,10 @@ export class OlMapComponent {
     undefined,
   );
   enableRotation: InputSignal<boolean> = input<boolean>(true);
+  /** Controls default OpenLayers navigation interactions (`true`/omitted for defaults, `false` to disable all, or granular options). */
+  readonly interactions: InputSignal<boolean | MapInteractionOptions | undefined> = input<
+    boolean | MapInteractionOptions | undefined
+  >(undefined);
   useRootService: InputSignal<boolean | 'auto'> = input<boolean | 'auto'>('auto');
   /** Accessible label for the map region when `ariaLabelledBy` is not provided. */
   readonly ariaLabel: InputSignal<string> = input<string>('Interactive map');
@@ -237,6 +272,8 @@ export class OlMapComponent {
   private prevAppliedInput: { center: Coordinate; zoom: number; rotation: number } | null = null;
   private prevAppliedBounds: Extent | null = null;
   private pendingBounds: { bounds: Extent; options?: FitOptions } | null = null;
+  private managedDefaultInteractions: ManagedDefaultInteraction[] = [];
+  private prevAppliedInteractions: NormalizedMapInteractions | null = null;
 
   /** Readonly accessor for this map component's active OlMapService instance. */
   get mapService(): OlMapService {
@@ -301,6 +338,20 @@ export class OlMapComponent {
         }
         this.prevAppliedBounds = [...bounds] as Extent;
         this.applyBounds(bounds, this.boundsOptions());
+      });
+    });
+    effect(() => {
+      const config = this.interactions();
+      const enableRotation = this.enableRotation();
+      if (!this.map) return;
+
+      untracked(() => {
+        const next = this.normalizeInteractions(config, enableRotation);
+        const prev = this.prevAppliedInteractions;
+        if (prev && this.isSameInteractions(prev, next)) {
+          return;
+        }
+        this.applyInteractions(next, prev);
       });
     });
     effect(() => {
@@ -454,7 +505,19 @@ export class OlMapComponent {
         ...(maxZoom !== undefined ? { maxZoom } : {}),
         ...(extent !== undefined ? { extent: this.getProjectedExtent(extent) } : {}),
       });
-      this.map = new OLMap({ target: container, view, layers: [], controls: [] });
+      const initialInteractions = this.normalizeInteractions(
+        this.interactions(),
+        this.enableRotation(),
+      );
+      const mapInteractions = this.createManagedDefaultInteractions(initialInteractions);
+      this.map = new OLMap({
+        target: container,
+        view,
+        layers: [],
+        controls: [],
+        interactions: mapInteractions,
+      });
+      this.prevAppliedInteractions = initialInteractions;
       this.prevAppliedInput = {
         center: [...this.center()] as Coordinate,
         zoom: this.zoom(),
@@ -558,6 +621,8 @@ export class OlMapComponent {
     }
     this.pendingBounds = null;
     this.prevAppliedBounds = null;
+    this.managedDefaultInteractions = [];
+    this.prevAppliedInteractions = null;
     this.mapInstance$.next(null);
     this.mapInstance$.complete();
     if (this.map) {
@@ -632,6 +697,122 @@ export class OlMapComponent {
     if (view.getMaxZoom() !== maxZoom) {
       this.zoneHelper.runOutsideAngular(() => view.setMaxZoom(maxZoom));
     }
+  }
+
+  private normalizeInteractions(
+    config: boolean | MapInteractionOptions | undefined,
+    enableRotation: boolean,
+  ): NormalizedMapInteractions {
+    if (config === false) {
+      return {
+        mouseWheelZoom: false,
+        dragPan: false,
+        doubleClickZoom: false,
+        pinchZoom: false,
+        pinchRotate: false,
+        altShiftDragRotate: false,
+        shiftDragZoom: false,
+        keyboard: false,
+        onFocusOnly: false,
+      };
+    }
+
+    if (config === undefined || config === true) {
+      return {
+        mouseWheelZoom: true,
+        dragPan: true,
+        doubleClickZoom: true,
+        pinchZoom: true,
+        pinchRotate: enableRotation,
+        altShiftDragRotate: enableRotation,
+        shiftDragZoom: true,
+        keyboard: true,
+        onFocusOnly: false,
+      };
+    }
+
+    return {
+      mouseWheelZoom: config.mouseWheelZoom ?? true,
+      dragPan: config.dragPan ?? true,
+      doubleClickZoom: config.doubleClickZoom ?? true,
+      pinchZoom: config.pinchZoom ?? true,
+      pinchRotate: (config.pinchRotate ?? true) && enableRotation,
+      altShiftDragRotate: (config.altShiftDragRotate ?? true) && enableRotation,
+      shiftDragZoom: config.shiftDragZoom ?? true,
+      keyboard: config.keyboard ?? true,
+      onFocusOnly: config.onFocusOnly ?? false,
+    };
+  }
+
+  private isSameInteractions(a: NormalizedMapInteractions, b: NormalizedMapInteractions): boolean {
+    return (
+      a.mouseWheelZoom === b.mouseWheelZoom &&
+      a.dragPan === b.dragPan &&
+      a.doubleClickZoom === b.doubleClickZoom &&
+      a.pinchZoom === b.pinchZoom &&
+      a.pinchRotate === b.pinchRotate &&
+      a.altShiftDragRotate === b.altShiftDragRotate &&
+      a.shiftDragZoom === b.shiftDragZoom &&
+      a.keyboard === b.keyboard &&
+      a.onFocusOnly === b.onFocusOnly
+    );
+  }
+
+  private getInteractionKey(interaction: Interaction): ToggleableInteractionKey | null {
+    if (interaction instanceof MouseWheelZoom) return 'mouseWheelZoom';
+    if (interaction instanceof DragPan) return 'dragPan';
+    if (interaction instanceof DoubleClickZoom) return 'doubleClickZoom';
+    if (interaction instanceof PinchZoom) return 'pinchZoom';
+    if (interaction instanceof PinchRotate) return 'pinchRotate';
+    if (interaction instanceof DragRotate) return 'altShiftDragRotate';
+    if (interaction instanceof DragZoom) return 'shiftDragZoom';
+    if (interaction instanceof KeyboardPan || interaction instanceof KeyboardZoom)
+      return 'keyboard';
+    return null;
+  }
+
+  private createManagedDefaultInteractions(
+    normalized: NormalizedMapInteractions,
+  ): Collection<Interaction> {
+    const collection = defaultInteractions({ onFocusOnly: normalized.onFocusOnly });
+    const tracked: ManagedDefaultInteraction[] = [];
+    for (const interaction of collection.getArray()) {
+      const key = this.getInteractionKey(interaction);
+      if (key !== null) {
+        interaction.setActive(normalized[key]);
+        tracked.push({ key, interaction });
+      }
+    }
+    this.managedDefaultInteractions = tracked;
+    return collection;
+  }
+
+  private applyInteractions(
+    next: NormalizedMapInteractions,
+    prev: NormalizedMapInteractions | null,
+  ): void {
+    const map = this.map;
+    if (!map) return;
+
+    this.zoneHelper.runOutsideAngular(() => {
+      if (prev && prev.onFocusOnly !== next.onFocusOnly) {
+        for (const entry of this.managedDefaultInteractions) {
+          map.removeInteraction(entry.interaction);
+        }
+        const replacement = this.createManagedDefaultInteractions(next);
+        const mapInteractions = map.getInteractions();
+        replacement.getArray().forEach((interaction, index) => {
+          mapInteractions.insertAt(index, interaction);
+        });
+      } else {
+        for (const entry of this.managedDefaultInteractions) {
+          if (!prev || prev[entry.key] !== next[entry.key]) {
+            entry.interaction.setActive(next[entry.key]);
+          }
+        }
+      }
+      this.prevAppliedInteractions = next;
+    });
   }
 
   private scheduleViewChange(): void {
