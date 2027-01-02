@@ -145,4 +145,40 @@ describe('SpiderficationManager', () => {
 
     expect(onSpiderfyClickSpy).toHaveBeenCalledOnce();
   });
+
+  it('filters hit testing to the spider layer and spiderfy-enabled cluster layers so WebGL layers cannot block it', () => {
+    manager.register(mapMock);
+    const spiderLayer = mapMock.addLayer.mock.calls[0][0];
+
+    const clusterLayer = new VectorLayer({
+      source: new VectorSource(),
+      properties: {
+        id: 'cities',
+        'cluster-config': { spiderfyOnSelect: true },
+      },
+    });
+    const nonSpiderClusterLayer = new VectorLayer({
+      source: new VectorSource(),
+      properties: {
+        id: 'plain-cluster',
+        'cluster-config': { spiderfyOnSelect: false },
+      },
+    });
+    const webglLayer = new VectorLayer({
+      source: new VectorSource(),
+      properties: { id: 'webgl-perf' },
+    });
+
+    eventListeners['singleclick']({ pixel: [10, 10] });
+
+    expect(mapMock.forEachFeatureAtPixel).toHaveBeenCalledOnce();
+    const options = mapMock.forEachFeatureAtPixel.mock.calls[0][2] as {
+      layerFilter: (layer: unknown) => boolean;
+    };
+    expect(typeof options?.layerFilter).toBe('function');
+    expect(options.layerFilter(spiderLayer)).toBe(true);
+    expect(options.layerFilter(clusterLayer)).toBe(true);
+    expect(options.layerFilter(nonSpiderClusterLayer)).toBe(false);
+    expect(options.layerFilter(webglLayer)).toBe(false);
+  });
 });

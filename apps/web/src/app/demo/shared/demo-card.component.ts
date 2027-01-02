@@ -128,7 +128,7 @@ let nextCardInstanceId = 0;
 
       <!-- Card Action Bar (Segmented Tabs + Utility Actions) -->
       <div
-        class="mt-4 mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 pb-3.5"
+        class="mt-3 mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 pb-2.5"
       >
         <!-- Left: Segmented Pill Tab Control -->
         <div
@@ -364,8 +364,8 @@ let nextCardInstanceId = 0;
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         border: 1px solid var(--ah-border-subtle);
-        border-radius: var(--ah-radius-3xl);
-        padding: 1.5rem;
+        border-radius: var(--ah-radius-2xl);
+        padding: 1.125rem;
         transition:
           border-color 250ms ease,
           box-shadow 250ms ease;
@@ -381,7 +381,7 @@ let nextCardInstanceId = 0;
 
       @media (min-width: 640px) {
         .demo-viewer-card {
-          padding: 1.75rem;
+          padding: 1.375rem;
         }
       }
 

@@ -4,22 +4,25 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   selector: 'app-demo-city-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="surface-elevated rounded-2xl p-5 min-w-[200px] text-sm">
-      <div class="flex items-center gap-3 mb-3 pb-3 border-b border-base-content/5">
-        <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+    <div
+      class="surface-elevated rounded-xl p-4 min-w-[200px] text-sm border border-base-content/10"
+    >
+      <div class="flex items-center gap-2.5 mb-2.5 pb-2.5 border-b border-base-content/10">
+        <div class="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
           🏙️
         </div>
-        <div class="font-black text-base-content tracking-tight text-base">{{ name() }}</div>
+        <div class="font-black text-base-content tracking-tight text-sm">{{ name() }}</div>
       </div>
-      <div class="space-y-3 mb-4">
-        <div class="flex justify-between">
+      <div class="space-y-2 mb-3">
+        <div class="flex justify-between items-center">
           <span class="text-text-muted font-bold uppercase text-[10px]">Population</span>
-          <span class="text-base-content font-mono font-bold">{{
+          <span class="text-base-content font-mono font-bold text-xs">{{
             population().toLocaleString()
           }}</span>
         </div>
       </div>
       <button
+        type="button"
         class="btn btn-xs btn-primary btn-outline w-full rounded-lg font-bold"
         (click)="closed.emit()"
       >

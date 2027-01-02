@@ -11,188 +11,147 @@
     ]"
   />
 
-  <!-- Main Map Stage -->
-  <app-openlayers-map-widget [controller]="mapController" />
+  <!-- Compact Quick-Navigation & Actions Bar -->
+  <section
+    class="rounded-xl bg-base-200/75 border border-base-content/10 px-3 py-2 flex flex-col gap-2"
+    aria-label="Quick navigation and map actions"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span
+          class="text-[10px] font-black uppercase tracking-widest text-text-muted mr-1 hidden sm:inline"
+        >
+          Quick Jump
+        </span>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline rounded-lg font-bold px-2.5"
+          (click)="jumpTo([2.17, 41.38], 12)"
+        >
+          Barcelona
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline rounded-lg font-bold px-2.5"
+          (click)="jumpTo([-3.7, 40.42], 12)"
+        >
+          Madrid
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline rounded-lg font-bold px-2.5"
+          (click)="jumpTo([-0.38, 39.47], 12)"
+        >
+          Valencia
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-outline rounded-lg font-bold px-2.5"
+          (click)="fitToCities()"
+        >
+          Fit View
+        </button>
+      </div>
 
-  <!-- Dashboard Grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-    <!-- Interactive Layers Panel -->
-    <div class="lg:col-span-2 flex flex-col gap-8">
-      <div class="demo-card overflow-hidden">
-        <div class="p-8">
-          <h2 class="text-2xl font-black flex items-center gap-3 mb-8 text-base-content">
-            <svg
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="text-primary"
-            >
-              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-              <polyline points="2 17 12 22 22 17"></polyline>
-              <polyline points="2 12 12 17 22 12"></polyline>
-            </svg>
-            Layer Management
-          </h2>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <!-- Cities Layer Card -->
-            <div
-              class="rounded-2xl p-6 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-primary/40 hover:bg-base-content/10"
-              [class.ring-2]="activeLayerId() === 'cities'"
-              [class.ring-primary]="activeLayerId() === 'cities'"
-            >
-              <div class="flex justify-between items-start gap-3 mb-2">
-                <button
-                  type="button"
-                  class="flex items-center gap-3 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:content-[''] after:absolute after:inset-0 after:z-10"
-                  [attr.aria-pressed]="activeLayerId() === 'cities'"
-                  (click)="setActiveLayer('cities')"
-                >
-                  <div
-                    class="p-3 rounded-xl bg-primary/10 text-primary shadow-inner"
-                    aria-hidden="true"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path
-                        d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"
-                      />
-                      <circle cx="12" cy="10" r="3" />
-                    </svg>
-                  </div>
-                  <span class="font-bold text-xl text-base-content">Cities</span>
-                </button>
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary a11y-target-min relative z-20 cursor-pointer shrink-0"
-                  aria-label="Toggle Cities layer visibility"
-                  [checked]="layerVisibility()['cities']"
-                  (change)="toggleLayerVisibility('cities')"
-                />
-              </div>
-
-              <p
-                class="text-sm text-text-muted m-0 mb-6 relative z-10 pointer-events-none leading-relaxed font-medium"
-              >
-                Vector layer with hover tooltips and dynamic population weighting.
-              </p>
-
-              <div class="flex gap-3 relative z-20">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline hover:bg-base-content/5 hover:border-primary text-base-content/70 font-bold px-4 rounded-xl transition-all"
-                  (click)="fitToCities()"
-                >
-                  Fit View
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm transition-all font-bold px-4 rounded-xl shadow-lg"
-                  [class.btn-primary]="layerVisibility()['heatmap']"
-                  [class.btn-outline]="!layerVisibility()['heatmap']"
-                  [attr.aria-pressed]="layerVisibility()['heatmap']"
-                  (click)="toggleLayerVisibility('heatmap')"
-                >
-                  Heatmap
-                </button>
-              </div>
-            </div>
-
-            <!-- Drawn Layer Card -->
-            <div
-              class="rounded-2xl p-6 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between min-h-[180px] border border-base-content/5 bg-base-content/5 hover:border-secondary/40 hover:bg-base-content/10"
-              [class.ring-2]="activeLayerId() === 'drawn-features'"
-              [class.ring-secondary]="activeLayerId() === 'drawn-features'"
-            >
-              <div class="flex justify-between items-start gap-3 mb-2">
-                <button
-                  type="button"
-                  class="flex items-center gap-3 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary after:content-[''] after:absolute after:inset-0 after:z-10"
-                  [attr.aria-pressed]="activeLayerId() === 'drawn-features'"
-                  (click)="setActiveLayer('drawn-features')"
-                >
-                  <div
-                    class="p-3 rounded-xl bg-secondary/10 text-secondary shadow-inner"
-                    aria-hidden="true"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M12 20h9"></path>
-                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                    </svg>
-                  </div>
-                  <span class="font-bold text-xl text-base-content"
-                    >Sketches
-                    <span class="text-xs ml-1 font-mono text-text-muted font-medium"
-                      >({{ drawnCount() }})</span
-                    >
-                  </span>
-                </button>
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-secondary a11y-target-min relative z-20 cursor-pointer shrink-0"
-                  aria-label="Toggle Sketches layer visibility"
-                  [checked]="layerVisibility()['drawn-features']"
-                  (change)="toggleLayerVisibility('drawn-features')"
-                />
-              </div>
-
-              <p
-                class="text-sm text-text-muted m-0 mb-6 relative z-10 pointer-events-none leading-relaxed font-medium"
-              >
-                Programmatic interactions for drawing and modifying geometries.
-              </p>
-
-              <div class="flex gap-3 relative z-20">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost text-error hover:text-error hover:bg-error/10 font-bold px-4 rounded-xl transition-all"
-                  [disabled]="drawnCount() === 0"
-                  (click)="clearDrawnFeatures()"
-                >
-                  Clear all
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Contextual Tools Panel -->
-        @if (activeLayerId(); as layerId) {
-          <div
-            class="bg-base-content/5 p-8 border-t border-base-content/5 min-h-[140px] flex flex-col justify-center animate-in fade-in slide-in-from-bottom-2 duration-300"
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          class="btn btn-xs btn-secondary btn-outline rounded-lg font-bold px-2.5"
+          [disabled]="locating()"
+          (click)="locateMe()"
+        >
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
           >
-            @if (layerId === 'cities') {
-              <div>
-                <h3
-                  class="text-xs font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2 px-1"
+            <circle cx="12" cy="12" r="10"></circle>
+            <circle cx="12" cy="12" r="3"></circle>
+            <line x1="12" y1="2" x2="12" y2="5"></line>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="2" y1="12" x2="5" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12"></line>
+          </svg>
+          {{ locating() ? 'Locating…' : 'My Location' }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs btn-primary rounded-lg font-bold px-3"
+          (click)="openRandomCityComponentPopup()"
+        >
+          Random Popup
+        </button>
+      </div>
+    </div>
+
+    @if (locationError(); as err) {
+      <p role="alert" class="text-xs text-error font-medium m-0">
+        {{ err }}
+      </p>
+    }
+  </section>
+
+  <!-- Split GIS Cockpit -->
+  <div
+    class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start"
+  >
+    <!-- Left Column: Main Map Stage -->
+    <div class="min-w-0">
+      <app-openlayers-map-widget [controller]="mapController" />
+    </div>
+
+    <!-- Right Column: Compact Studio Sidebar -->
+    <aside
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3 min-w-0"
+      aria-label="Map controls and telemetry"
+    >
+      <!-- Card 1: Layers & Overlays -->
+      <section class="demo-card p-3.5 sm:p-4" aria-label="Layer management">
+        <h2 class="text-sm font-bold flex items-center gap-2 mb-3 text-base-content m-0">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="text-primary"
+          >
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          Layers
+        </h2>
+
+        <div class="flex flex-col gap-2.5">
+          <!-- Cities Layer Row -->
+          <div
+            class="rounded-xl p-2.5 transition-colors relative overflow-hidden border border-base-content/10 bg-base-content/5 hover:border-primary/40"
+            [class.ring-2]="activeLayerId() === 'cities'"
+            [class.ring-primary]="activeLayerId() === 'cities'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:content-[''] after:absolute after:inset-0 after:z-10"
+                [attr.aria-pressed]="activeLayerId() === 'cities'"
+                (click)="setActiveLayer('cities')"
+              >
+                <span
+                  class="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0"
+                  aria-hidden="true"
                 >
                   <svg
                     aria-hidden="true"
@@ -203,217 +162,189 @@
                     fill="none"
                     stroke="currentColor"
                     stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
                   >
-                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
-                    <line x1="9" y1="3" x2="9" y2="18"></line>
-                    <line x1="15" y1="6" x2="15" y2="21"></line>
+                    <path
+                      d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"
+                    />
+                    <circle cx="12" cy="10" r="3" />
                   </svg>
-                  Quick Navigation
-                </h3>
-                <div class="flex flex-wrap gap-3">
-                  <button
-                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
-                    (click)="jumpTo([2.17, 41.38], 12)"
-                  >
-                    Barcelona
-                  </button>
-                  <button
-                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
-                    (click)="jumpTo([-3.7, 40.42], 12)"
-                  >
-                    Madrid
-                  </button>
-                  <button
-                    class="btn btn-sm btn-outline hover:bg-base-content/5 text-base-content/70 font-bold px-5 rounded-xl transition-all"
-                    (click)="jumpTo([-0.38, 39.47], 12)"
-                  >
-                    Valencia
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-secondary btn-outline font-bold px-5 rounded-xl transition-all"
-                    [disabled]="locating()"
-                    (click)="locateMe()"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <circle cx="12" cy="12" r="3"></circle>
-                      <line x1="12" y1="2" x2="12" y2="5"></line>
-                      <line x1="12" y1="19" x2="12" y2="22"></line>
-                      <line x1="2" y1="12" x2="5" y2="12"></line>
-                      <line x1="19" y1="12" x2="22" y2="12"></line>
-                    </svg>
-                    {{ locating() ? 'Locating…' : 'My Location' }}
-                  </button>
-                  <div class="divider divider-horizontal mx-1 opacity-5"></div>
-                  <button
-                    class="btn btn-sm btn-primary font-black px-8 rounded-xl shadow-lg shadow-primary/20 transition-all"
-                    (click)="openRandomCityComponentPopup()"
-                  >
-                    Random Popup
-                  </button>
-                </div>
-                @if (locationError(); as err) {
-                  <p role="alert" class="text-xs text-error font-medium mt-2">
-                    {{ err }}
-                  </p>
-                }
-              </div>
-            } @else if (layerId === 'drawn-features') {
-              <div class="text-center">
-                <p class="text-text-muted flex items-center justify-center gap-3 font-medium">
-                  <span
-                    class="p-3 bg-secondary/10 rounded-2xl shadow-inner text-secondary border border-secondary/20"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-                    </svg>
-                  </span>
-                  Use the floating toolbar on the map to start drawing sketches.
-                </p>
-              </div>
-            }
-          </div>
-        }
-      </div>
-    </div>
+                </span>
+                <span class="font-bold text-sm text-base-content">Cities</span>
+              </button>
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-primary a11y-target-min relative z-20 cursor-pointer shrink-0"
+                aria-label="Toggle Cities layer visibility"
+                [checked]="layerVisibility()['cities']"
+                (change)="toggleLayerVisibility('cities')"
+              />
+            </div>
 
-    <!-- Telemetry Panel -->
-    <div class="flex flex-col gap-8">
-      <!-- Property Inspector -->
+            <div class="flex flex-wrap items-center gap-1.5 mt-2 relative z-20">
+              <button
+                type="button"
+                class="btn btn-xs btn-outline rounded-lg font-bold px-2.5"
+                (click)="fitToCities()"
+              >
+                Fit View
+              </button>
+              <button
+                type="button"
+                class="btn btn-xs rounded-lg font-bold px-2.5"
+                [class.btn-primary]="layerVisibility()['heatmap']"
+                [class.btn-outline]="!layerVisibility()['heatmap']"
+                [attr.aria-pressed]="layerVisibility()['heatmap']"
+                (click)="toggleLayerVisibility('heatmap')"
+              >
+                Heatmap
+              </button>
+            </div>
+          </div>
+
+          <!-- Sketches Layer Row -->
+          <div
+            class="rounded-xl p-2.5 transition-colors relative overflow-hidden border border-base-content/10 bg-base-content/5 hover:border-secondary/40"
+            [class.ring-2]="activeLayerId() === 'drawn-features'"
+            [class.ring-secondary]="activeLayerId() === 'drawn-features'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                class="flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer justify-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary after:content-[''] after:absolute after:inset-0 after:z-10"
+                [attr.aria-pressed]="activeLayerId() === 'drawn-features'"
+                (click)="setActiveLayer('drawn-features')"
+              >
+                <span
+                  class="p-1.5 rounded-lg bg-secondary/10 text-secondary shrink-0"
+                  aria-hidden="true"
+                >
+                  <svg
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 20h9"></path>
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                  </svg>
+                </span>
+                <span class="font-bold text-sm text-base-content">
+                  Sketches
+                  <span class="text-xs ml-0.5 font-mono text-text-muted font-medium">
+                    ({{ drawnCount() }})
+                  </span>
+                </span>
+              </button>
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-secondary a11y-target-min relative z-20 cursor-pointer shrink-0"
+                aria-label="Toggle Sketches layer visibility"
+                [checked]="layerVisibility()['drawn-features']"
+                (change)="toggleLayerVisibility('drawn-features')"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-2 relative z-20">
+              <button
+                type="button"
+                class="btn btn-xs btn-ghost text-error hover:text-error hover:bg-error/10 font-bold px-2.5 rounded-lg"
+                [disabled]="drawnCount() === 0"
+                (click)="clearDrawnFeatures()"
+              >
+                Clear all
+              </button>
+              @if (activeLayerId() === 'drawn-features') {
+                <span class="text-[11px] text-text-muted font-medium">
+                  Use the map toolbar to draw sketches.
+                </span>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 2: Feature Inspector (renders when a feature is selected) -->
       <app-feature-inspector
         [selectedFeatures]="interactionService.selectedFeatures()"
         (updateStyle)="updateSelectedFeatureStyle($event.id, $event.updates)"
         (deselect)="clearSelection()"
       ></app-feature-inspector>
 
-      <!-- Telemetry Panel -->
-      <app-map-telemetry
-        [center]="mapService.center()"
-        [zoom]="mapService.zoom()"
-        [lastClick]="lastClick()"
-      ></app-map-telemetry>
-    </div>
-  </div>
-
-  <!-- WebGL Performance Demo -->
-  <div class="mt-8">
-    <div class="demo-card rounded-[2.5rem] p-10 relative overflow-hidden">
-      <div class="absolute top-0 right-0 p-12 opacity-5 pointer-events-none">
-        <svg
-          aria-hidden="true"
-          xmlns="http://www.w3.org/2000/svg"
-          width="160"
-          height="160"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1"
-        >
-          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-        </svg>
-      </div>
-
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-10 relative z-10">
-        <div class="max-w-xl">
-          <h2 class="text-2xl font-black text-base-content mb-4 flex items-center gap-3">
-            <div
-              class="w-10 h-10 rounded-2xl bg-primary/20 flex items-center justify-center text-primary shadow-inner"
+      <!-- Card 3: WebGL GPU Benchmark -->
+      <section class="demo-card p-3.5 sm:p-4" aria-label="WebGL performance benchmark">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <h2 class="text-sm font-bold text-base-content flex items-center gap-2 m-0">
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="text-primary"
             >
-              <svg
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-              </svg>
-            </div>
-            Performance Benchmarking
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            WebGL Benchmark
           </h2>
-          <p class="text-text-muted leading-relaxed font-medium">
-            Stress-test the rendering engine by switching between
-            <span class="text-base-content font-bold">Standard Canvas</span> and
-            <span class="text-primary font-bold">WebGL GPU</span> acceleration. WebGL vertex shaders
-            allow rendering 50,000+ features with zero main-thread lag.
-          </p>
-
-          <!-- Live Benchmark Readout -->
-          <div
-            class="mt-5 flex flex-wrap items-center gap-2.5 text-xs font-mono"
-            role="status"
-            aria-live="polite"
-            aria-label="Benchmark metrics"
-          >
-            <span
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-base-content/5 border border-base-content/10 text-base-content font-bold"
-            >
-              {{ webglFeatures().length | number }} pts active
-            </span>
-            <span
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-base-content/5 border border-base-content/10 font-bold"
-              [class.text-success]="benchmarkFps() !== null && benchmarkFps()! >= 45"
-              [class.text-warning]="
-                benchmarkFps() !== null && benchmarkFps()! >= 25 && benchmarkFps()! < 45
-              "
-              [class.text-error]="benchmarkFps() !== null && benchmarkFps()! < 25"
-              [class.text-text-muted]="benchmarkFps() === null"
-            >
-              {{ benchmarkFps() !== null ? benchmarkFps() + ' FPS' : '— FPS' }}
-            </span>
-            <span
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-base-content/5 border border-base-content/10 text-base-content font-bold"
-            >
-              {{ lastGenerationTimeMs() !== null ? lastGenerationTimeMs() + ' ms' : '— ms' }}
-            </span>
-            @if (canvasCautionActive()) {
-              <span
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-warning/15 border border-warning/30 text-warning font-sans font-semibold"
-              >
-                Standard Canvas may lag above 10,000 pts
-              </span>
-            }
-          </div>
         </div>
 
+        <!-- Compact Live Metrics Row -->
         <div
-          class="bg-base-content/5 p-8 rounded-[2rem] border border-base-content/5 shadow-inner flex flex-col sm:flex-row items-center gap-8"
+          class="mb-3 flex flex-wrap items-center gap-1.5 text-[11px] font-mono"
+          role="status"
+          aria-live="polite"
+          aria-label="Benchmark metrics"
         >
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md bg-base-content/5 border border-base-content/10 text-base-content font-bold"
+          >
+            {{ webglFeatures().length | number }} pts active
+          </span>
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md bg-base-content/5 border border-base-content/10 font-bold"
+            [class.text-success]="benchmarkFps() !== null && benchmarkFps()! >= 45"
+            [class.text-warning]="
+              benchmarkFps() !== null && benchmarkFps()! >= 25 && benchmarkFps()! < 45
+            "
+            [class.text-error]="benchmarkFps() !== null && benchmarkFps()! < 25"
+            [class.text-text-muted]="benchmarkFps() === null"
+          >
+            {{ benchmarkFps() !== null ? benchmarkFps() + ' FPS' : '— FPS' }}
+          </span>
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-md bg-base-content/5 border border-base-content/10 text-base-content font-bold"
+          >
+            {{ lastGenerationTimeMs() !== null ? lastGenerationTimeMs() + ' ms' : '— ms' }}
+          </span>
+          @if (canvasCautionActive()) {
+            <span
+              class="inline-flex items-center px-2 py-0.5 rounded-md bg-warning/15 border border-warning/30 text-warning font-sans font-semibold text-[11px]"
+            >
+              Canvas may lag above 10,000 pts
+            </span>
+          }
+        </div>
+
+        <div class="space-y-3">
           <app-demo-field
             fieldId="ol-feature-density"
             label="Feature Density"
             [valueText]="(webglPointCount() | number) + ' pts'"
             labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted"
-            valueClass="text-[10px] text-base-content font-bold"
-            class="min-w-[200px]"
+            valueClass="text-[10px] text-base-content font-mono font-bold"
           >
             <input
               id="ol-feature-density"
@@ -427,62 +358,42 @@
             />
           </app-demo-field>
 
-          <div class="divider divider-horizontal opacity-5 hidden sm:flex"></div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary font-bold flex-1 rounded-xl"
+              (click)="generateWebGLPoints()"
+            >
+              Generate Data
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline font-bold rounded-xl"
+              [disabled]="webglFeatures().length === 0"
+              (click)="clearWebGLPoints()"
+            >
+              Clear Data
+            </button>
+          </div>
 
-          <div class="flex flex-col gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                class="btn btn-primary font-black px-6 rounded-2xl shadow-xl shadow-primary/20 flex items-center gap-2 transition-all active:scale-95"
-                (click)="generateWebGLPoints()"
-              >
-                <svg
-                  aria-hidden="true"
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                </svg>
-                Generate Data
-              </button>
-              <button
-                type="button"
-                class="btn btn-outline hover:bg-base-content/10 text-base-content font-bold px-5 rounded-2xl transition-all"
-                [disabled]="webglFeatures().length === 0"
-                (click)="clearWebGLPoints()"
-              >
-                Clear Data
-              </button>
-            </div>
+          <div class="grid grid-cols-2 gap-2">
             <label
-              class="flex items-center gap-4 cursor-pointer group px-4 py-2.5 rounded-xl border transition-all shadow-sm duration-300"
+              class="flex items-center justify-between gap-2 cursor-pointer px-2.5 py-2 rounded-xl border transition-colors"
               [class.bg-primary/10]="webglActive()"
               [class.border-primary/30]="webglActive()"
-              [class.shadow-lg]="webglActive()"
-              [class.shadow-primary/5]="webglActive()"
               [class.bg-base-content/5]="!webglActive()"
-              [class.border-base-content/5]="!webglActive()"
+              [class.border-base-content/10]="!webglActive()"
             >
               <span
-                class="text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
+                class="text-[10px] font-black uppercase tracking-wider"
                 [class.text-primary]="webglActive()"
                 [class.text-text-muted]="!webglActive()"
               >
-                @if (webglActive()) {
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true"></span>
-                }
                 GPU Active
               </span>
               <input
                 type="checkbox"
-                class="toggle toggle-primary"
+                class="toggle toggle-xs toggle-primary"
                 [checked]="webglActive()"
                 (change)="webglActive.set(!webglActive())"
               />
@@ -490,49 +401,57 @@
 
             @if (webglActive()) {
               <label
-                class="flex items-center gap-4 cursor-pointer group px-4 py-2.5 rounded-xl border transition-all shadow-sm duration-300"
+                class="flex items-center justify-between gap-2 cursor-pointer px-2.5 py-2 rounded-xl border transition-colors"
                 [class.bg-secondary/10]="timeAnimationActive()"
                 [class.border-secondary/30]="timeAnimationActive()"
                 [class.bg-base-content/5]="!timeAnimationActive()"
+                [class.border-base-content/10]="!timeAnimationActive()"
               >
                 <span
-                  class="text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2"
+                  class="text-[10px] font-black uppercase tracking-wider"
+                  [class.text-secondary]="timeAnimationActive()"
+                  [class.text-text-muted]="!timeAnimationActive()"
                 >
-                  Animate Shader
+                  Animate
                 </span>
                 <input
                   type="checkbox"
-                  class="toggle toggle-secondary"
+                  class="toggle toggle-xs toggle-secondary"
                   [checked]="timeAnimationActive()"
                   (change)="timeAnimationActive.set(!timeAnimationActive())"
                 />
               </label>
-
-              <div
-                class="flex flex-col gap-2 w-full p-4 bg-base-content/5 border border-base-content/5 rounded-xl mt-2"
-              >
-                <app-demo-field
-                  fieldId="ol-shader-radius"
-                  label="Shader Radius"
-                  [valueText]="webglPointRadius() + 'px'"
-                  labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted"
-                  valueClass="text-[10px] font-mono text-primary"
-                >
-                  <input
-                    id="ol-shader-radius"
-                    type="range"
-                    min="2"
-                    max="20"
-                    [value]="webglPointRadius()"
-                    (input)="onPointRadiusChange($event)"
-                    class="range range-xs range-primary a11y-target-min"
-                  />
-                </app-demo-field>
-              </div>
             }
           </div>
+
+          @if (webglActive()) {
+            <app-demo-field
+              fieldId="ol-shader-radius"
+              label="Shader Radius"
+              [valueText]="webglPointRadius() + 'px'"
+              labelClass="text-[10px] font-black uppercase tracking-widest text-text-muted"
+              valueClass="text-[10px] font-mono text-primary font-bold"
+            >
+              <input
+                id="ol-shader-radius"
+                type="range"
+                min="2"
+                max="20"
+                [value]="webglPointRadius()"
+                (input)="onPointRadiusChange($event)"
+                class="range range-xs range-primary a11y-target-min"
+              />
+            </app-demo-field>
+          }
         </div>
-      </div>
-    </div>
+      </section>
+
+      <!-- Card 4: Map Telemetry -->
+      <app-map-telemetry
+        [center]="mapService.center()"
+        [zoom]="mapService.zoom()"
+        [lastClick]="lastClick()"
+      ></app-map-telemetry>
+    </aside>
   </div>
 </div>
