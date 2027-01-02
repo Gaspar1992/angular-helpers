@@ -326,7 +326,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/builtin-ai-providers',
     description:
-      'Ready-to-use provider factories built on createAiProvider(): createOpenAiCompatibleProvider, createGeminiProvider, createAnthropicProvider, createOllamaProvider, and createHttpProxyProvider (plus their exported *WireDriver objects, AiProviderHttpError, createAiSessionHistory, and parseWireStream).',
+      'Ready-to-use provider factories built on createAiProvider(): createOpenAiCompatibleProvider, createAzureOpenAiProvider (Azure OpenAI), createAwsBedrockConverseProvider (AWS Bedrock Converse), createGeminiProvider, createAnthropicProvider, createOllamaProvider, createHttpProxyProvider, and local WebGPU inference via createWebGpuProvider (@angular-helpers/ai/webgpu) — plus their exported *WireDriver objects, AiProviderHttpError, createAiSessionHistory, and parseWireStream.',
     fnName: null,
     apiName: 'AI Providers / Drivers',
     ssrSupport: 'ssr-safe',

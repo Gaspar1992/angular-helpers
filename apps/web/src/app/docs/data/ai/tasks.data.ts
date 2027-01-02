@@ -473,7 +473,7 @@ export class ToneRewriterComponent {
         name: 'injectProofreader',
         signature: 'injectProofreader(options?: AiProofreaderOptions): AiProofreaderHandle',
         description:
-          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `result`, `correctedText`, `corrections`, and `error` signals plus `prepare()`, `proofread()`, `abort()`, `reset()`, and `destroy()`.',
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `result`, `correctedInput`, `corrections`, and `error` signals plus `prepare()`, `proofread()`, `abort()`, `reset()`, and `destroy()`.',
         returns: 'AiProofreaderHandle',
       },
     ],
@@ -484,8 +484,8 @@ import { injectProofreader } from '@angular-helpers/ai/tasks';
   selector: 'app-draft-proofreader',
   template: \`
     <button (click)="check()" [disabled]="proofreader.isGenerating()">Proofread</button>
-    @if (proofreader.correctedText()) {
-      <p>{{ proofreader.correctedText() }}</p>
+    @if (proofreader.correctedInput()) {
+      <p>{{ proofreader.correctedInput() }}</p>
     }
   \`,
 })
