@@ -13,6 +13,13 @@ const SHARED_ROOT_EXACT_FILES = new Set([
   '.github/workflows/ci.yml',
 ]);
 
+const DOCS_EXACT_FILES = new Set([
+  'README.md',
+  'README.es.md',
+  'apps/web/src/app/core/config/packages.data.ts',
+  'apps/web/src/app/home/config/home.config.ts',
+]);
+
 function normalizePath(filePath) {
   return String(filePath).replaceAll('\\', '/').replace(/^\.\//, '');
 }
@@ -45,13 +52,22 @@ export function isWebPath(filePath) {
 
 export function isDocsPath(filePath) {
   const normalized = normalizePath(filePath);
+  if (DOCS_EXACT_FILES.has(normalized)) {
+    return true;
+  }
+  const isLibrarySourcePath =
+    /^libs\/.+\/src\/.+\.ts$/.test(normalized) && !/\.(?:spec|test|bench)\.ts$/.test(normalized);
   return (
     normalized.startsWith('docs/') ||
     normalized.startsWith('apps/web/src/app/docs/') ||
     normalized.startsWith('apps/web/src/app/demo/') ||
+    normalized.startsWith('apps/web/src/app/blog/') ||
+    normalized.startsWith('apps/web/public/content/blog/') ||
     /^libs\/[^/]+\/README\.md$/.test(normalized) ||
     /^libs\/[^/]+\/package\.json$/.test(normalized) ||
     /^libs\/[^/]+\/docs-allowlist\.json$/.test(normalized) ||
+    /^libs\/.+\/ng-package\.json$/.test(normalized) ||
+    isLibrarySourcePath ||
     normalized.startsWith('scripts/verify-')
   );
 }
