@@ -1,24 +1,19 @@
-import { type Injector, runInInjectionContext } from '@angular/core';
-import type {
-  AiEmbeddingBatchResult,
-  AiEmbeddingOptions,
-  AiEmbeddingProvider,
-  AiEmbeddingResult,
-  AiEmbeddingUsage,
-  AiFinishReason,
-  AiInterceptorFn,
-  AiInterceptorRequest,
-  AiInterceptorResult,
-  AiMiddlewareCallContext,
-  AiMiddlewareParams,
-  AiProviderMiddleware,
-  AiSession,
-  AiTurnUsage,
+import type { Injector } from '@angular/core';
+import {
+  type AiEmbeddingBatchResult,
+  type AiEmbeddingOptions,
+  type AiEmbeddingProvider,
+  type AiEmbeddingResult,
+  type AiEmbeddingUsage,
+  type AiFinishReason,
+  type AiInterceptorFn,
+  type AiInterceptorRequest,
+  type AiSession,
+  type AiTurnUsage,
+  ɵinvokeInContext,
 } from '@angular-helpers/ai';
 import type { AiRegisteredEmbeddingProvider } from '../rag.types';
 import { createAbortError, isAbortError } from './abort-utils';
-
-const ADAPTED_MIDDLEWARE_SYMBOL = Symbol.for('@angular-helpers/ai:adapted-middleware');
 
 /**
  * Tracks `AiEmbeddingProvider` instances that already have DI interceptors or
@@ -63,13 +58,6 @@ function createSyntheticEmbeddingSession(metrics: EmbeddingSessionMetrics): AiSe
       // No-op for stateless embedding calls.
     },
   };
-}
-
-function invokeInContext<T>(injector: Injector | null | undefined, fn: () => T): T {
-  if (injector) {
-    return runInInjectionContext(injector, fn);
-  }
-  return fn();
 }
 
 function buildForwardedEmbeddingOptions(
@@ -172,7 +160,7 @@ export function wrapEmbeddingProviderWithInterceptors(
 
       const interceptor = frozenInterceptors[index];
       try {
-        const result = invokeInContext(injector, () =>
+        const result = ɵinvokeInContext(injector, () =>
           interceptor(currentRequest, (nextRequest) => dispatch(index + 1, nextRequest)),
         );
         return Promise.resolve(result);
@@ -210,106 +198,6 @@ export function wrapEmbeddingProviderWithInterceptors(
       );
     },
   };
-}
-
-function adaptStandaloneMiddlewareForEmbeddings(middleware: AiProviderMiddleware): AiInterceptorFn {
-  return (request, next): AiInterceptorResult => {
-    const context: AiMiddlewareCallContext = {
-      ...(request.providerId !== null ? { providerId: request.providerId } : {}),
-      providerKind: 'fallback',
-      ...(request.model !== undefined ? { model: request.model } : {}),
-      sessionOptions: {},
-      session: request.session,
-    };
-
-    const initialParams: AiMiddlewareParams = {
-      operation: request.operation,
-      input: request.input,
-      ...(request.embeddingOptions !== undefined
-        ? { embeddingOptions: request.embeddingOptions }
-        : {}),
-      ...(request.signal !== undefined ? { options: { signal: request.signal } } : {}),
-    };
-
-    const runGenerate = (
-      nextParams: AiMiddlewareParams,
-      nextRequest: AiInterceptorRequest,
-    ): AiInterceptorResult => {
-      if (middleware.wrapGenerate) {
-        return middleware.wrapGenerate({
-          params: nextParams,
-          context,
-          doGenerate: () => Promise.resolve(next(nextRequest)),
-        });
-      }
-      return next(nextRequest);
-    };
-
-    if (!middleware.transformParams) {
-      return runGenerate(initialParams, request);
-    }
-
-    return (async (): Promise<unknown> => {
-      const nextParams = await middleware.transformParams!({
-        params: initialParams,
-        type: 'generate',
-        context,
-      });
-      if (nextParams === initialParams) {
-        return runGenerate(nextParams, request);
-      }
-      const nextSignal = nextParams.options?.signal ?? nextParams.embeddingOptions?.signal;
-      const nextRequest: AiInterceptorRequest = {
-        operation: request.operation,
-        providerId: request.providerId,
-        ...(request.model !== undefined ? { model: request.model } : {}),
-        input: nextParams.input,
-        ...(nextParams.embeddingOptions !== undefined
-          ? { embeddingOptions: nextParams.embeddingOptions }
-          : request.embeddingOptions !== undefined
-            ? { embeddingOptions: request.embeddingOptions }
-            : {}),
-        ...(nextSignal !== undefined ? { signal: nextSignal } : {}),
-        session: request.session,
-      };
-      return runGenerate(nextParams, nextRequest);
-    })();
-  };
-}
-
-/**
- * Combines DI-registered `AI_INTERCEPTORS` (which already include middlewares
- * registered via `withMiddleware()` in registration order) with any standalone
- * `AI_MIDDLEWARE` entries provided directly without `withMiddleware()`.
- *
- * @internal
- */
-export function resolveEmbeddingInterceptors(
-  interceptors: readonly AiInterceptorFn[] | null | undefined,
-  middlewares: readonly AiProviderMiddleware[] | null | undefined,
-): readonly AiInterceptorFn[] {
-  const base = interceptors ? interceptors.slice() : [];
-  if (!middlewares || middlewares.length === 0) {
-    return base;
-  }
-
-  const adaptedSources = new Set<AiProviderMiddleware>();
-  for (const fn of base) {
-    const source = (fn as unknown as Record<symbol, AiProviderMiddleware | undefined>)[
-      ADAPTED_MIDDLEWARE_SYMBOL
-    ];
-    if (source) {
-      adaptedSources.add(source);
-    }
-  }
-
-  for (const middleware of middlewares) {
-    if (!adaptedSources.has(middleware)) {
-      base.push(adaptStandaloneMiddlewareForEmbeddings(middleware));
-    }
-  }
-
-  return base;
 }
 
 /**

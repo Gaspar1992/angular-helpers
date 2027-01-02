@@ -173,7 +173,11 @@ export {
   normalizeAiAvailability,
   normalizeAiSamplingMode,
 } from './adapters/built-in-prompt.adapter';
-export { wrapAiProvider } from './utils/ai-middleware';
+export {
+  wrapAiProvider,
+  resolveDiAiInterceptors as ɵresolveDiAiInterceptors,
+} from './utils/ai-middleware';
+export { invokeInContext as ɵinvokeInContext } from './utils/ai-interceptors';
 export { createAiTelemetryMiddleware } from './utils/ai-telemetry-middleware';
 export {
   createAiTelemetryInterceptor,
