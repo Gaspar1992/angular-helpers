@@ -118,14 +118,14 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
         </div>
       </div>
 
-      <div appScrollableRegion class="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+      <div appScrollableRegion class="min-h-0 flex-1 overflow-y-auto p-5 space-y-6">
         @if (isLoading()) {
           <div class="flex items-center gap-2 text-xs text-base-content/75">
             <span class="loading loading-spinner loading-xs text-primary" aria-hidden="true"></span>
             <span>Loading documentation…</span>
           </div>
         } @else if (parsed().slug && detailDoc(); as doc) {
-          <header class="space-y-1">
+          <header class="space-y-2.5">
             <h1 class="text-lg font-bold m-0">{{ doc.name }}</h1>
             @if (doc.importPath) {
               <div class="flex flex-wrap items-center gap-2">
@@ -135,22 +135,26 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
                 </button>
               </div>
             }
-            <p class="text-sm text-base-content/85 m-0 mt-1">{{ doc.description }}</p>
+            <p class="text-sm leading-relaxed text-base-content/85 m-0">{{ doc.description }}</p>
           </header>
 
           @if (doc.methods && doc.methods.length > 0) {
-            <section class="space-y-2">
+            <section class="space-y-3">
               <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/75 m-0">
                 API Signatures
               </h2>
-              <ul class="m-0 list-none space-y-1.5 p-0">
+              <ul class="m-0 list-none space-y-2.5 p-0">
                 @for (method of doc.methods.slice(0, 10); track method.signature) {
-                  <li class="rounded-lg border border-base-300 bg-base-200 p-2.5 text-xs">
+                  <li
+                    class="rounded-lg border border-base-300 bg-base-200 p-3.5 space-y-1.5 text-xs"
+                  >
                     <code class="block font-mono font-semibold break-words text-primary">{{
                       method.signature
                     }}</code>
                     @if (method.description) {
-                      <p class="m-0 mt-1 text-base-content/80">{{ method.description }}</p>
+                      <p class="m-0 leading-relaxed text-base-content/80">
+                        {{ method.description }}
+                      </p>
                     }
                   </li>
                 }
@@ -182,19 +186,23 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
             </button>
           </div>
         } @else if (pkg(); as currentPkg) {
-          <header class="space-y-1.5">
+          <header class="space-y-2.5">
             <h1 class="text-lg font-bold m-0">{{ currentPkg.title || currentPkg.npmPackage }}</h1>
-            <p class="text-sm text-base-content/85 m-0">{{ currentPkg.tagline }}</p>
-            <p class="text-xs text-base-content/75 m-0">{{ currentPkg.description }}</p>
-            <app-code-block [code]="currentPkg.installCmd" language="bash" filename="Terminal" />
+            <p class="text-sm leading-relaxed text-base-content/85 m-0">{{ currentPkg.tagline }}</p>
+            <p class="text-xs leading-relaxed text-base-content/75 m-0">
+              {{ currentPkg.description }}
+            </p>
+            <div class="pt-1">
+              <app-code-block [code]="currentPkg.installCmd" language="bash" filename="Terminal" />
+            </div>
           </header>
 
           @if (currentPkg.highlights.length > 0) {
-            <section class="space-y-1.5">
+            <section class="space-y-2.5">
               <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/75 m-0">
                 {{ currentPkg.highlightsLabel }}
               </h2>
-              <ul class="m-0 pl-4 space-y-1 text-xs text-base-content/85">
+              <ul class="m-0 pl-5 space-y-2 text-xs leading-relaxed text-base-content/85">
                 @for (item of currentPkg.highlights; track item) {
                   <li>{{ item }}</li>
                 }
@@ -203,16 +211,16 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
           }
 
           @if (navLib(); as lib) {
-            <section class="space-y-3">
+            <section class="space-y-4">
               <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/75 m-0">
                 Documented APIs (click to open in-pane)
               </h2>
               @for (section of lib.sections; track section.title) {
-                <div class="space-y-1.5">
+                <div class="space-y-2">
                   <h3 class="text-xs font-semibold text-base-content/80 m-0">
                     {{ section.title }}
                   </h3>
-                  <div class="flex flex-wrap gap-1.5">
+                  <div class="flex flex-wrap gap-2">
                     @for (item of section.items; track item.route) {
                       <button
                         type="button"

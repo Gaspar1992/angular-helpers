@@ -153,43 +153,59 @@ interface DropPreviewState {
           <button
             type="button"
             data-testid="activity-chats"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex flex-col items-center justify-center gap-1.5 min-h-[54px] w-auto lg:w-full rounded-lg px-2.5 py-2.5 border-b-2 lg:border-b-0 lg:border-l-2 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             [class.border-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
             [class.bg-primary/15]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
             [class.text-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
             [class.border-transparent]="
               !(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')
             "
-            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')"
+            [class.text-base-content/75]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')
+            "
+            [class.hover:bg-base-300]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')
+            "
+            [class.hover:text-base-content]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')
+            "
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('chats')"
           >
-            <app-studio-icon name="chats" [size]="17" />
+            <app-studio-icon name="chats" [size]="18" />
             <span class="text-[10px] font-medium leading-none">Chats</span>
           </button>
           <button
             type="button"
             data-testid="activity-docs"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex flex-col items-center justify-center gap-1.5 min-h-[54px] w-auto lg:w-full rounded-lg px-2.5 py-2.5 border-b-2 lg:border-b-0 lg:border-l-2 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             [class.border-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
             [class.bg-primary/15]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
             [class.text-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
             [class.border-transparent]="
               !(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')
             "
-            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')"
+            [class.text-base-content/75]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')
+            "
+            [class.hover:bg-base-300]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')
+            "
+            [class.hover:text-base-content]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')
+            "
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('docs')"
           >
-            <app-studio-icon name="docs" [size]="17" />
+            <app-studio-icon name="docs" [size]="18" />
             <span class="text-[10px] font-medium leading-none">Docs</span>
           </button>
           <button
             type="button"
             data-testid="activity-explorer"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex flex-col items-center justify-center gap-1.5 min-h-[54px] w-auto lg:w-full rounded-lg px-2.5 py-2.5 border-b-2 lg:border-b-0 lg:border-l-2 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             [class.border-primary]="
               workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'
             "
@@ -200,12 +216,20 @@ interface DropPreviewState {
             [class.border-transparent]="
               !(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')
             "
-            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')"
+            [class.text-base-content/75]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')
+            "
+            [class.hover:bg-base-300]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')
+            "
+            [class.hover:text-base-content]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')
+            "
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('explorer')"
           >
-            <app-studio-icon name="items" [size]="17" />
+            <app-studio-icon name="items" [size]="18" />
             <span class="text-[10px] font-medium leading-none">Items</span>
           </button>
         </nav>
@@ -553,7 +577,7 @@ interface DropPreviewState {
             >
               <div
                 appScrollableRegion
-                class="flex items-center gap-1 overflow-x-auto border-b border-base-300 bg-base-200 px-1.5 py-1"
+                class="flex items-center gap-1.5 overflow-x-auto border-b border-base-300 bg-base-200 px-2 py-1.5"
                 role="tablist"
                 [attr.aria-label]="'Pane tabs ' + pane.id"
                 (dragover)="onTabBarDragOver($event, pane.id)"

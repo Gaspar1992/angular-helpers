@@ -69,30 +69,37 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
       <div
         #messageFeed
         appScrollableRegion
-        class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+        class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
         aria-live="polite"
         (scroll)="onFeedScroll()"
       >
         @if (agent.messages().length === 0) {
-          <div class="space-y-3" data-testid="studio-ai-welcome">
-            <div class="rounded-xl border border-base-300 bg-base-200 p-3 text-xs space-y-2">
-              <p class="m-0 font-semibold text-base-content">
-                Ask Angular Helpers docs or automate the workbench
-              </p>
-              <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <div class="space-y-4" data-testid="studio-ai-welcome">
+            <div class="rounded-xl border border-base-300 bg-base-200 p-4 text-xs space-y-3.5">
+              <div class="space-y-1">
+                <p class="m-0 text-[13px] font-semibold text-base-content">
+                  Ask Angular Helpers docs or automate the workbench
+                </p>
+                <p class="m-0 text-[11.5px] text-base-content/75">
+                  Pick a starter action below or type a prompt in the composer.
+                </p>
+              </div>
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 @for (preset of starterPrompts; track preset.label) {
                   <button
                     type="button"
-                    class="flex items-start gap-2.5 justify-start rounded-lg border border-base-300 bg-base-100 p-2.5 text-left text-xs font-normal transition-colors hover:border-primary hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
+                    class="flex items-start gap-3 justify-start rounded-xl border border-base-300 bg-base-100 p-3 text-left text-xs font-normal transition-colors hover:border-primary hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
                     [disabled]="isBusy()"
                     (click)="runPrompt(preset.prompt)"
                   >
-                    <app-studio-icon [name]="preset.icon" [size]="15" class="mt-0.5 text-primary" />
-                    <div class="min-w-0 flex-1">
-                      <div class="font-semibold text-[12.5px] text-base-content">
+                    <span class="rounded-lg bg-primary/10 p-1.5 text-primary shrink-0">
+                      <app-studio-icon [name]="preset.icon" [size]="15" />
+                    </span>
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <div class="font-semibold text-[12.5px] leading-snug text-base-content">
                         {{ preset.label }}
                       </div>
-                      <div class="mt-0.5 text-[11.5px] text-base-content/75">
+                      <div class="text-[11.5px] leading-snug text-base-content/75">
                         {{ preset.description }}
                       </div>
                     </div>
@@ -101,25 +108,47 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
               </div>
             </div>
 
-            <details class="rounded-lg border border-base-300 bg-base-200 px-3 py-2 text-xs">
-              <summary class="cursor-pointer font-semibold text-base-content/85">
-                Available agent tools (11)
+            <details class="rounded-xl border border-base-300 bg-base-200 p-3.5 text-xs">
+              <summary
+                class="flex cursor-pointer items-center justify-between gap-2 font-semibold text-base-content"
+              >
+                <span class="flex items-center gap-2">
+                  <app-studio-icon name="chats" [size]="14" class="text-primary" />
+                  <span>Agent Toolset</span>
+                </span>
+                <span class="badge badge-xs badge-primary font-mono">11 tools</span>
               </summary>
-              <ul class="mt-2 mb-0 pl-4 space-y-0.5 text-base-content/80">
-                <li><code>search_angular_helpers_docs</code> — real Angular Helpers docs RAG</li>
-                <li><code>open_angular_helpers_doc</code> — open any doc page in a pane</li>
-                <li><code>open_angular_helpers_demo</code> — launch any live demo in a pane</li>
-                <li><code>search_workspace_docs</code> — search workspace notes</li>
-                <li><code>create_document</code> — add a Markdown note</li>
-                <li>
-                  <code>add_task_item</code> / <code>toggle_task_item</code> — manage checklists
-                </li>
-                <li><code>open_workspace_pane</code> — arrange split panes</li>
-                <li>
-                  <code>add_map_pin</code> / <code>focus_map_pin</code> — OpenLayers Field Map
-                </li>
-                <li><code>open_field_report_form</code> — AI Field Report form</li>
-              </ul>
+              <div class="mt-4 space-y-4">
+                @for (group of toolGroups; track group.title) {
+                  <section class="space-y-2">
+                    <h3
+                      class="m-0 text-[10.5px] font-semibold uppercase tracking-wider text-base-content/75"
+                    >
+                      {{ group.title }}
+                    </h3>
+                    <div class="grid grid-cols-1 gap-2">
+                      @for (tool of group.tools; track tool.name) {
+                        <div
+                          class="flex items-start gap-2.5 rounded-lg border border-base-300 bg-base-100 p-2.5"
+                        >
+                          <span class="rounded-md bg-base-200 p-1 text-primary shrink-0">
+                            <app-studio-icon [name]="tool.icon" [size]="13" />
+                          </span>
+                          <div class="min-w-0 flex-1 space-y-0.5">
+                            <code
+                              class="block truncate font-mono text-[11.5px] font-semibold text-primary"
+                              >{{ tool.name }}</code
+                            >
+                            <p class="m-0 text-[11.5px] leading-snug text-base-content/75">
+                              {{ tool.description }}
+                            </p>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </section>
+                }
+              </div>
             </details>
           </div>
         }
@@ -295,6 +324,82 @@ export class StudioAiThreadComponent {
   readonly draft = signal('');
   readonly fallbackNotice = signal<string | null>(null);
   readonly isPinnedToBottom = signal(true);
+
+  readonly toolGroups: readonly {
+    title: string;
+    tools: readonly { icon: StudioIconName; name: string; description: string }[];
+  }[] = [
+    {
+      title: 'Docs & Demos',
+      tools: [
+        {
+          icon: 'search',
+          name: 'search_angular_helpers_docs',
+          description: 'RAG search over official Angular Helpers docs & routes.',
+        },
+        {
+          icon: 'docs',
+          name: 'open_angular_helpers_doc',
+          description: 'Open any package overview or API doc inside a pane.',
+        },
+        {
+          icon: 'demo',
+          name: 'open_angular_helpers_demo',
+          description: 'Launch an interactive library demo in a split pane.',
+        },
+      ],
+    },
+    {
+      title: 'Workspace',
+      tools: [
+        {
+          icon: 'doc',
+          name: 'search_workspace_docs',
+          description: 'Retrieve relevant chunks from your Markdown notes.',
+        },
+        {
+          icon: 'plus',
+          name: 'create_document',
+          description: 'Create a new collaborative Markdown document.',
+        },
+        {
+          icon: 'list',
+          name: 'add_task_item',
+          description: 'Append a task to a Yjs-synced checklist.',
+        },
+        {
+          icon: 'check',
+          name: 'toggle_task_item',
+          description: 'Mark an existing checklist item complete or open.',
+        },
+        {
+          icon: 'layout',
+          name: 'open_workspace_pane',
+          description: 'Arrange docs, lists, maps, forms, or demos in panes.',
+        },
+      ],
+    },
+    {
+      title: 'Map & Forms',
+      tools: [
+        {
+          icon: 'map',
+          name: 'add_map_pin',
+          description: 'Place a pin using explicit EPSG:4326 lon/lat coordinates.',
+        },
+        {
+          icon: 'map',
+          name: 'focus_map_pin',
+          description: 'Center and zoom the OpenLayers Field Map on a pin.',
+        },
+        {
+          icon: 'form',
+          name: 'open_field_report_form',
+          description: 'Open the AI Field Report form with autofill.',
+        },
+      ],
+    },
+  ];
 
   readonly starterPrompts: readonly {
     icon: StudioIconName;
