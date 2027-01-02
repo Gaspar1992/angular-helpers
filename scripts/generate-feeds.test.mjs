@@ -104,7 +104,9 @@ describe('generate-feeds channel gating', () => {
 
     assert.equal(bySlug.get('ai-browser-native-prompt-api-and-webmcp')?.channel, 'experimental');
     assert.equal(bySlug.get('ai-browser-native-prompt-api-and-webmcp-es')?.channel, 'experimental');
-    assert.equal(bySlug.get('core-state-signal-state-and-storage-sync')?.channel, 'next');
+    assert.equal(bySlug.get('ai-rag-reasoning-ssr-and-indexeddb-threads')?.channel, 'next');
+    assert.equal(bySlug.get('core-state-signal-state-and-storage-sync')?.channel, 'stable');
+    assert.equal(bySlug.get('core-state-signal-state-and-storage-sync-es')?.channel, 'stable');
     assert.equal(bySlug.get('websocket-stateful-client')?.channel, 'stable');
   });
 

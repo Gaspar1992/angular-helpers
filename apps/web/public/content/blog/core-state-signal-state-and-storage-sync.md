@@ -1,7 +1,6 @@
 ---
 title: 'Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state'
-publishedAt: '2026-12-29'
-channel: 'next'
+publishedAt: '2027-01-02'
 tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr']
 package: 'core'
 spotlightImage: 'core-state'
@@ -10,17 +9,13 @@ excerpt: 'Build lightweight, deeply reactive signal stores in Angular 20-22 with
 
 # Deeply Reactive Signal State & Persistence Without Boilerplate: `@angular-helpers/core/state`
 
-> **Prerelease (`@next`) preview:** `signalState()`, `patchState()`, `withStorageSync()`, and `STATE_SOURCE` shipped in `@angular-helpers/core@22.10.0` (`latest`). `withAsyncStorageSync()` and the normalized entity helpers (`entityConfig()`, `initialEntityState()`, `addEntity()`, `updateEntity()`, `upsertEntity()`, `removeEntity()`, `selectEntities()`, `selectEntityById()`, `selectEntityCount()`) require `@angular-helpers/core@22.11.0-next.1`:
->
-> ```bash
-> npm install @angular-helpers/core@22.11.0-next.1
-> # or track the next dist-tag:
-> npm install @angular-helpers/core@next
-> ```
-
 When a feature outgrows a handful of standalone `signal()` fields, teams often face an awkward gap: either wire nested `computed()` selectors, immutable updates, and `localStorage` synchronization by hand, or pull in a heavyweight store abstraction with actions, reducers, and extra ceremony.
 
-`@angular-helpers/core/state` is a tree-shakable secondary entry point that closes that gap for zoneless Angular 20–22 applications. It gives you deeply reactive readonly signal trees via `signalState()`, atomic immutable updates via `patchState()`, and SSR-safe synchronous persistence via `withStorageSync()` in `@angular-helpers/core@22.10.0` — plus asynchronous persistence via `withAsyncStorageSync()` and composable normalized entity updaters in `@angular-helpers/core@22.11.0-next.1` (`@next`), with zero external state-management dependencies.
+`@angular-helpers/core/state` is a tree-shakable secondary entry point in `@angular-helpers/core@22.11.0` that closes that gap for zoneless Angular 20–22 applications. It gives you deeply reactive readonly signal trees via `signalState()`, atomic immutable updates via `patchState()`, SSR-safe synchronous and asynchronous persistence via `withStorageSync()` and `withAsyncStorageSync()`, and composable normalized entity updaters — all with zero external state-management dependencies:
+
+```bash
+npm install @angular-helpers/core
+```
 
 ---
 

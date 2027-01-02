@@ -608,4 +608,100 @@ describe('verify-npm-parity helpers', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('flags channel: next blog posts whose referenced exports are already published on npm latest while allowing unreleased next and experimental posts', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-parity-stale-next-'));
+    try {
+      const blogDir = path.join(tmpRoot, 'apps', 'web', 'public', 'content', 'blog');
+      fs.mkdirSync(blogDir, { recursive: true });
+      fs.mkdirSync(path.join(tmpRoot, 'libs', 'core'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'libs', 'core', 'package.json'),
+        JSON.stringify({ name: '@angular-helpers/core', version: '22.10.0' }),
+      );
+
+      // 1. channel: 'next' post referencing an unreleased symbol -> should pass
+      fs.writeFileSync(
+        path.join(blogDir, 'unreleased-next.md'),
+        [
+          '---',
+          'title: Unreleased Next Feature',
+          "channel: 'next'",
+          'tags: [core]',
+          '---',
+          '',
+          '```ts',
+          "import { signalState, withAsyncStorageSync } from '@angular-helpers/core/state';",
+          '```',
+        ].join('\n'),
+      );
+
+      // 2. channel: 'experimental' post referencing already-published exports -> should remain excluded
+      fs.writeFileSync(
+        path.join(blogDir, 'experimental-post.md'),
+        [
+          '---',
+          'title: Experimental AI Preview',
+          "channel: 'experimental'",
+          'tags: [ai]',
+          '---',
+          '',
+          '```ts',
+          "import { injectChat } from '@angular-helpers/ai';",
+          '```',
+        ].join('\n'),
+      );
+
+      // 3. channel: 'next' post with no @angular-helpers/* imports or schematics -> should pass
+      fs.writeFileSync(
+        path.join(blogDir, 'prose-only-next.md'),
+        [
+          '---',
+          'title: Roadmap Preview',
+          "channel: 'next'",
+          'tags: [angular]',
+          '---',
+          '',
+          'Soon.',
+        ].join('\n'),
+      );
+
+      const cleanResult = await verifyNpmParity({
+        rootDir: tmpRoot,
+        publishedPackages: makePublishedPackages(),
+      });
+      assert.equal(cleanResult.status, 'passed');
+      assert.equal(cleanResult.issues.length, 0);
+      assert.equal(cleanResult.skippedNonStableBlogPosts, 3);
+
+      // 4. channel: 'next' post whose referenced exports are all on npm latest -> should fail
+      fs.writeFileSync(
+        path.join(blogDir, 'stale-next-post.md'),
+        [
+          '---',
+          'title: Ready For Promotion',
+          "channel: 'next'",
+          'tags: [core]',
+          '---',
+          '',
+          '```ts',
+          "import { signalState, patchState } from '@angular-helpers/core/state';",
+          '```',
+        ].join('\n'),
+      );
+
+      const staleResult = await verifyNpmParity({
+        rootDir: tmpRoot,
+        publishedPackages: makePublishedPackages(),
+      });
+      assert.equal(staleResult.status, 'failed');
+      assert.equal(staleResult.issues.length, 1);
+      assert.equal(staleResult.issues[0].file, 'apps/web/public/content/blog/stale-next-post.md');
+      assert.equal(staleResult.issues[0].line, 3);
+      assert.match(staleResult.issues[0].message, /channel: 'next'/);
+      assert.match(staleResult.issues[0].message, /@angular-helpers\/core@22\.10\.0/);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
