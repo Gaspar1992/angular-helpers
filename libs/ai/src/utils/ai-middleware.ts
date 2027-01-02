@@ -24,7 +24,6 @@ const STREAMING_OPERATIONS: ReadonlySet<AiInterceptorOperation> = new Set([
  * `AI_MIDDLEWARE` token registrations.
  */
 const ADAPTED_MIDDLEWARE_SOURCES = new WeakMap<AiInterceptorFn, AiProviderMiddleware>();
-const ADAPTED_MIDDLEWARE_SYMBOL = Symbol.for('@angular-helpers/ai:adapted-middleware');
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   return (
@@ -171,11 +170,6 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
   };
 
   ADAPTED_MIDDLEWARE_SOURCES.set(interceptor, middleware);
-  Object.defineProperty(interceptor, ADAPTED_MIDDLEWARE_SYMBOL, {
-    value: middleware,
-    enumerable: false,
-    configurable: false,
-  });
   return interceptor;
 }
 

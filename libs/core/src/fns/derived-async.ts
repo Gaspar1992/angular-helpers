@@ -89,6 +89,8 @@ export interface DerivedAsyncSignal<T, TError = unknown> {
   readonly isLoading: Signal<boolean>;
   /** Error thrown or rejected by the latest computation, if any. */
   readonly error: Signal<TError | undefined>;
+  /** Imperatively re-executes the async computation. */
+  reload(): void;
 }
 
 /**

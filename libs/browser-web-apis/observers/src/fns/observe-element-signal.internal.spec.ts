@@ -324,4 +324,119 @@ describe('observeElementSignal', () => {
       expect(createStream).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('should track a reactive dependency, re-subscribe outside NgZone on changes, and reset when unready', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let inOutsideAngular = false;
+    const origRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      const prev = inOutsideAngular;
+      inOutsideAngular = true;
+      try {
+        return origRunOutside(fn);
+      } finally {
+        inOutsideAngular = prev;
+      }
+    });
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    const subjects = new Map<string, Subject<string[]>>();
+    const teardowns = new Map<string, ReturnType<typeof vi.fn>>();
+    const subscribedOutsideAngular: boolean[] = [];
+    const unsubscribedOutsideAngular: boolean[] = [];
+
+    const createStream = vi.fn((_el: Element, dep: string | null) => {
+      const key = String(dep);
+      const subject = new Subject<string[]>();
+      const teardown = vi.fn(() => {
+        unsubscribedOutsideAngular.push(inOutsideAngular);
+      });
+      subjects.set(key, subject);
+      teardowns.set(key, teardown);
+      return new Observable<string[]>((subscriber) => {
+        subscribedOutsideAngular.push(inOutsideAngular);
+        const sub = subject.subscribe(subscriber);
+        return () => {
+          sub.unsubscribe();
+          teardown();
+        };
+      });
+    });
+
+    const envInjector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const el = document.createElement('div');
+    const depSignal = signal<string | null | undefined>(undefined);
+
+    const ref = runInInjectionContext(envInjector, () =>
+      observeElementSignal<string[], string | null>(el, {
+        initialValue: () => [],
+        isSupported: () => true,
+        isReactiveDependency: true,
+        readDependency: () => {
+          const val = depSignal();
+          return val === undefined ? { ready: false } : { ready: true, value: val };
+        },
+        createStream,
+      }),
+    );
+
+    const initialRef = ref.value();
+    expect(initialRef).toEqual([]);
+    expect(createStream).not.toHaveBeenCalled();
+
+    // Becomes ready with 'root-a'
+    depSignal.set('root-a');
+    TestBed.tick();
+    expect(createStream).toHaveBeenCalledTimes(1);
+    expect(createStream).toHaveBeenLastCalledWith(el, 'root-a');
+    expect(subscribedOutsideAngular).toEqual([true]);
+
+    runSpy.mockClear();
+    subjects.get('root-a')?.next(['a']);
+    expect(ref.value()).toEqual(['a']);
+    expect(runSpy).toHaveBeenCalledTimes(1);
+
+    // Switches to 'root-b' outside NgZone
+    depSignal.set('root-b');
+    TestBed.tick();
+    expect(teardowns.get('root-a')).toHaveBeenCalledTimes(1);
+    expect(createStream).toHaveBeenCalledTimes(2);
+    expect(createStream).toHaveBeenLastCalledWith(el, 'root-b');
+    expect(subscribedOutsideAngular).toEqual([true, true]);
+    expect(unsubscribedOutsideAngular).toEqual([true]);
+
+    subjects.get('root-b')?.next(['b']);
+    expect(ref.value()).toEqual(['b']);
+
+    // Switches to null (still ready, distinct from undefined)
+    depSignal.set(null);
+    TestBed.tick();
+    expect(teardowns.get('root-b')).toHaveBeenCalledTimes(1);
+    expect(createStream).toHaveBeenCalledTimes(3);
+    expect(createStream).toHaveBeenLastCalledWith(el, null);
+
+    subjects.get('null')?.next(['viewport']);
+    expect(ref.value()).toEqual(['viewport']);
+
+    // Returns to undefined -> unsubscribes and resets via fresh initialValue()
+    depSignal.set(undefined);
+    TestBed.tick();
+    expect(teardowns.get('null')).toHaveBeenCalledTimes(1);
+    expect(ref.value()).toEqual([]);
+    expect(ref.value()).not.toBe(initialRef);
+    expect(unsubscribedOutsideAngular).toEqual([true, true, true]);
+
+    // Re-attaches and cleans up on destroy
+    depSignal.set('root-c');
+    TestBed.tick();
+    expect(createStream).toHaveBeenCalledTimes(4);
+
+    envInjector.destroy();
+    expect(teardowns.get('root-c')).toHaveBeenCalledTimes(1);
+    expect(unsubscribedOutsideAngular).toEqual([true, true, true, true]);
+  });
 });

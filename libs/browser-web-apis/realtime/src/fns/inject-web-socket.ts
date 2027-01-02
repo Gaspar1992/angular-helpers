@@ -1,4 +1,16 @@
-import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  isSignal,
+  PLATFORM_ID,
+  signal,
+  untracked,
+  type EffectRef,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { generateId, WebSocketSendBuffer } from '@angular-helpers/core/utils';
@@ -14,9 +26,28 @@ import {
 } from '../clients/web-socket.client';
 import { BROWSER_API_LOGGER } from '@angular-helpers/browser-web-apis/common';
 
-export interface WebSocketOptions extends WebSocketClientConfig, InjectorOptions {
+export type WebSocketUrl =
+  | string
+  | URL
+  | null
+  | undefined
+  | Signal<string | URL | null | undefined>
+  | (() => string | URL | null | undefined);
+
+export interface WebSocketOptions extends Omit<WebSocketClientConfig, 'url'>, InjectorOptions {
+  /** Static or reactive WebSocket endpoint URL (`string`, `URL`, `Signal`, or getter). */
+  url: WebSocketUrl;
   /** Whether to connect immediately on creation. Defaults to `true`. */
   autoConnect?: boolean;
+}
+
+function normalizeWebSocketUrl(url: string | URL | null | undefined): string | null {
+  if (url === null || url === undefined) {
+    return null;
+  }
+  const raw = url instanceof URL ? url.toString() : url;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export interface WebSocketRef {
@@ -61,12 +92,13 @@ export interface WebSocketRef {
  * without requiring `provideWebSocket()`.
  */
 export function injectWebSocket(config: WebSocketOptions, options?: InjectorOptions): WebSocketRef {
-  const { injector: configInjector, autoConnect = true, ...clientConfig } = config;
+  const { injector: configInjector, autoConnect = true, url, ...clientConfig } = config;
   const injector = options?.injector ?? configInjector;
 
   return assertInjector(injectWebSocket, injector, () => {
     const platformId = inject(PLATFORM_ID);
     const destroyRef = inject(DestroyRef);
+    const resolvedInjector = inject(Injector);
     const logger = inject(BROWSER_API_LOGGER);
     const isBrowser = isPlatformBrowser(platformId);
 
@@ -99,9 +131,16 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       return client ? client.bufferedCount() : preConnectBufferedCount();
     });
 
+    const isReactiveUrl = isSignal(url) || typeof url === 'function';
+
     let messageSub: Subscription | null = null;
     let destroyed = false;
     let explicitlyClosed = false;
+    let lastObservedUrl: string | null = null;
+    let urlEffectRef: EffectRef | undefined;
+
+    const resolveUrl = (): string | null =>
+      normalizeWebSocketUrl(typeof url === 'function' ? url() : url);
 
     const detachSubscription = () => {
       if (messageSub) {
@@ -110,8 +149,15 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       }
     };
 
-    const close = (): void => {
-      explicitlyClosed = true;
+    const setClosedFallbackStatus = (): void => {
+      fallbackStatus.set({
+        state: 'closed',
+        reconnectAttempts: 0,
+        error: null,
+      });
+    };
+
+    const teardownActiveClient = (): void => {
       detachSubscription();
       preConnectBuffer.clear();
       const client = activeClient();
@@ -119,11 +165,28 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
         client.close();
         activeClient.set(null);
       }
-      fallbackStatus.set({
-        state: 'closed',
-        reconnectAttempts: 0,
-        error: null,
+    };
+
+    const openClient = (targetUrl: string, drainPreConnectBuffer: boolean): void => {
+      const client = new WebSocketClient({ ...clientConfig, url: targetUrl }, logger);
+      activeClient.set(client);
+
+      if (drainPreConnectBuffer && !preConnectBuffer.isEmpty) {
+        for (const payload of preConnectBuffer.drain()) {
+          client.sendRaw(payload);
+        }
+      }
+
+      messageSub = client.messages$.subscribe((msg) => {
+        lastMessage.set(msg);
+        messagesSubject.next(msg);
       });
+    };
+
+    const close = (): void => {
+      explicitlyClosed = true;
+      teardownActiveClient();
+      setClosedFallbackStatus();
     };
 
     const connect = (): void => {
@@ -138,25 +201,22 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
       }
 
       explicitlyClosed = false;
+      const targetUrl = untracked(() => resolveUrl());
+      lastObservedUrl = targetUrl;
+
+      if (!targetUrl) {
+        teardownActiveClient();
+        setClosedFallbackStatus();
+        return;
+      }
+
       detachSubscription();
       const previous = activeClient();
       if (previous) {
         previous.close();
       }
 
-      const client = new WebSocketClient(clientConfig, logger);
-      activeClient.set(client);
-
-      if (!preConnectBuffer.isEmpty) {
-        for (const payload of preConnectBuffer.drain()) {
-          client.sendRaw(payload);
-        }
-      }
-
-      messageSub = client.messages$.subscribe((msg) => {
-        lastMessage.set(msg);
-        messagesSubject.next(msg);
-      });
+      openClient(targetUrl, true);
     };
 
     const send = <T>(message: WebSocketMessage<T>): void => {
@@ -211,12 +271,42 @@ export function injectWebSocket(config: WebSocketOptions, options?: InjectorOpti
         .asObservable()
         .pipe(filter((msg): msg is WebSocketMessage<T> => msg.type === type));
 
-    if (supported() && autoConnect) {
-      connect();
+    if (supported()) {
+      lastObservedUrl = untracked(() => resolveUrl());
+
+      if (autoConnect) {
+        connect();
+      }
+
+      if (isReactiveUrl) {
+        urlEffectRef = effect(
+          () => {
+            const nextUrl = resolveUrl();
+            if (nextUrl === lastObservedUrl) {
+              return;
+            }
+            lastObservedUrl = nextUrl;
+            untracked(() => {
+              teardownActiveClient();
+              if (!nextUrl) {
+                setClosedFallbackStatus();
+                return;
+              }
+              if (autoConnect && !explicitlyClosed) {
+                openClient(nextUrl, false);
+              } else {
+                setClosedFallbackStatus();
+              }
+            });
+          },
+          { injector: resolvedInjector, manualCleanup: true },
+        );
+      }
     }
 
     destroyRef.onDestroy(() => {
       destroyed = true;
+      urlEffectRef?.destroy();
       close();
       messagesSubject.complete();
     });

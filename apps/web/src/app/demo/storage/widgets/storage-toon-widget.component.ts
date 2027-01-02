@@ -153,7 +153,7 @@ export class StorageToonState {
           >
           <textarea
             id="toon-object"
-            class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-primary/50"
+            class="textarea textarea-bordered h-[260px] font-mono text-xs focus:border-border-control-primary"
             [class.textarea-error]="current().toonParseError() !== null"
             [attr.aria-invalid]="current().toonParseError() !== null ? 'true' : null"
             [formField]="current().toonForm"

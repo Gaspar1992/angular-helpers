@@ -251,10 +251,10 @@ let nextWidgetInstanceId = 0;
                   class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
                   [class.bg-primary/15]="selectedFileIndex() === idx"
                   [class.text-primary]="selectedFileIndex() === idx"
-                  [class.border-primary/35]="selectedFileIndex() === idx"
+                  [class.border-border-control-primary]="selectedFileIndex() === idx"
                   [class.bg-base-200/70]="selectedFileIndex() !== idx"
                   [class.text-base-content/80]="selectedFileIndex() !== idx"
-                  [class.border-base-content/10]="selectedFileIndex() !== idx"
+                  [class.border-border-control]="selectedFileIndex() !== idx"
                   (click)="selectedFileIndex.set(idx)"
                 >
                   {{ item.path }}

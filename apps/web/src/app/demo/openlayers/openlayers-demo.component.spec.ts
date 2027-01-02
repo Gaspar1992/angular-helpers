@@ -452,9 +452,9 @@ describe('OpenLayersDemoComponent', () => {
     expect(labelInput?.classList.contains('border-base-content/10')).toBe(false);
     expect(labelInput?.classList.contains('input-bordered')).toBe(true);
     expect(strokeInput?.classList.contains('border-base-content/10')).toBe(false);
-    expect(strokeInput?.classList.contains('border-base-content/40')).toBe(true);
+    expect(strokeInput?.classList.contains('border-border-control')).toBe(true);
     expect(fillInput?.classList.contains('border-base-content/10')).toBe(false);
-    expect(fillInput?.classList.contains('border-base-content/40')).toBe(true);
+    expect(fillInput?.classList.contains('border-border-control')).toBe(true);
     inspectorFixture.destroy();
 
     const telemetryFixture = TestBed.createComponent(MapTelemetryComponent);

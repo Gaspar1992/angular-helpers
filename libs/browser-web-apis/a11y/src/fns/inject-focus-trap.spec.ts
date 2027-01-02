@@ -707,4 +707,339 @@ describe('injectFocusTrap', () => {
       trap.deactivate();
     });
   });
+
+  it('should skip controls inside disabled fieldsets while keeping controls in the first legend tabbable', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+    const fieldset = document.createElement('fieldset');
+    fieldset.disabled = true;
+
+    const firstLegend = document.createElement('legend');
+    const legendCheckbox = document.createElement('input');
+    legendCheckbox.type = 'checkbox';
+    firstLegend.appendChild(legendCheckbox);
+
+    const secondLegend = document.createElement('legend');
+    const secondLegendInput = document.createElement('input');
+    secondLegend.appendChild(secondLegendInput);
+
+    const disabledFieldsetInput = document.createElement('input');
+    const disabledFieldsetBtn = document.createElement('button');
+    fieldset.append(firstLegend, secondLegend, disabledFieldsetInput, disabledFieldsetBtn);
+
+    const submitBtn = document.createElement('button');
+    dialog.append(fieldset, submitBtn);
+    root.appendChild(dialog);
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog);
+      trap.activate();
+      expect(document.activeElement).toBe(legendCheckbox);
+
+      // Shift+Tab from legendCheckbox wraps to submitBtn, skipping disabled fieldset controls
+      const shiftTab = dispatchKey('Tab', { shiftKey: true });
+      expect(shiftTab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(submitBtn);
+
+      // Tab from submitBtn wraps back to legendCheckbox
+      const tab = dispatchKey('Tab');
+      expect(tab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(legendCheckbox);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should collapse named radio groups to the checked radio at trap boundaries', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+
+    // Start boundary radio group with middle radio checked
+    const startR1 = document.createElement('input');
+    startR1.type = 'radio';
+    startR1.name = 'start-group';
+    const startR2 = document.createElement('input');
+    startR2.type = 'radio';
+    startR2.name = 'start-group';
+    startR2.checked = true;
+    const startR3 = document.createElement('input');
+    startR3.type = 'radio';
+    startR3.name = 'start-group';
+
+    // End boundary radio group with middle radio checked
+    const endR1 = document.createElement('input');
+    endR1.type = 'radio';
+    endR1.name = 'end-group';
+    const endR2 = document.createElement('input');
+    endR2.type = 'radio';
+    endR2.name = 'end-group';
+    endR2.checked = true;
+    const endR3 = document.createElement('input');
+    endR3.type = 'radio';
+    endR3.name = 'end-group';
+
+    dialog.append(startR1, startR2, startR3, endR1, endR2, endR3);
+    root.appendChild(dialog);
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog);
+      trap.activate();
+      // Auto-focus lands on checked radio of first group
+      expect(document.activeElement).toBe(startR2);
+
+      // Shift+Tab from checked middle radio at start wraps to checked radio of last group
+      const shiftTab = dispatchKey('Tab', { shiftKey: true });
+      expect(shiftTab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(endR2);
+
+      // Tab from checked middle radio at end wraps back to checked radio of first group
+      const tab = dispatchKey('Tab');
+      expect(tab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(startR2);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should collapse unchecked radio groups to the active radio or first radio and scope by form and root', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+    const formA = document.createElement('form');
+    const a1 = document.createElement('input');
+    a1.type = 'radio';
+    a1.name = 'choice';
+    const a2 = document.createElement('input');
+    a2.type = 'radio';
+    a2.name = 'choice';
+    formA.append(a1, a2);
+
+    const formB = document.createElement('form');
+    const b1 = document.createElement('input');
+    b1.type = 'radio';
+    b1.name = 'choice';
+    const b2 = document.createElement('input');
+    b2.type = 'radio';
+    b2.name = 'choice';
+    formB.append(b1, b2);
+
+    // Unnamed radio should remain its own tab stop
+    const unnamedRadio = document.createElement('input');
+    unnamedRadio.type = 'radio';
+
+    dialog.append(formA, formB, unnamedRadio);
+    root.appendChild(dialog);
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog);
+      trap.activate();
+      // Unchecked group in formA collapses to first radio (a1)
+      expect(document.activeElement).toBe(a1);
+
+      // When a2 is focused in unchecked formA group, Shift+Tab treats a2 as the first tab stop and wraps to unnamedRadio
+      a2.focus();
+      const shiftTab = dispatchKey('Tab', { shiftKey: true });
+      expect(shiftTab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(unnamedRadio);
+
+      // Tab from unnamedRadio wraps to a1 (first radio in formA since none is active/checked)
+      const tabFromUnnamed = dispatchKey('Tab');
+      expect(tabFromUnnamed.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(a1);
+
+      // Focusing b1 (first radio of formB) is in the middle -> Tab does not wrap
+      b1.focus();
+      const tabFromFormB = dispatchKey('Tab');
+      expect(tabFromFormB.defaultPrevented).toBe(false);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should validate initialFocus targets and fall back to focusFirst while allowing tabindex="-1"', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+    const heading = document.createElement('h2');
+    heading.setAttribute('tabindex', '-1');
+    heading.className = 'modal-heading';
+
+    const plainDiv = document.createElement('div');
+    plainDiv.className = 'non-focusable';
+
+    const disabledBtn = document.createElement('button');
+    disabledBtn.disabled = true;
+    disabledBtn.className = 'disabled-btn';
+
+    const disabledFieldset = document.createElement('fieldset');
+    disabledFieldset.disabled = true;
+    const fieldsetInput = document.createElement('input');
+    fieldsetInput.className = 'fieldset-disabled-input';
+    disabledFieldset.appendChild(fieldsetInput);
+
+    const hiddenAncestor = document.createElement('div');
+    hiddenAncestor.hidden = true;
+    const insideHiddenBtn = document.createElement('button');
+    insideHiddenBtn.className = 'inside-hidden';
+    hiddenAncestor.appendChild(insideHiddenBtn);
+
+    const inertAncestor = document.createElement('div');
+    inertAncestor.setAttribute('inert', '');
+    const insideInertBtn = document.createElement('button');
+    insideInertBtn.className = 'inside-inert';
+    inertAncestor.appendChild(insideInertBtn);
+
+    const visibilityAncestor = document.createElement('div');
+    visibilityAncestor.style.visibility = 'hidden';
+    const insideVisibilityBtn = document.createElement('button');
+    insideVisibilityBtn.className = 'inside-visibility-hidden';
+    visibilityAncestor.appendChild(insideVisibilityBtn);
+
+    const closedDetails = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Details';
+    const insideClosedDetailsBtn = document.createElement('button');
+    insideClosedDetailsBtn.className = 'inside-closed-details';
+    closedDetails.append(summary, insideClosedDetailsBtn);
+
+    const hiddenShadowHost = document.createElement('div');
+    hiddenShadowHost.style.display = 'none';
+    const hiddenShadow = hiddenShadowHost.attachShadow({ mode: 'open' });
+    const shadowBtn = document.createElement('button');
+    shadowBtn.className = 'shadow-hidden-btn';
+    hiddenShadow.appendChild(shadowBtn);
+
+    const disconnectedBtn = document.createElement('button');
+    const fallbackBtn = document.createElement('button');
+    fallbackBtn.className = 'fallback-btn';
+
+    dialog.append(
+      heading,
+      plainDiv,
+      disabledBtn,
+      disabledFieldset,
+      hiddenAncestor,
+      inertAncestor,
+      visibilityAncestor,
+      closedDetails,
+      hiddenShadowHost,
+      fallbackBtn,
+    );
+    root.appendChild(dialog);
+
+    TestBed.runInInjectionContext(() => {
+      // tabindex="-1" heading is valid for programmatic initialFocus
+      const headingTrap = injectFocusTrap(dialog, { initialFocus: '.modal-heading' });
+      headingTrap.activate();
+      expect(document.activeElement).toBe(heading);
+      headingTrap.deactivate();
+
+      // Invalid initialFocus targets fall back to focusFirst() (summary is first tabbable)
+      const invalidTargets = [
+        '.non-focusable',
+        '.disabled-btn',
+        '.fieldset-disabled-input',
+        '.inside-hidden',
+        '.inside-inert',
+        '.inside-visibility-hidden',
+        '.inside-closed-details',
+        '.shadow-hidden-btn',
+        disconnectedBtn,
+      ];
+
+      for (const initialFocus of invalidTargets) {
+        const trap = injectFocusTrap(dialog, { initialFocus });
+        trap.activate();
+        expect(document.activeElement).toBe(summary);
+        trap.deactivate();
+      }
+    });
+  });
+
+  it('should coordinate nested and portaled traps via a per-document stack including out-of-order deactivation', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const outerDialog = document.createElement('div');
+    const outerFirst = document.createElement('button');
+    const outerLast = document.createElement('button');
+    outerDialog.append(outerFirst, outerLast);
+
+    // Portaled inner dialog mounted as a sibling outside outerDialog
+    const innerDialog = document.createElement('div');
+    const innerFirst = document.createElement('button');
+    const innerLast = document.createElement('button');
+    innerDialog.append(innerFirst, innerLast);
+
+    root.append(outerDialog, innerDialog);
+
+    const outerEscape = vi.fn();
+    const innerEscape = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      const outerTrap = injectFocusTrap(outerDialog, { onEscape: outerEscape });
+      const innerTrap = injectFocusTrap(innerDialog, { onEscape: innerEscape });
+
+      outerTrap.activate();
+      expect(document.activeElement).toBe(outerFirst);
+
+      innerTrap.activate();
+      expect(document.activeElement).toBe(innerFirst);
+
+      // Shift+Tab wraps inside innerDialog without outerTrap hijacking focus
+      const innerShiftTab = dispatchKey('Tab', { shiftKey: true });
+      expect(innerShiftTab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(innerLast);
+
+      // Tab wraps back to innerFirst
+      const innerTab = dispatchKey('Tab');
+      expect(innerTab.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(innerFirst);
+
+      // Escape only fires topmost innerEscape
+      dispatchKey('Escape');
+      expect(innerEscape).toHaveBeenCalledTimes(1);
+      expect(outerEscape).not.toHaveBeenCalled();
+
+      // Deactivating innerTrap returns keyboard control to outerTrap
+      innerTrap.deactivate();
+      expect(document.activeElement).toBe(outerFirst);
+
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(outerLast);
+
+      dispatchKey('Escape');
+      expect(outerEscape).toHaveBeenCalledTimes(1);
+      expect(innerEscape).toHaveBeenCalledTimes(1);
+
+      // Out-of-order deactivation: closing outerTrap while innerTrap is active keeps innerTrap active
+      innerTrap.activate();
+      expect(document.activeElement).toBe(innerFirst);
+
+      outerTrap.deactivate();
+      expect(outerTrap.isActive()).toBe(false);
+      expect(innerTrap.isActive()).toBe(true);
+
+      innerFirst.focus();
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(innerLast);
+
+      dispatchKey('Escape');
+      expect(innerEscape).toHaveBeenCalledTimes(2);
+      expect(outerEscape).toHaveBeenCalledTimes(1);
+
+      innerTrap.deactivate();
+    });
+  });
 });

@@ -521,7 +521,7 @@ describe('AiStreamingChatWidgetComponent', () => {
       expect(btn.getAttribute('type')).toBe('button');
       expect(btn.classList.contains('border')).toBe(true);
       expect(btn.classList.contains('border-border-control')).toBe(true);
-      expect(btn.classList.contains('hover:border-primary')).toBe(true);
+      expect(btn.classList.contains('not-aria-disabled:hover:border-primary')).toBe(true);
       expect(btn.classList.contains('border-base-content/15')).toBe(false);
       expect(btn.classList.contains('hover:border-primary/40')).toBe(false);
     }
@@ -712,5 +712,49 @@ describe('AiStreamingChatWidgetComponent', () => {
     });
 
     fixture.destroy();
+  });
+
+  it('uses aria-disabled instead of native disabled on Send, Stop, Clear, and Preset buttons so keyboard focus is retained', () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-clear-btn"]')!;
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-stop-btn"]')!;
+    const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-send-btn"]')!;
+
+    // Stop and Send are initially aria-disabled (not natively disabled)
+    expect(stopBtn.disabled).toBe(false);
+    expect(stopBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(sendBtn.disabled).toBe(false);
+    expect(sendBtn.getAttribute('aria-disabled')).toBe('true');
+
+    // Focusing Clear and activating it empties messages, sets aria-disabled="true", and keeps focus
+    document.body.appendChild(host);
+    try {
+      clearBtn.focus();
+      expect(document.activeElement).toBe(clearBtn);
+
+      clearBtn.click();
+      fixture.detectChanges();
+
+      expect(clearBtn.disabled).toBe(false);
+      expect(clearBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(clearBtn);
+      expect(host.querySelectorAll('[data-testid="ai-chat-user-message"]').length).toBe(0);
+
+      // Clicking Send while aria-disabled is a no-op
+      sendBtn.click();
+      fixture.detectChanges();
+      expect(host.querySelectorAll('[data-testid="ai-chat-user-message"]').length).toBe(0);
+    } finally {
+      host.remove();
+      fixture.destroy();
+    }
   });
 });

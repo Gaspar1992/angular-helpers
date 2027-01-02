@@ -1337,4 +1337,19 @@ describe('BlogComponent', () => {
     await fixture.whenStable();
     expect(router.url).toBe('/blog?topic=signals');
   });
+
+  it('preserves global focus-visible outline on #blog-article-search without outline-none or low-contrast ring', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#blog-article-search');
+    expect(input).not.toBeNull();
+
+    const classes = input!.className.split(/\s+/);
+    expect(classes).not.toContain('focus:outline-none');
+    expect(classes).not.toContain('focus:ring-2');
+    expect(classes).not.toContain('focus:ring-primary/20');
+    expect(classes).toContain('focus:border-primary');
+  });
 });

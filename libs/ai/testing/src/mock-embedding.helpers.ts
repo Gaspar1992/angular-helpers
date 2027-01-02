@@ -1,10 +1,12 @@
-import type {
-  AiEmbeddingBatchResult,
-  AiEmbeddingOptions,
-  AiEmbeddingOutputFormat,
-  AiEmbeddingProvider,
-  AiEmbeddingResult,
-  AiEmbeddingUsage,
+import {
+  type AiEmbeddingBatchResult,
+  type AiEmbeddingOptions,
+  type AiEmbeddingOutputFormat,
+  type AiEmbeddingProvider,
+  type AiEmbeddingResult,
+  type AiEmbeddingUsage,
+  createAbortErrorFromReason,
+  sleepWithAbort,
 } from '@angular-helpers/ai';
 
 /** Recorded invocation on a `MockEmbeddingProvider`. */
@@ -43,17 +45,6 @@ export interface MockEmbeddingProvider extends AiEmbeddingProvider {
   reset(): void;
 }
 
-function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const error = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  error.name = 'AbortError';
-  return error;
-}
-
 function hashToken(token: string): number {
   let hash = 2166136261;
   for (let i = 0; i < token.length; i += 1) {
@@ -90,26 +81,6 @@ function normalizeToFormat(
     out[i] = normalize ? (mag > 0 ? values[i] / mag : 0) : values[i];
   }
   return out;
-}
-
-function sleepWithAbort(delayMs: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) {
-    return Promise.reject(createAbortError(signal.reason));
-  }
-  if (delayMs <= 0) {
-    return Promise.resolve();
-  }
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = (): void => {
-      clearTimeout(timer);
-      reject(createAbortError(signal?.reason));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
 }
 
 /**
@@ -209,13 +180,13 @@ export function createMockEmbeddingProvider(
     async embed(input: string, callOptions?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
       calls.push({ method: 'embed', inputs: [input], options: callOptions });
       if (callOptions?.signal?.aborted) {
-        throw createAbortError(callOptions.signal.reason);
+        throw createAbortErrorFromReason(callOptions.signal.reason);
       }
       if (delayMs > 0) {
         await sleepWithAbort(delayMs, callOptions?.signal);
       }
       if (callOptions?.signal?.aborted) {
-        throw createAbortError(callOptions.signal.reason);
+        throw createAbortErrorFromReason(callOptions.signal.reason);
       }
       if (failWith !== undefined) {
         throw failWith;
@@ -237,13 +208,13 @@ export function createMockEmbeddingProvider(
     ): Promise<AiEmbeddingBatchResult> {
       calls.push({ method: 'embedBatch', inputs: [...inputs], options: callOptions });
       if (callOptions?.signal?.aborted) {
-        throw createAbortError(callOptions.signal.reason);
+        throw createAbortErrorFromReason(callOptions.signal.reason);
       }
       if (delayMs > 0) {
         await sleepWithAbort(delayMs, callOptions?.signal);
       }
       if (callOptions?.signal?.aborted) {
-        throw createAbortError(callOptions.signal.reason);
+        throw createAbortErrorFromReason(callOptions.signal.reason);
       }
       if (failWith !== undefined) {
         throw failWith;
@@ -253,7 +224,7 @@ export function createMockEmbeddingProvider(
       const computedVectors: (Float32Array | number[])[] = [];
       for (const input of inputs) {
         if (callOptions?.signal?.aborted) {
-          throw createAbortError(callOptions.signal.reason);
+          throw createAbortErrorFromReason(callOptions.signal.reason);
         }
         computedVectors.push(await computeVector(input, callOptions));
       }

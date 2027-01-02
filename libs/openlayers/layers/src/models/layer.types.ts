@@ -35,6 +35,30 @@ export interface ClusterConfig {
   onSpiderfyClick?: (feature: Feature) => void;
 }
 
+export interface VectorLayerAccessibilityKeybindings {
+  /** Keys to cycle to the next interactive feature (default: `[']', 'ArrowRight', 'ArrowDown']`) */
+  next?: string[];
+  /** Keys to cycle to the previous interactive feature (default: `['[', 'ArrowLeft', 'ArrowUp']`) */
+  previous?: string[];
+  /** Keys to activate the focused feature or commit a move (default: `['Enter', ' ']`) */
+  activate?: string[];
+  /** Keys to enter keyboard move mode on a focused draggable feature (default: `['m', 'M']`) */
+  move?: string[];
+  /** Keys to cancel move mode or clear feature focus (default: `['Escape']`) */
+  cancel?: string[];
+}
+
+export interface VectorLayerAccessibilityConfig {
+  /** Enable or disable keyboard and single-pointer accessible feature handling (default: `true`) */
+  enabled?: boolean;
+  /** Step size in pixels for Arrow-key feature movement (default: `10`) */
+  stepPixels?: number;
+  /** Step size in pixels when holding Shift with Arrow keys (default: `40`) */
+  largeStepPixels?: number;
+  /** Custom keybinding overrides */
+  keybindings?: VectorLayerAccessibilityKeybindings;
+}
+
 export interface VectorLayerConfig extends LayerConfig, VectorSourceConfig {
   type: 'vector';
   style?: Style | ((feature: Feature) => Style);

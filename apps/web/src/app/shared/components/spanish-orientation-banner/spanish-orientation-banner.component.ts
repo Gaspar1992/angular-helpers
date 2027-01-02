@@ -6,6 +6,7 @@ import {
   SPANISH_BANNER_STORAGE_KEY,
 } from '../../../core/services/global-banner-coordinator.service';
 import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
+import { FocusHandoffDirective } from '../../directives/focus-handoff.directive';
 
 export { SPANISH_BANNER_STORAGE_KEY };
 const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md';
@@ -13,7 +14,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
 @Component({
   selector: 'app-spanish-orientation-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ExternalLinkIconComponent],
+  imports: [RouterLink, ExternalLinkIconComponent, FocusHandoffDirective],
   template: `
     @if (visible()) {
       <aside
@@ -56,6 +57,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
           </div>
           <button
             type="button"
+            [appFocusHandoff]="dismissFocusTargets"
             (click)="dismiss()"
             aria-label="Cerrar aviso en español"
             class="a11y-target-min inline-flex items-center justify-center rounded-lg text-base-content/70 hover:text-base-content hover:bg-base-300/60 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -85,6 +87,10 @@ export class SpanishOrientationBannerComponent {
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
   protected readonly packageCount = PACKAGES.length;
   protected readonly visible = this.bannerCoordinator.spanishOrientationEligible;
+  protected readonly dismissFocusTargets: readonly string[] = [
+    '[data-testid="global-banner-slot"] a[href], [data-testid="global-banner-slot"] button:not([disabled])',
+    '#main-content',
+  ];
 
   dismiss(): void {
     this.bannerCoordinator.dismiss('spanish-orientation');

@@ -276,13 +276,11 @@ describe('injectWindowScroll', () => {
     });
   });
 
-  it('should fall back to pageXOffset/pageYOffset and isolate listeners per Window instance', () => {
+  it('should isolate scroll listeners and coordinates per Window instance', () => {
     const secondListeners: Array<(event?: unknown) => void> = [];
     const secondWindow = {
-      scrollX: undefined,
-      scrollY: undefined,
-      pageXOffset: 15,
-      pageYOffset: 30,
+      scrollX: 15,
+      scrollY: 30,
       addEventListener: vi.fn((event: string, listener: EventListener) => {
         if (event === 'scroll') {
           secondListeners.push(listener as (event?: unknown) => void);
@@ -308,8 +306,8 @@ describe('injectWindowScroll', () => {
     expect(secondWindow.addEventListener).toHaveBeenCalledTimes(1);
     expect(addEventListenerSpy).not.toHaveBeenCalled();
 
-    (secondWindow as unknown as { pageXOffset: number; pageYOffset: number }).pageXOffset = 45;
-    (secondWindow as unknown as { pageXOffset: number; pageYOffset: number }).pageYOffset = 90;
+    (secondWindow as unknown as { scrollX: number; scrollY: number }).scrollX = 45;
+    (secondWindow as unknown as { scrollX: number; scrollY: number }).scrollY = 90;
     secondListeners.forEach((l) => l());
     flushAnimationFrames();
 

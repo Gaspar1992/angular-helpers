@@ -519,4 +519,293 @@ describe('rxDerivedAsync', () => {
       expect(missState.status()).toBe('resolved');
     });
   });
+
+  describe('reload()', () => {
+    it('should manually refresh and retry after Observable, Promise, and sync errors', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let attempt = 0;
+      const state = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync<string, Error>(() => {
+          attempt += 1;
+          if (attempt === 1) {
+            return throwError(() => new Error('obs-fail'));
+          }
+          if (attempt === 2) {
+            return Promise.reject(new Error('promise-fail'));
+          }
+          if (attempt === 3) {
+            throw new Error('sync-fail');
+          }
+          return of(`ok-${attempt}`);
+        }),
+      );
+
+      TestBed.tick();
+      expect(state.status()).toBe('error');
+      expect(state.error()?.message).toBe('obs-fail');
+
+      state.reload();
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(state.status()).toBe('error');
+      expect(state.error()?.message).toBe('promise-fail');
+
+      state.reload();
+      TestBed.tick();
+      expect(state.status()).toBe('error');
+      expect(state.error()?.message).toBe('sync-fail');
+
+      state.reload();
+      TestBed.tick();
+      expect(state.status()).toBe('resolved');
+      expect(state.error()).toBeUndefined();
+      expect(state.value()).toBe('ok-4');
+
+      state.reload();
+      TestBed.tick();
+      expect(state.status()).toBe('resolved');
+      expect(state.value()).toBe('ok-5');
+    });
+
+    it('should coalesce multiple synchronous reload() calls in one tick into a single run', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let calls = 0;
+      const state = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(() => {
+          calls += 1;
+          return of(`run-${calls}`);
+        }),
+      );
+
+      TestBed.tick();
+      expect(calls).toBe(1);
+      expect(state.value()).toBe('run-1');
+
+      state.reload();
+      state.reload();
+      state.reload();
+      TestBed.tick();
+
+      expect(calls).toBe(2);
+      expect(state.value()).toBe('run-2');
+    });
+
+    it('should apply switch, concat, merge, and exhaust flattening behaviors on reload()', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      // switch (default): unsubscribes previous Observable
+      const switchUnsubscribed: number[] = [];
+      const switchSubjects: Array<Subject<string>> = [];
+      const switchState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(() => {
+          const run = switchSubjects.length + 1;
+          const subject = new Subject<string>();
+          switchSubjects.push(subject);
+          return new Observable<string>((subscriber) => {
+            const sub = subject.subscribe(subscriber);
+            return () => {
+              switchUnsubscribed.push(run);
+              sub.unsubscribe();
+            };
+          });
+        }),
+      );
+
+      TestBed.tick();
+      switchState.reload();
+      TestBed.tick();
+      expect(switchUnsubscribed).toEqual([1]);
+      switchSubjects[0].next('stale');
+      expect(switchState.value()).toBeUndefined();
+      switchSubjects[1].next('fresh');
+      expect(switchState.value()).toBe('fresh');
+
+      // concat: queues reloaded Observable until current completes
+      const concatSubscribed: number[] = [];
+      const concatSubjects: Array<Subject<string>> = [];
+      const concatState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(
+          () => {
+            const run = concatSubjects.length + 1;
+            const subject = new Subject<string>();
+            concatSubjects.push(subject);
+            return new Observable<string>((subscriber) => {
+              concatSubscribed.push(run);
+              const sub = subject.subscribe(subscriber);
+              return () => sub.unsubscribe();
+            });
+          },
+          { behavior: 'concat' },
+        ),
+      );
+
+      TestBed.tick();
+      concatState.reload();
+      TestBed.tick();
+      expect(concatSubscribed).toEqual([1]);
+      concatSubjects[0].next('c1');
+      concatSubjects[0].complete();
+      expect(concatSubscribed).toEqual([1, 2]);
+      concatSubjects[1].next('c2');
+      concatSubjects[1].complete();
+      expect(concatState.value()).toBe('c2');
+
+      // merge: subscribes concurrently
+      const mergeSubscribed: number[] = [];
+      const mergeSubjects: Array<Subject<string>> = [];
+      const mergeState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(
+          () => {
+            const run = mergeSubjects.length + 1;
+            const subject = new Subject<string>();
+            mergeSubjects.push(subject);
+            return new Observable<string>((subscriber) => {
+              mergeSubscribed.push(run);
+              const sub = subject.subscribe(subscriber);
+              return () => sub.unsubscribe();
+            });
+          },
+          { behavior: 'merge' },
+        ),
+      );
+
+      TestBed.tick();
+      mergeState.reload();
+      TestBed.tick();
+      expect(mergeSubscribed).toEqual([1, 2]);
+      mergeSubjects[1].next('m2');
+      expect(mergeState.value()).toBe('m2');
+      mergeSubjects[0].next('m1');
+      expect(mergeState.value()).toBe('m1');
+
+      // exhaust: ignores reload while active, accepts reload after completion
+      const exhaustSubscribed: number[] = [];
+      const exhaustSubjects: Array<Subject<string>> = [];
+      const exhaustState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(
+          () => {
+            const run = exhaustSubjects.length + 1;
+            const subject = new Subject<string>();
+            exhaustSubjects.push(subject);
+            return new Observable<string>((subscriber) => {
+              exhaustSubscribed.push(run);
+              const sub = subject.subscribe(subscriber);
+              return () => sub.unsubscribe();
+            });
+          },
+          { behavior: 'exhaust' },
+        ),
+      );
+
+      TestBed.tick();
+      exhaustState.reload();
+      TestBed.tick();
+      expect(exhaustSubscribed).toEqual([1]);
+
+      exhaustSubjects[0].next('e1');
+      exhaustSubjects[0].complete();
+      expect(exhaustState.value()).toBe('e1');
+
+      exhaustState.reload();
+      TestBed.tick();
+      expect(exhaustSubscribed).toEqual([1, 3]);
+      exhaustSubjects[2].next('e3');
+      exhaustSubjects[2].complete();
+      expect(exhaustState.value()).toBe('e3');
+    });
+
+    it('should allow reloading hydrated TransferState both before and after the first browser tick', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+
+      // Before first browser tick
+      transferState.set(makeStateKey<string>('rx-derived:reload-before'), 'ssr-before');
+      const beforeComp = vi.fn(({ previousValue }: { previousValue: string | undefined }) =>
+        of(`live-before-prev:${previousValue ?? 'none'}`),
+      );
+      const beforeState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(beforeComp, { transferState: 'rx-derived:reload-before' }),
+      );
+
+      expect(beforeState.value()).toBe('ssr-before');
+      beforeState.reload();
+      TestBed.tick();
+
+      expect(beforeComp).toHaveBeenCalledTimes(1);
+      expect(beforeState.value()).toBe('live-before-prev:ssr-before');
+      expect(beforeState.status()).toBe('resolved');
+
+      // After first browser tick
+      transferState.set(makeStateKey<string>('rx-derived:reload-after'), 'ssr-after');
+      const afterComp = vi.fn(({ previousValue }: { previousValue: string | undefined }) =>
+        of(`live-after-prev:${previousValue ?? 'none'}`),
+      );
+      const afterState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(afterComp, { transferState: 'rx-derived:reload-after' }),
+      );
+
+      TestBed.tick();
+      expect(afterComp).not.toHaveBeenCalled();
+      expect(afterState.value()).toBe('ssr-after');
+
+      afterState.reload();
+      TestBed.tick();
+
+      expect(afterComp).toHaveBeenCalledTimes(1);
+      expect(afterState.value()).toBe('live-after-prev:ssr-after');
+      expect(afterState.status()).toBe('resolved');
+    });
+
+    it('should be a safe no-op during SSR without transferState and after DestroyRef teardown', () => {
+      // SSR without transferState
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const ssrComp = vi.fn(() => of('server-data'));
+      const ssrState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(ssrComp, { initialValue: 'ssr-init' }),
+      );
+
+      expect(() => ssrState.reload()).not.toThrow();
+      TestBed.tick();
+      expect(ssrComp).not.toHaveBeenCalled();
+      expect(ssrState.value()).toBe('ssr-init');
+      expect(ssrState.status()).toBe('idle');
+
+      // After DestroyRef teardown
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector([], parentInjector);
+      const browserComp = vi.fn(() => of('browser-data'));
+
+      let browserState!: ReturnType<typeof rxDerivedAsync<string>>;
+      runInInjectionContext(childInjector, () => {
+        browserState = rxDerivedAsync(browserComp);
+      });
+
+      TestBed.tick();
+      expect(browserComp).toHaveBeenCalledTimes(1);
+
+      childInjector.destroy();
+      expect(() => browserState.reload()).not.toThrow();
+      TestBed.tick();
+      expect(browserComp).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -22,7 +22,7 @@ export type YjsWebsocketStatus =
 
 export type YjsWebsocketLostConnectionEvent = 'none' | 'lost' | 'restored' | 'failed';
 
-export type YjsWebsocketSyncStatus = 'synchronizing' | 'synchronized';
+export type YjsWebsocketSyncStatus = 'disconnected' | 'synchronizing' | 'synchronized';
 
 export type YjsWebsocketReactiveInput<T> = T | Signal<T> | (() => T);
 
@@ -57,6 +57,28 @@ export interface YjsWebsocketOptions {
   maxBackoffTime?: number;
   WebSocketPolyfill?: typeof WebSocket;
   /**
+   * Optional WebSocket subprotocol(s) forwarded to `WebsocketProvider` (for example,
+   * authenticating via `Sec-WebSocket-Protocol` instead of URL query strings).
+   */
+  protocols?: string | string[];
+  /**
+   * Disable `y-websocket`'s built-in cross-tab `BroadcastChannel` synchronization
+   * (useful when pairing with `injectYjsBroadcastChannel`).
+   */
+  disableBc?: boolean;
+  /**
+   * Optional socket timeout in milliseconds forwarded to `WebsocketProvider`
+   * (supported in `y-websocket` v4+).
+   */
+  socketTimeout?: number;
+  /**
+   * Optional predicate evaluated on WebSocket close to decide whether to reconnect.
+   * When omitted, RFC 6455 permanent close codes (1002, 1003, 1008, 1009) and 4400-4499
+   * are treated as terminal. Returning `false` stops reconnection and transitions
+   * `lostConnection` to `'failed'`.
+   */
+  shouldReconnect?: (event: CloseEvent | null) => boolean;
+  /**
    * Milliseconds to wait while disconnected or reconnecting before transitioning
    * `lostConnection` to `'lost'` (default: 5000).
    */
@@ -68,8 +90,12 @@ export interface YjsWebsocketRef {
   readonly status: Signal<YjsWebsocketStatus>;
   /** Signal reflecting whether initial document synchronization has completed */
   readonly isSynced: Signal<boolean>;
-  /** Signal reflecting document synchronization state ('synchronizing' | 'synchronized') */
+  /** Signal reflecting document synchronization state ('disconnected' | 'synchronizing' | 'synchronized') */
   readonly syncStatus: Signal<YjsWebsocketSyncStatus>;
+  /** Signal reflecting the count of local document updates not yet confirmed synced */
+  readonly unsyncedChanges: Signal<number>;
+  /** Signal reflecting whether there are local document updates pending synchronization */
+  readonly hasUnsyncedChanges: Signal<boolean>;
   /** Signal reflecting the latest WebSocket connection error, or null when healthy */
   readonly error: Signal<Event | Error | null>;
   /** Signal reflecting the latest WebSocket CloseEvent, or null */
@@ -84,8 +110,9 @@ export interface YjsWebsocketRef {
   readonly provider: WebsocketProvider | null;
   /**
    * Promise helper that resolves when the active WebSocket connection finishes syncing,
-   * or rejects on timeout, abort, terminal close (4400-4499), manual disconnect,
-   * provider teardown, or injection context destroy.
+   * or rejects on timeout, abort, terminal close (1002, 1003, 1008, 1009, 4400-4499, or
+   * `shouldReconnect` returning `false`), manual disconnect, provider teardown, or
+   * injection context destroy.
    */
   whenSynced(options?: YjsWebsocketWhenSyncedOptions): Promise<void>;
   /** Manually establish connection */
@@ -96,6 +123,11 @@ export interface YjsWebsocketRef {
 
 const DEFAULT_LOST_CONNECTION_TIMEOUT_MS = 5000;
 const DEFAULT_TOKEN_PARAM_NAME = 'token';
+const BUFFER_DRAIN_POLL_MS = 50;
+
+interface WebsocketProviderWithUnconfirmed extends WebsocketProvider {
+  unconfirmedUpdates?: number | ReadonlySet<unknown>;
+}
 
 interface SyncWaiter {
   resolve: () => void;
@@ -120,7 +152,31 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
 }
 
 function isTerminalCloseCode(event: CloseEvent | null): boolean {
-  return event !== null && event.code >= 4400 && event.code < 4500;
+  if (event === null) {
+    return false;
+  }
+  const { code } = event;
+  return (
+    (code >= 4400 && code < 4500) ||
+    code === 1002 ||
+    code === 1003 ||
+    code === 1008 ||
+    code === 1009
+  );
+}
+
+function getNativeUnconfirmedUpdates(provider: WebsocketProvider | null): number | null {
+  if (!provider) {
+    return null;
+  }
+  const raw = (provider as WebsocketProviderWithUnconfirmed).unconfirmedUpdates;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return Math.max(0, raw);
+  }
+  if (raw instanceof Set) {
+    return raw.size;
+  }
+  return null;
 }
 
 function normalizeError(err: unknown, fallbackMessage: string): Error {
@@ -181,9 +237,9 @@ export function injectYjsWebsocket(
   if (!hasWebSocket) {
     const statusSig = signal<YjsWebsocketStatus>('disconnected');
     const isSyncedSig = signal<boolean>(false);
-    const syncStatusSig = computed<YjsWebsocketSyncStatus>(() =>
-      isSyncedSig() ? 'synchronized' : 'synchronizing',
-    );
+    const unsyncedChangesSig = signal<number>(0);
+    const hasUnsyncedChangesSig = computed<boolean>(() => unsyncedChangesSig() > 0);
+    const syncStatusSig = computed<YjsWebsocketSyncStatus>(() => 'disconnected');
     const errorSig = signal<Event | Error | null>(null);
     const lastCloseEventSig = signal<CloseEvent | null>(null);
     const reconnectAttemptsSig = signal<number>(0);
@@ -194,6 +250,8 @@ export function injectYjsWebsocket(
       status: statusSig.asReadonly(),
       isSynced: isSyncedSig.asReadonly(),
       syncStatus: syncStatusSig,
+      unsyncedChanges: unsyncedChangesSig.asReadonly(),
+      hasUnsyncedChanges: hasUnsyncedChangesSig,
       error: errorSig.asReadonly(),
       lastCloseEvent: lastCloseEventSig.asReadonly(),
       reconnectAttempts: reconnectAttemptsSig.asReadonly(),
@@ -216,6 +274,7 @@ export function injectYjsWebsocket(
   const shouldAutoConnect = options?.connect !== false;
   const paramsInput = options?.params;
   const tokenInput = options?.token;
+  const customShouldReconnect = options?.shouldReconnect;
   const hasAuthInput = paramsInput !== undefined || tokenInput !== undefined;
   const hasDynamicParams = typeof paramsInput === 'function' || typeof tokenInput === 'function';
 
@@ -237,9 +296,18 @@ export function injectYjsWebsocket(
 
   const statusSig = signal<YjsWebsocketStatus>('initial');
   const isSyncedSig = signal<boolean>(false);
-  const syncStatusSig = computed<YjsWebsocketSyncStatus>(() =>
-    isSyncedSig() ? 'synchronized' : 'synchronizing',
-  );
+  const unsyncedChangesSig = signal<number>(0);
+  const hasUnsyncedChangesSig = computed<boolean>(() => unsyncedChangesSig() > 0);
+  const syncStatusSig = computed<YjsWebsocketSyncStatus>(() => {
+    const status = statusSig();
+    if (status === 'disconnected' || status === 'initial') {
+      return 'disconnected';
+    }
+    if (status === 'connected' && isSyncedSig() && unsyncedChangesSig() === 0) {
+      return 'synchronized';
+    }
+    return 'synchronizing';
+  });
   const errorSig = signal<Event | Error | null>(null);
   const lastCloseEventSig = signal<CloseEvent | null>(null);
   const reconnectAttemptsSig = signal<number>(0);
@@ -247,6 +315,7 @@ export function injectYjsWebsocket(
   const providerSig = signal<WebsocketProvider | null>(null);
 
   let currentProvider: WebsocketProvider | null = null;
+  let trackedDoc: Y.Doc | null = null;
   let currentServerUrl: string | null | undefined = undefined;
   let currentRoomName: string | null | undefined = undefined;
   let currentDoc: Y.Doc | null | undefined = undefined;
@@ -257,6 +326,7 @@ export function injectYjsWebsocket(
   let connectionToken = 0;
   let lostTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let bufferDrainTimer: ReturnType<typeof setTimeout> | null = null;
   const syncWaiters: SyncWaiter[] = [];
 
   const flushSyncWaiters = (): void => {
@@ -282,6 +352,54 @@ export function injectYjsWebsocket(
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
+    }
+  };
+
+  const clearBufferDrainTimer = (): void => {
+    if (bufferDrainTimer !== null) {
+      clearTimeout(bufferDrainTimer);
+      bufferDrainTimer = null;
+    }
+  };
+
+  const checkBufferDrain = (): void => {
+    bufferDrainTimer = null;
+    if (destroyed || !currentProvider || statusSig() !== 'connected' || !isSyncedSig()) {
+      return;
+    }
+    const nativeUnconfirmed = getNativeUnconfirmedUpdates(currentProvider);
+    if (nativeUnconfirmed !== null) {
+      unsyncedChangesSig.set(nativeUnconfirmed);
+      return;
+    }
+    const bufferedAmount = currentProvider.ws?.bufferedAmount ?? 0;
+    if (bufferedAmount > 0) {
+      bufferDrainTimer = setTimeout(checkBufferDrain, BUFFER_DRAIN_POLL_MS);
+      return;
+    }
+    unsyncedChangesSig.set(0);
+  };
+
+  const scheduleBufferDrainCheck = (): void => {
+    if (bufferDrainTimer !== null) {
+      return;
+    }
+    const delay = (currentProvider?.ws?.bufferedAmount ?? 0) > 0 ? BUFFER_DRAIN_POLL_MS : 0;
+    bufferDrainTimer = setTimeout(checkBufferDrain, delay);
+  };
+
+  const handleDocUpdate = (_update: Uint8Array, origin: unknown): void => {
+    if (origin === currentProvider) {
+      return;
+    }
+    const nativeUnconfirmed = getNativeUnconfirmedUpdates(currentProvider);
+    if (nativeUnconfirmed !== null) {
+      unsyncedChangesSig.set(nativeUnconfirmed);
+      return;
+    }
+    unsyncedChangesSig.update((count) => count + 1);
+    if (statusSig() === 'connected' && isSyncedSig()) {
+      scheduleBufferDrainCheck();
     }
   };
 
@@ -463,6 +581,12 @@ export function injectYjsWebsocket(
       if (wasLost) {
         lostConnectionSig.set('restored');
       }
+      const nativeUnconfirmed = getNativeUnconfirmedUpdates(currentProvider);
+      if (nativeUnconfirmed !== null) {
+        unsyncedChangesSig.set(nativeUnconfirmed);
+      } else if (isSyncedSig() && unsyncedChangesSig() > 0) {
+        scheduleBufferDrainCheck();
+      }
       return;
     }
 
@@ -482,7 +606,12 @@ export function injectYjsWebsocket(
       return;
     }
 
+    clearBufferDrainTimer();
     isSyncedSig.set(false);
+    const nativeUnconfirmed = getNativeUnconfirmedUpdates(currentProvider);
+    if (nativeUnconfirmed !== null) {
+      unsyncedChangesSig.set(nativeUnconfirmed);
+    }
     if (manualDisconnect || lostConnectionSig() === 'failed') {
       clearLostTimer();
       statusSig.set('disconnected');
@@ -500,6 +629,18 @@ export function injectYjsWebsocket(
 
   const handleSync = (isSynced: boolean): void => {
     isSyncedSig.set(isSynced);
+    const nativeUnconfirmed = getNativeUnconfirmedUpdates(currentProvider);
+    if (nativeUnconfirmed !== null) {
+      unsyncedChangesSig.set(nativeUnconfirmed);
+    } else if (isSynced) {
+      const bufferedAmount = currentProvider?.ws?.bufferedAmount ?? 0;
+      if (bufferedAmount > 0) {
+        scheduleBufferDrainCheck();
+      } else {
+        clearBufferDrainTimer();
+        unsyncedChangesSig.set(0);
+      }
+    }
     if (isSynced) {
       flushSyncWaiters();
     }
@@ -516,6 +657,7 @@ export function injectYjsWebsocket(
   };
 
   const handleConnectionClose = (event: CloseEvent | null): void => {
+    clearBufferDrainTimer();
     if (lostConnectionSig() === 'failed') {
       if (event !== null) {
         lastCloseEventSig.set(event);
@@ -537,7 +679,11 @@ export function injectYjsWebsocket(
       return;
     }
 
-    if (isTerminalCloseCode(event)) {
+    const shouldStopReconnect = customShouldReconnect
+      ? !customShouldReconnect(event)
+      : isTerminalCloseCode(event);
+
+    if (shouldStopReconnect) {
       clearLostTimer();
       clearReconnectTimer();
       connectionToken += 1;
@@ -570,6 +716,11 @@ export function injectYjsWebsocket(
     connectionToken += 1;
     clearLostTimer();
     clearReconnectTimer();
+    clearBufferDrainTimer();
+    if (trackedDoc !== null) {
+      trackedDoc.off('update', handleDocUpdate);
+      trackedDoc = null;
+    }
     if (currentProvider) {
       currentProvider.off('status', handleStatus);
       currentProvider.off('sync', handleSync);
@@ -611,6 +762,7 @@ export function injectYjsWebsocket(
     manualDisconnect = false;
 
     isSyncedSig.set(false);
+    unsyncedChangesSig.set(0);
     errorSig.set(null);
     lastCloseEventSig.set(null);
     reconnectAttemptsSig.set(0);
@@ -662,6 +814,10 @@ export function injectYjsWebsocket(
           : 'disconnected',
     );
     isSyncedSig.set(provider.synced);
+    unsyncedChangesSig.set(getNativeUnconfirmedUpdates(provider) ?? 0);
+
+    trackedDoc = nextDoc;
+    trackedDoc.on('update', handleDocUpdate);
 
     provider.on('status', handleStatus);
     provider.on('sync', handleSync);
@@ -712,6 +868,8 @@ export function injectYjsWebsocket(
     status: statusSig.asReadonly(),
     isSynced: isSyncedSig.asReadonly(),
     syncStatus: syncStatusSig,
+    unsyncedChanges: unsyncedChangesSig.asReadonly(),
+    hasUnsyncedChanges: hasUnsyncedChangesSig,
     error: errorSig.asReadonly(),
     lastCloseEvent: lastCloseEventSig.asReadonly(),
     reconnectAttempts: reconnectAttemptsSig.asReadonly(),
@@ -824,6 +982,7 @@ export function injectYjsWebsocket(
       connectionToken += 1;
       clearLostTimer();
       clearReconnectTimer();
+      clearBufferDrainTimer();
       currentProvider?.disconnect();
       if (currentProvider) {
         statusSig.set('disconnected');

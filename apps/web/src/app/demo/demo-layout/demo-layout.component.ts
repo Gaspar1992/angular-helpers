@@ -80,6 +80,15 @@ const DEMO_GROUPS: DemoGroup[] = [
   },
 ];
 
+const FOCUSABLE_CONTROL_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 function normalizePath(url: string): string {
   const clean = url.split(/[?#]/)[0] ?? '/';
   return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
@@ -164,8 +173,12 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                     class="demo-nav-item"
                     [class.demo-nav-item--active]="isActiveGroup(group)"
                     [attr.aria-expanded]="openGroup() === group.label"
+                    [attr.aria-controls]="
+                      openGroup() === group.label ? 'desktop-dropdown-menu' : null
+                    "
                     aria-haspopup="menu"
                     (click)="toggleGroup(group.label, menuTrigger)"
+                    (keydown.tab)="onTriggerTab($event, group.label)"
                     (keydown.arrowDown)="
                       $event.preventDefault(); openMenuAndFocusFirst(group.label, menuTrigger)
                     "
@@ -298,6 +311,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
           >
             <div
               #desktopDropdownMenu
+              id="desktop-dropdown-menu"
               class="demo-dropdown"
               role="menu"
               tabindex="-1"
@@ -305,6 +319,8 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               appRovingFocus="vertical"
               [manageTabindex]="true"
               (keydown.escape)="closeActiveMenuAndRestoreFocus($event)"
+              (keydown.tab)="onDropdownMenuTab($event)"
+              (keydown.shift.tab)="onDropdownMenuTab($event)"
             >
               <div class="demo-dropdown__label" role="presentation" aria-hidden="true">
                 {{ activeGroup.label }}
@@ -1159,7 +1175,62 @@ export class DemoLayoutComponent {
       this.closeDropdown();
       return;
     }
-    this.openDropdown(label, trigger);
+    this.openMenuAndFocusFirst(label, trigger);
+  }
+
+  protected onTriggerTab(event: Event, label: string): void {
+    if (this.dropdownOpen() !== label) return;
+    if (event instanceof KeyboardEvent && event.shiftKey) return;
+    const menu = this.activeMenu();
+    if (!menu) return;
+    event.preventDefault();
+    menu.focusFirst();
+  }
+
+  protected onDropdownMenuTab(event: Event): void {
+    if (this.dropdownOpen() === null) return;
+    event.preventDefault();
+    const isShiftTab = event instanceof KeyboardEvent && event.shiftKey;
+    const trigger = this.activeDropdownTrigger;
+    this.closeDropdown();
+
+    if (!trigger?.isConnected) {
+      return;
+    }
+
+    if (isShiftTab) {
+      trigger.focus();
+      return;
+    }
+
+    const nextFocusable = this.findNextFocusableInDesktopHeader(trigger);
+    (nextFocusable ?? trigger).focus();
+  }
+
+  private findNextFocusableInDesktopHeader(trigger: HTMLButtonElement): HTMLElement | null {
+    const headerEl = this.desktopHeader()?.nativeElement;
+    if (!headerEl) return null;
+
+    const view = headerEl.ownerDocument.defaultView;
+    const focusables = Array.from(
+      headerEl.querySelectorAll<HTMLElement>(FOCUSABLE_CONTROL_SELECTOR),
+    ).filter((el) => {
+      if (el.closest('#desktop-dropdown-menu')) return false;
+      if (el.hasAttribute('disabled') || el.hasAttribute('hidden')) return false;
+      if (el.getAttribute('tabindex') === '-1') return false;
+      if (el.closest('[hidden], [inert]')) return false;
+      if (view) {
+        const style = view.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+      }
+      return true;
+    });
+
+    const triggerIndex = focusables.indexOf(trigger);
+    if (triggerIndex === -1 || triggerIndex >= focusables.length - 1) {
+      return null;
+    }
+    return focusables[triggerIndex + 1];
   }
 
   protected openDropdown(label: string, trigger?: HTMLButtonElement): void {

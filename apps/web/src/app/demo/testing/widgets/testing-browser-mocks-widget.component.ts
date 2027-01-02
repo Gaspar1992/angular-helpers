@@ -19,10 +19,10 @@ import { TESTING_SNIPPETS } from '../testing.snippets';
             class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
             [class.bg-success/15]="mockOnline()"
             [class.text-success]="mockOnline()"
-            [class.border-success/35]="mockOnline()"
+            [class.border-border-control-success]="mockOnline()"
             [class.bg-error/15]="!mockOnline()"
             [class.text-error]="!mockOnline()"
-            [class.border-error/35]="!mockOnline()"
+            [class.border-border-control-error]="!mockOnline()"
             data-testid="testing-toggle-online"
             (click)="toggleOnline()"
           >
