@@ -30,6 +30,7 @@
       "@angular-helpers/storage/worker": ["./libs/storage/worker/src/index.ts"],
       "@angular-helpers/testing": ["./libs/testing/src/public-api.ts"],
       "@angular-helpers/testing/forms": ["./libs/testing/forms/src/index.ts"],
+      "@angular-helpers/testing/matchers": ["./libs/testing/matchers/src/index.ts"],
       "@angular-helpers/testing/router": ["./libs/testing/router/src/index.ts"],
       "@angular-helpers/browser-web-apis": ["./libs/browser-web-apis/src/index.ts"],
       "@angular-helpers/browser-web-apis/common": ["./libs/browser-web-apis/common/src/index.ts"],

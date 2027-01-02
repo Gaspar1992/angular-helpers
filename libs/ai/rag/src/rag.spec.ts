@@ -33,6 +33,10 @@ import {
 import {
   AI_EMBEDDING_PROVIDER,
   AI_EMBEDDING_PROVIDERS,
+  type AiVectorStore,
+  type RagRetrievalToolResult,
+  chunkCode,
+  chunkMarkdown,
   chunkText,
   cosineSimilarity,
   createInMemoryVectorStore,
@@ -42,6 +46,7 @@ import {
   injectEmbedding,
   injectRagRetriever,
   normalizeVector,
+  toRagCitations,
   vectorMagnitude,
   withEmbeddingProvider,
   withEmbeddingProviders,
@@ -1591,6 +1596,520 @@ describe('@angular-helpers/ai/rag', () => {
 
       expect(retriever.results()).toHaveLength(1);
       expect(transferState.hasKey(makeStateKey('circular-rag'))).toBe(false);
+    });
+  });
+
+  describe('Source-scoped prefix cleanup & indexText re-indexing', () => {
+    it('deletes matching prefixes from memory and IndexedDB without touching sibling IDs', async () => {
+      const { factory, stores } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-prefix-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store.upsert([
+        { id: 'doc', content: 'Root doc', vector: [1, 0] },
+        { id: 'doc#0', content: 'Chunk 0', vector: [1, 0] },
+        { id: 'doc#1', content: 'Chunk 1', vector: [1, 0] },
+        { id: 'doc-other', content: 'Other doc', vector: [0, 1] },
+        { id: 'doc-other#0', content: 'Other chunk 0', vector: [0, 1] },
+      ]);
+
+      await store.deleteByPrefix('doc#');
+
+      expect(await store.get('doc')).toBeDefined();
+      expect(await store.get('doc#0')).toBeUndefined();
+      expect(await store.get('doc#1')).toBeUndefined();
+      expect(await store.get('doc-other')).toBeDefined();
+      expect(await store.get('doc-other#0')).toBeDefined();
+      expect(await store.count()).toBe(3);
+
+      const rawStore = stores.get('rag-prefix-db:vecs')!;
+      expect(Array.from(rawStore.keys()).sort()).toEqual(['doc', 'doc-other', 'doc-other#0']);
+
+      // Verify hydration into a fresh store reflects the IndexedDB deletions
+      const store2 = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-prefix-db', storeName: 'vecs', platformId: 'browser' },
+      });
+      await store2.hydrate();
+      expect(await store2.count()).toBe(3);
+      expect(await store2.get('doc#0')).toBeUndefined();
+    });
+
+    it('removes all prior chunk IDs in memory and IndexedDB when re-indexing with shorter, single-chunk, or empty text', async () => {
+      const { factory, stores } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const provider = createMockEmbeddingProvider({ dimensions: 8 });
+      const store = createInMemoryVectorStore<{ readonly source: string }>({
+        persistence: { dbName: 'rag-reindex-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withEmbeddingProvider(provider))],
+      });
+
+      const retriever = TestBed.runInInjectionContext(() => injectRagRetriever({ store }));
+
+      // Index an unrelated sibling document to ensure isolation
+      await retriever.indexText('guide-v2', 'Sibling document that must remain untouched.', {
+        chunking: false,
+      });
+
+      // 1. Index a 4-chunk document
+      const fourChunks = await retriever.indexText(
+        'guide',
+        'Section one content.\n\nSection two content.\n\nSection three content.\n\nSection four content.',
+        { chunking: { chunkSize: 30, overlap: 0, separator: '\n\n' } },
+      );
+      expect(fourChunks.map((d) => d.id)).toEqual(['guide#0', 'guide#1', 'guide#2', 'guide#3']);
+      expect(await store.count()).toBe(5);
+
+      // 2. Re-index with shorter 2-chunk text -> guide#2 and guide#3 must disappear
+      const twoChunks = await retriever.indexText(
+        'guide',
+        'Updated section one.\n\nUpdated section two.',
+        { chunking: { chunkSize: 30, overlap: 0, separator: '\n\n' } },
+      );
+      expect(twoChunks.map((d) => d.id)).toEqual(['guide#0', 'guide#1']);
+      expect(await store.get('guide#2')).toBeUndefined();
+      expect(await store.get('guide#3')).toBeUndefined();
+      expect(await store.count()).toBe(3);
+
+      // 3. Re-index with single-chunk text -> guide#0 and guide#1 must disappear, replaced by guide
+      const singleChunk = await retriever.indexText('guide', 'Short single chunk.', {
+        chunking: { chunkSize: 100, overlap: 0 },
+      });
+      expect(singleChunk.map((d) => d.id)).toEqual(['guide']);
+      expect(await store.get('guide')).toBeDefined();
+      expect(await store.get('guide#0')).toBeUndefined();
+      expect(await store.get('guide#1')).toBeUndefined();
+      expect(await store.count()).toBe(2);
+
+      // 4. Re-index back to multi-chunk -> single 'guide' ID must disappear
+      const expanded = await retriever.indexText('guide', 'Part A.\n\nPart B.', {
+        chunking: { chunkSize: 20, overlap: 0, separator: '\n\n' },
+      });
+      expect(expanded.map((d) => d.id)).toEqual(['guide#0', 'guide#1']);
+      expect(await store.get('guide')).toBeUndefined();
+      expect(await store.count()).toBe(3);
+
+      // 5. Re-index with empty/whitespace text -> all guide* chunks removed, sibling preserved
+      const empty = await retriever.indexText('guide', '   \n\t  ');
+      expect(empty).toEqual([]);
+      expect(await store.get('guide')).toBeUndefined();
+      expect(await store.get('guide#0')).toBeUndefined();
+      expect(await store.get('guide#1')).toBeUndefined();
+      expect(await store.get('guide-v2')).toBeDefined();
+      expect(await store.count()).toBe(1);
+
+      const rawStore = stores.get('rag-reindex-db:vecs')!;
+      expect(Array.from(rawStore.keys())).toEqual(['guide-v2']);
+    });
+
+    it('remains compatible with custom AiVectorStore adapters that do not implement deleteByPrefix', async () => {
+      const backing = new Map<string, { id: string; content: string; vector: number[] }>();
+      const deleteSpy = vi.fn(async (ids: string | readonly string[]) => {
+        const list = Array.isArray(ids) ? ids : [ids];
+        for (const id of list) {
+          backing.delete(id);
+        }
+      });
+
+      const customStore: AiVectorStore = {
+        upsert: async (docs) => {
+          const list = Array.isArray(docs) ? docs : [docs];
+          for (const d of list) {
+            backing.set(d.id, { id: d.id, content: d.content, vector: Array.from(d.vector) });
+          }
+        },
+        query: async () => [],
+        delete: deleteSpy,
+        clear: async () => backing.clear(),
+        get: async (id) => backing.get(id),
+        count: async () => backing.size,
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(withEmbeddingProvider(createMockEmbeddingProvider({ dimensions: 4 }))),
+        ],
+      });
+
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store: customStore }),
+      );
+
+      await retriever.indexText('custom-1', 'Initial content', { chunking: false });
+      expect(await customStore.count()).toBe(1);
+
+      await retriever.indexText('custom-1', '   ', { chunking: false });
+      expect(deleteSpy).toHaveBeenCalledWith('custom-1');
+      expect(await customStore.count()).toBe(0);
+    });
+  });
+
+  describe('Hybrid BM25 + vector search (RRF) and custom rerank hooks', () => {
+    it('ranks exact lexical identifier matches higher than cosine-only search when hybrid mode is enabled', async () => {
+      const store = createInMemoryVectorStore<{ readonly category: string }>();
+
+      // doc-semantic has slightly higher cosine similarity (1.0 vs 0.95),
+      // while doc-exact contains the exact technical identifier NG0203 and injectRagRetriever.
+      await store.upsert([
+        {
+          id: 'doc-semantic',
+          content: 'General dependency injection overview for Angular components and services.',
+          vector: [1, 0, 0],
+          metadata: { category: 'guide' },
+        },
+        {
+          id: 'doc-exact',
+          content:
+            'Troubleshooting NG0203: injectRagRetriever must be called inside an injection context.',
+          vector: [0.95, 0.31225, 0],
+          metadata: { category: 'errors' },
+        },
+        {
+          id: 'doc-unrelated',
+          content: 'Routing animations and lazy loading strategies.',
+          vector: [0, 1, 0],
+          metadata: { category: 'routing' },
+        },
+      ]);
+
+      // Baseline cosine-only query ranks doc-semantic first
+      const cosineOnly = await store.query([1, 0, 0], { topK: 3 });
+      expect(cosineOnly[0].document.id).toBe('doc-semantic');
+
+      // Hybrid BM25 + RRF ranks doc-exact first because of exact lexical matches
+      const hybridResults = await store.query([1, 0, 0], {
+        topK: 3,
+        queryText: 'NG0203 injectRagRetriever',
+        hybrid: true,
+      });
+      expect(hybridResults[0].document.id).toBe('doc-exact');
+      expect(hybridResults[0].score).toBeGreaterThan(hybridResults[1].score);
+
+      // Custom hybrid options with queryText inside hybrid object and metadata filter
+      const filteredHybrid = await store.query([1, 0, 0], {
+        topK: 2,
+        filter: { category: 'errors' },
+        hybrid: {
+          queryText: 'NG0203',
+          vectorWeight: 0.5,
+          lexicalWeight: 2.0,
+          rrfK: 30,
+        },
+      });
+      expect(filteredHybrid.map((r) => r.document.id)).toEqual(['doc-exact']);
+
+      // Hybrid enabled without queryText falls back cleanly to pure cosine similarity
+      const fallbackCosine = await store.query([1, 0, 0], {
+        topK: 2,
+        hybrid: true,
+      });
+      expect(fallbackCosine[0].document.id).toBe('doc-semantic');
+      expect(fallbackCosine[0].score).toBeCloseTo(1, 5);
+    });
+
+    it('invokes synchronous and asynchronous rerank hooks and honors topK and AbortSignal', async () => {
+      const store = createInMemoryVectorStore<{ readonly priority: number }>();
+      await store.upsert([
+        { id: 'd1', content: 'First doc', vector: [1, 0], metadata: { priority: 1 } },
+        { id: 'd2', content: 'Second doc', vector: [0.9, 0.4359], metadata: { priority: 10 } },
+        { id: 'd3', content: 'Third doc', vector: [0.8, 0.6], metadata: { priority: 5 } },
+      ]);
+
+      const rerankSpy = vi.fn(
+        async (
+          candidates: readonly {
+            readonly document: {
+              readonly id: string;
+              readonly metadata?: { readonly priority: number };
+            };
+            readonly score: number;
+          }[],
+        ) =>
+          [...candidates]
+            .sort(
+              (a, b) => (b.document.metadata?.priority ?? 0) - (a.document.metadata?.priority ?? 0),
+            )
+            .map((entry) => ({
+              ...entry,
+              score: (entry.document.metadata?.priority ?? 0) / 10,
+            })),
+      );
+
+      const reranked = await store.query([1, 0], {
+        topK: 2,
+        queryText: 'priority docs',
+        hybrid: true,
+        rerank: rerankSpy,
+      });
+
+      expect(rerankSpy).toHaveBeenCalledTimes(1);
+      expect(rerankSpy.mock.calls[0][1]).toMatchObject({
+        queryText: 'priority docs',
+        topK: 2,
+      });
+      expect(reranked.map((r) => r.document.id)).toEqual(['d2', 'd3']);
+      expect(reranked[0].score).toBe(1);
+
+      // Abort during async rerank rejects with AbortError
+      const controller = new AbortController();
+      await expect(
+        store.query([1, 0], {
+          topK: 2,
+          signal: controller.signal,
+          rerank: async (candidates) => {
+            controller.abort();
+            return candidates;
+          },
+        }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    });
+  });
+
+  describe('Structure-aware Markdown and code chunking', () => {
+    it('preserves heading boundaries and fenced code blocks in markdown mode without splitting mid-fence', () => {
+      const markdown = [
+        '# Signals Overview',
+        '',
+        'Angular signals provide fine-grained reactivity.',
+        '',
+        '```ts',
+        'const count = signal(0);',
+        '// # this comment inside a fence is not a heading',
+        'count.update((n) => n + 1);',
+        '```',
+        '',
+        '## Computed Signals',
+        '',
+        'Computed signals derive memoized values lazily.',
+      ].join('\n');
+
+      // When sections fit within chunkSize, headings keep each section distinct and fences stay intact
+      const sectionChunks = chunkText(markdown, {
+        mode: 'markdown',
+        chunkSize: 220,
+        overlap: 0,
+      });
+
+      expect(sectionChunks).toHaveLength(2);
+      expect(sectionChunks[0].content).toContain('# Signals Overview');
+      expect(sectionChunks[0].content).toContain('```ts');
+      expect(sectionChunks[0].content).toContain(
+        '// # this comment inside a fence is not a heading',
+      );
+      expect(sectionChunks[0].content).toContain('```');
+      expect(sectionChunks[1].content).toMatch(/^## Computed Signals/);
+      expect(sectionChunks[1].content).toContain('Computed signals derive memoized values lazily.');
+
+      // Smaller chunkSize splits between paragraph and code fence without breaking mid-fence
+      const blockChunks = chunkMarkdown(markdown, { chunkSize: 120, overlap: 0 });
+      expect(blockChunks.length).toBeGreaterThanOrEqual(3);
+      const codeChunk = blockChunks.find((c) => c.content.includes('```ts'));
+      expect(codeChunk).toBeDefined();
+      expect(codeChunk!.content.startsWith('```ts')).toBe(true);
+      expect(codeChunk!.content.endsWith('```')).toBe(true);
+
+      // Verify exact character offsets align with the original text
+      for (const chunk of blockChunks) {
+        expect(markdown.slice(chunk.start, chunk.end)).toBe(chunk.content);
+      }
+
+      expect(chunkMarkdown('   ')).toEqual([]);
+      expect(() => chunkMarkdown('abc', { chunkSize: 0 })).toThrow(RangeError);
+    });
+
+    it('preserves top-level declarations and decorators in code mode when blocks fit within chunkSize', () => {
+      const code = [
+        '/** Adds two numbers. */',
+        'export function add(a: number, b: number): number {',
+        '  return a + b;',
+        '}',
+        '',
+        '@Injectable({ providedIn: "root" })',
+        'export class MathService {',
+        '  multiply(a: number, b: number): number {',
+        '    return a * b;',
+        '  }',
+        '}',
+        '',
+        'export const VERSION = "1.0.0";',
+      ].join('\n');
+
+      const chunks = chunkText(code, { mode: 'code', chunkSize: 150, overlap: 0 });
+      expect(chunks).toHaveLength(3);
+      expect(chunks[0].content).toContain('/** Adds two numbers. */');
+      expect(chunks[0].content).toContain('export function add');
+      expect(chunks[1].content).toContain('@Injectable');
+      expect(chunks[1].content).toContain('export class MathService');
+      expect(chunks[1].content.endsWith('}')).toBe(true);
+      expect(chunks[2].content).toBe('export const VERSION = "1.0.0";');
+
+      for (const chunk of chunks) {
+        expect(code.slice(chunk.start, chunk.end)).toBe(chunk.content);
+      }
+
+      // Direct helper matches mode: 'code'
+      expect(chunkCode(code, { chunkSize: 150, overlap: 0 })).toEqual(chunks);
+      expect(chunkCode('   ')).toEqual([]);
+      expect(() => chunkCode('const x = 1;', { chunkSize: 10, overlap: 10 })).toThrow(RangeError);
+    });
+  });
+
+  describe('Structured AiCitation mapping, retriever citations(), and retrieval tool citations', () => {
+    it('maps AiVectorSearchResult entries to accessible AiCitation objects via toRagCitations()', () => {
+      expect(toRagCitations([])).toEqual([]);
+
+      const citations = toRagCitations(
+        [
+          {
+            score: 0.94,
+            document: {
+              id: 'angular-signals#0',
+              content:
+                'Angular   signals\nprovide   fine-grained reactivity for templates and computed values across modern applications.',
+              vector: [1, 0],
+              metadata: {
+                title: 'Angular Signals Guide',
+                url: 'https://angular.dev/guide/signals',
+                section: 'reactivity',
+                start: 0,
+                end: 112,
+              },
+            },
+          },
+          {
+            score: 0.72,
+            document: {
+              id: 'plain-doc#2',
+              content: 'Fallback title and metadata without explicit url.',
+              vector: [0, 1],
+            },
+          },
+        ],
+        { maxSnippetLength: 60 },
+      );
+
+      expect(citations).toHaveLength(2);
+      expect(citations[0]).toEqual({
+        id: 'angular-signals#0',
+        title: 'Angular Signals Guide',
+        url: 'https://angular.dev/guide/signals',
+        snippet: 'Angular signals provide fine-grained reactivity for…',
+        startIndex: 0,
+        endIndex: 112,
+        metadata: {
+          title: 'Angular Signals Guide',
+          url: 'https://angular.dev/guide/signals',
+          section: 'reactivity',
+          start: 0,
+          end: 112,
+          score: 0.94,
+          rank: 1,
+        },
+      });
+      expect(citations[1]).toEqual({
+        id: 'plain-doc#2',
+        title: 'plain-doc',
+        snippet: 'Fallback title and metadata without explicit url.',
+        metadata: {
+          score: 0.72,
+          rank: 2,
+        },
+      });
+    });
+
+    it('exposes reactive citations() on injectRagRetriever() and structured citations on createRagRetrievalTool()', async () => {
+      const provider = createMockEmbeddingProvider({ dimensions: 16 });
+      const store = createInMemoryVectorStore<{
+        readonly title: string;
+        readonly url: string;
+        readonly topic: string;
+      }>();
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withEmbeddingProvider(provider))],
+      });
+
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, topK: 2, hybrid: true }),
+      );
+
+      expect(retriever.citations()).toEqual([]);
+
+      await retriever.indexText(
+        'signals-guide',
+        'Angular signals enable fine-grained reactive updates using signal() and computed().',
+        {
+          chunking: false,
+          metadata: {
+            title: 'Signals Guide',
+            url: 'https://angular.dev/guide/signals',
+            topic: 'signals',
+          },
+        },
+      );
+
+      await retriever.retrieve('signal computed');
+      const retrieverCitations = retriever.citations();
+      expect(retrieverCitations).toHaveLength(1);
+      expect(retrieverCitations[0]).toMatchObject({
+        id: 'signals-guide',
+        title: 'Signals Guide',
+        url: 'https://angular.dev/guide/signals',
+        snippet: expect.stringContaining('Angular signals'),
+        metadata: expect.objectContaining({
+          topic: 'signals',
+          rank: 1,
+        }),
+      });
+      expect(typeof retrieverCitations[0].metadata?.['score']).toBe('number');
+      // Backward-compatible context string remains intact
+      expect(retriever.context()).toContain('[1] (signals-guide)');
+
+      retriever.clear();
+      expect(retriever.citations()).toEqual([]);
+
+      // Verify createRagRetrievalTool() returns structured citations alongside context & matches
+      const tool = createRagRetrievalTool({
+        store,
+        provider,
+        defaultTopK: 1,
+        hybrid: true,
+      });
+
+      const toolResult = (await tool.execute({
+        query: 'signal computed',
+      })) as RagRetrievalToolResult<{
+        readonly title: string;
+        readonly url: string;
+        readonly topic: string;
+      }>;
+
+      expect(toolResult.context).toContain('[1] (signals-guide)');
+      expect(toolResult.citations).toHaveLength(1);
+      expect(toolResult.citations[0]).toMatchObject({
+        id: 'signals-guide',
+        title: 'Signals Guide',
+        url: 'https://angular.dev/guide/signals',
+        snippet: expect.stringContaining('Angular signals'),
+        metadata: expect.objectContaining({
+          topic: 'signals',
+          rank: 1,
+        }),
+      });
     });
   });
 });

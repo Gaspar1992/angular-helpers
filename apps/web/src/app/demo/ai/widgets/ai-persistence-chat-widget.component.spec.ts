@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { provideAiDemo } from '../ai-demo-fallback.provider';
 import { AiPersistenceChatWidgetComponent } from './ai-persistence-chat-widget.component';
 
@@ -54,6 +57,54 @@ describe('AiPersistenceChatWidgetComponent', () => {
     expect(host.querySelector('[data-testid="ai-persist-thread-id"]')?.textContent).toContain(
       'ai-demo-persist-zoneless',
     );
+
+    fixture.destroy();
+  });
+
+  it('uses [appScrollableRegion], omits broad aria-live on scroll containers, and announces milestones via LiveAnnouncerService', async () => {
+    const announce = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [AiPersistenceChatWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 }),
+        { provide: LiveAnnouncerService, useValue: { announce } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiPersistenceChatWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const messagesContainer = host.querySelector<HTMLElement>(
+      '[data-testid="ai-persist-messages"]',
+    );
+    const threadListContainer = host.querySelector<HTMLElement>(
+      '[data-testid="ai-persist-thread-list"]',
+    );
+
+    expect(messagesContainer).toBeTruthy();
+    expect(threadListContainer).toBeTruthy();
+    expect(messagesContainer?.getAttribute('aria-live')).toBeNull();
+    expect(threadListContainer?.getAttribute('aria-live')).toBeNull();
+
+    const scrollableRegions = fixture.debugElement.queryAll(
+      By.directive(ScrollableRegionDirective),
+    );
+    expect(scrollableRegions.length).toBe(2);
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-persist-send-btn"]')!.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(announce).toHaveBeenCalledWith('Prompt submitted. Generating response.');
+      expect(announce).toHaveBeenCalledWith('Assistant response complete.');
+    });
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-thread-new-btn"]')!.click();
+    fixture.detectChanges();
+    expect(announce).toHaveBeenCalledWith('Created new thread Thread #1.');
 
     fixture.destroy();
   });

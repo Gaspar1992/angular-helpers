@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   type AiProviderMiddleware,
   type AiTelemetryAttributeValue,
   createAiTelemetryMiddleware,
   wrapAiProvider,
 } from '@angular-helpers/ai';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { createSimulatedAiProvider } from '../ai-demo-fallback.provider';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -32,7 +34,7 @@ const SUMMARY_SCHEMA = {
 @Component({
   selector: 'app-ai-telemetry-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent],
+  imports: [DemoCardComponent, ScrollableRegionDirective],
   host: { class: 'block' },
   template: `
     <div
@@ -47,11 +49,7 @@ const SUMMARY_SCHEMA = {
 
           <div class="flex-1 flex flex-col gap-4" data-testid="ai-telemetry-widget">
             <!-- Summary metrics -->
-            <div
-              class="grid grid-cols-3 gap-3 text-center"
-              aria-live="polite"
-              data-testid="ai-telemetry-metrics"
-            >
+            <div class="grid grid-cols-3 gap-3 text-center" data-testid="ai-telemetry-metrics">
               <div class="rounded-xl border border-base-content/10 bg-base-200/50 p-3">
                 <div class="text-[11px] text-base-content/65 font-semibold">Events Captured</div>
                 <div
@@ -125,11 +123,11 @@ const SUMMARY_SCHEMA = {
             <!-- Last output preview -->
             <div
               class="rounded-xl border border-base-content/10 bg-base-200/35 p-3.5 text-xs space-y-1.5"
-              aria-live="polite"
             >
               <div class="font-semibold text-base-content/80">Latest Provider Response</div>
               <pre
                 class="whitespace-pre-wrap font-mono text-base-content/90 max-h-40 overflow-y-auto"
+                [appScrollableRegion]="'Latest provider response'"
                 data-testid="ai-telemetry-output"
                 >{{
                   lastOutput() || 'Trigger any call above to observe middleware & telemetry events.'
@@ -152,8 +150,7 @@ const SUMMARY_SCHEMA = {
 
           <div
             class="flex-1 min-h-56 max-h-96 overflow-y-auto space-y-2.5"
-            aria-live="polite"
-            aria-label="Captured AI telemetry events"
+            [appScrollableRegion]="'Captured AI telemetry events'"
             data-testid="ai-telemetry-event-list"
           >
             @if (events().length === 0) {
@@ -204,6 +201,7 @@ const SUMMARY_SCHEMA = {
   `,
 })
 export class AiTelemetryWidgetComponent {
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   protected readonly demo = AI_SNIPPETS.telemetry;
   protected readonly events = signal<readonly TelemetryLogEntry[]>([]);
   protected readonly lastOutput = signal<string>('');
@@ -293,6 +291,9 @@ export class AiTelemetryWidgetComponent {
         this.lastOutput.set(acc);
       }
       session.destroy();
+      this.liveAnnouncer.announce(
+        `Streaming prompt completed. ${this.events().length} telemetry events recorded.`,
+      );
     } finally {
       this.isRunning.set(false);
     }
@@ -308,6 +309,9 @@ export class AiTelemetryWidgetComponent {
       );
       this.lastOutput.set(JSON.stringify(result, null, 2));
       session.destroy();
+      this.liveAnnouncer.announce(
+        `Structured output completed. ${this.events().length} telemetry events recorded.`,
+      );
     } finally {
       this.isRunning.set(false);
     }
@@ -322,6 +326,9 @@ export class AiTelemetryWidgetComponent {
       );
       this.lastOutput.set(reply);
       session.destroy();
+      this.liveAnnouncer.announce(
+        `PII redaction check completed. ${this.redactionCount()} prompts redacted.`,
+      );
     } finally {
       this.isRunning.set(false);
     }
@@ -331,5 +338,6 @@ export class AiTelemetryWidgetComponent {
     this.events.set([]);
     this.lastOutput.set('');
     this.redactionCount.set(0);
+    this.liveAnnouncer.announce('Telemetry log cleared.');
   }
 }

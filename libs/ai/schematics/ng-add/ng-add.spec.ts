@@ -614,4 +614,138 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     expect(combined).toContain('provideAiTesting()');
     expect(combined).toContain('provideAiTasksTesting()');
   });
+
+  it('wires withSsrSupport() from @angular-helpers/ai when ssr-support is selected', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      { features: ['ssr-support'], skipInstall: true },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain("import { provideAi, withSsrSupport } from '@angular-helpers/ai';");
+    expect(appConfig).toContain('provideAi(withSsrSupport())');
+  });
+
+  it('wires createIndexedDbChatPersistenceAdapter() when chatPersistenceStorage is indexeddb', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: ['chat-persistence'],
+        chatPersistenceStorage: 'indexeddb',
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { provideAi, withChatPersistence, createIndexedDbChatPersistenceAdapter } from '@angular-helpers/ai';",
+    );
+    expect(appConfig).toContain(
+      'provideAi(withChatPersistence(() => createIndexedDbChatPersistenceAdapter()))',
+    );
+  });
+
+  it('wires bare withChatPersistence() when chatPersistenceStorage is web-storage', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: ['chat-persistence'],
+        chatPersistenceStorage: 'web-storage',
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { provideAi, withChatPersistence } from '@angular-helpers/ai';",
+    );
+    expect(appConfig).toContain('provideAi(withChatPersistence())');
+    expect(appConfig).not.toContain('createIndexedDbChatPersistenceAdapter');
+  });
+
+  it.each([
+    [
+      'http-proxy',
+      'createHttpProxyEmbeddingProvider',
+      "withEmbeddingProvider(() => createHttpProxyEmbeddingProvider({ url: '/api/ai/embed' }))",
+    ],
+    [
+      'openai',
+      'createOpenAiEmbeddingProvider',
+      "withEmbeddingProvider(() => createOpenAiEmbeddingProvider({ baseUrl: '/api/ai/openai', model: 'text-embedding-3-small' }))",
+    ],
+    [
+      'gemini',
+      'createGeminiEmbeddingProvider',
+      "withEmbeddingProvider(() => createGeminiEmbeddingProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-embedding-001' }))",
+    ],
+    [
+      'ollama',
+      'createOllamaEmbeddingProvider',
+      "withEmbeddingProvider(() => createOllamaEmbeddingProvider({ baseUrl: 'http://localhost:11434', model: 'nomic-embed-text' }))",
+    ],
+  ] as const)(
+    'wires rag feature with %s embeddingPreset without hardcoded API keys',
+    async (embeddingPreset, factorySymbol, expectedCall) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0');
+
+      const resultTree = await runner.runSchematic(
+        'ng-add',
+        {
+          features: ['rag'],
+          embeddingPreset,
+          skipInstall: true,
+        },
+        tree,
+      );
+
+      const appConfig = resultTree.readContent('src/app/app.config.ts');
+      expect(appConfig).toContain(
+        "import { withEmbeddingProvider } from '@angular-helpers/ai/rag';",
+      );
+      expect(appConfig).toContain(
+        `import { ${factorySymbol} } from '@angular-helpers/ai/providers';`,
+      );
+      expect(appConfig).toContain(`provideAi(${expectedCall})`);
+      expect(appConfig).not.toContain('apiKey');
+    },
+  );
+
+  it('defaults rag embeddingPreset to http-proxy BFF endpoint and merges @angular-helpers/ai/providers imports with provider', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: ['built-in-prompt', 'provider', 'ssr-support', 'rag', 'chat-persistence'],
+        providerPreset: 'http-proxy',
+        chatPersistenceStorage: 'indexeddb',
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { createHttpProxyProvider, createHttpProxyEmbeddingProvider } from '@angular-helpers/ai/providers';",
+    );
+    expect(appConfig).toContain("import { withEmbeddingProvider } from '@angular-helpers/ai/rag';");
+    expect(appConfig).toContain(
+      "provideAi(withBuiltInPrompt(), withProvider('http-proxy', () => createHttpProxyProvider({ url: '/api/ai' })), withChatPersistence(() => createIndexedDbChatPersistenceAdapter()), withSsrSupport(), withEmbeddingProvider(() => createHttpProxyEmbeddingProvider({ url: '/api/ai/embed' })))",
+    );
+  });
 });

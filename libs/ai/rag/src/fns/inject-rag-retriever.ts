@@ -32,7 +32,7 @@ import type {
 } from '../rag.types';
 import { createAbortError } from '../utils/abort-utils';
 import { chunkText } from '../utils/chunk-text';
-import { formatRagContext } from '../utils/format-rag-context';
+import { formatRagContext, toRagCitations } from '../utils/format-rag-context';
 import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
 
 const DEFAULT_SSR_TIMEOUT_MS = 10_000;
@@ -128,6 +128,7 @@ function resolveRagTransferStateKey<TMetadata extends Record<string, unknown>>(
     options.topK !== undefined ? String(options.topK) : '',
     options.minScore !== undefined ? String(options.minScore) : '',
     fingerprintFilter(options.filter),
+    options.hybrid ? 'hybrid' : '',
     query,
   ].join('\u001f');
   return makeStateKey<RagRetrieverTransferPayload<TMetadata>>(
@@ -234,6 +235,9 @@ export function injectRagRetriever<
   const formatContextFn =
     options.formatContext ??
     ((items: readonly AiVectorSearchResult<TMetadata>[]) => formatRagContext(items));
+  const formatCitationsFn =
+    options.formatCitations ??
+    ((items: readonly AiVectorSearchResult<TMetadata>[]) => toRagCitations(items));
 
   let effectRef: EffectRef | null = null;
   let destroyed = false;
@@ -246,6 +250,7 @@ export function injectRagRetriever<
   const results = signal<readonly AiVectorSearchResult<TMetadata>[]>([]);
   const queryText = signal('');
   const context = computed(() => formatContextFn(results()));
+  const citations = computed(() => formatCitationsFn(results()));
 
   let hydratedInitialQuery: string | null = null;
 
@@ -303,10 +308,18 @@ export function injectRagRetriever<
           throw createAbortError(signal.reason);
         }
 
+        const effectiveHybrid = callOptions.hybrid ?? options.hybrid;
+        const effectiveRerank = callOptions.rerank ?? options.rerank;
+        const effectiveQueryText =
+          callOptions.queryText ?? (effectiveHybrid || effectiveRerank ? query : undefined);
+
         return options.store.query(embedded.vector, {
           topK: callOptions.topK ?? options.topK,
           minScore: callOptions.minScore ?? options.minScore,
           filter: callOptions.filter ?? options.filter,
+          ...(effectiveQueryText !== undefined ? { queryText: effectiveQueryText } : {}),
+          ...(effectiveHybrid !== undefined ? { hybrid: effectiveHybrid } : {}),
+          ...(effectiveRerank !== undefined ? { rerank: effectiveRerank } : {}),
           signal,
         });
       },
@@ -314,6 +327,13 @@ export function injectRagRetriever<
         results.set(matches);
       },
     );
+  }
+
+  async function deleteExistingChunksForId(id: string): Promise<void> {
+    await options.store.delete(id);
+    if (typeof options.store.deleteByPrefix === 'function') {
+      await options.store.deleteByPrefix(`${id}#`);
+    }
   }
 
   async function indexText(
@@ -330,6 +350,7 @@ export function injectRagRetriever<
         : chunkText(text, indexOptions.chunking);
 
     if (chunks.length === 0) {
+      await deleteExistingChunksForId(id);
       return [];
     }
 
@@ -349,6 +370,7 @@ export function injectRagRetriever<
       ...(indexOptions.metadata !== undefined ? { metadata: indexOptions.metadata } : {}),
     }));
 
+    await deleteExistingChunksForId(id);
     await options.store.upsert(docs);
     return docs;
   }
@@ -450,6 +472,7 @@ export function injectRagRetriever<
     error: runner.error,
     results: results.asReadonly(),
     context,
+    citations,
     queryText: queryText.asReadonly(),
     retrieve,
     indexText,

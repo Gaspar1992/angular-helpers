@@ -2,6 +2,11 @@ import {
   type AiAgentTurnResult,
   type AiAvailability,
   type AiChatMessage,
+  type AiCitation,
+  type AiEmbeddingBatchResult,
+  type AiEmbeddingOptions,
+  type AiEmbeddingProvider,
+  type AiEmbeddingResult,
   type AiPromptInput,
   type AiPromptOptions,
   type AiProvider,
@@ -33,6 +38,8 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
 interface CannedChatResponse {
   readonly matcher: RegExp;
   readonly text: string;
+  readonly reasoning: string;
+  readonly citations: readonly AiCitation[];
 }
 
 const CANNED_CHAT_RESPONSES: readonly CannedChatResponse[] = [
@@ -42,6 +49,17 @@ const CANNED_CHAT_RESPONSES: readonly CannedChatResponse[] = [
       '• Reactive by default: `input()` and `input.required()` expose read-only signals that automatically notify `computed()` and `effect()` when parent bindings change.',
       '• Zero lifecycle boilerplate: Eliminate `ngOnChanges` hooks with built-in `transform` and `alias` options directly on the signal declaration.',
     ].join('\n'),
+    reasoning:
+      'Analyzing Angular signal inputs: focusing on reactive graph propagation via computed()/effect() and replacing ngOnChanges with inline transform/alias options.',
+    citations: [
+      {
+        id: 'docs-angular-signals',
+        title: 'Angular Signal Inputs & Reactivity',
+        url: '/docs/ai/inject-chat',
+        snippet:
+          'Signal-first primitives compose naturally with input(), computed(), and effect().',
+      },
+    ],
   },
   {
     matcher: /zoneless|zone\.js/i,
@@ -49,6 +67,16 @@ const CANNED_CHAT_RESPONSES: readonly CannedChatResponse[] = [
       '• Fine-grained scheduling: Zoneless Angular relies on signals, `OnPush`, and explicit event listeners instead of monkey-patching async browser APIs.',
       '• Smaller & faster bundles: Dropping `zone.js` trims ~35 kB gzipped and eliminates unnecessary full-tree change detection passes during high-frequency streams.',
     ].join('\n'),
+    reasoning:
+      'Comparing zoneless change detection against Zone.js: weighing signal-driven scheduling, OnPush precision, and bundle savings for streaming token updates.',
+    citations: [
+      {
+        id: 'docs-zoneless-streaming',
+        title: 'Zoneless Streaming Signals in @angular-helpers/ai',
+        url: '/docs/ai',
+        snippet: 'All @angular-helpers/ai primitives update signals directly without zone.js.',
+      },
+    ],
   },
   {
     matcher: /fallback|provideai|prompt\s*api|on-device/i,
@@ -56,6 +84,16 @@ const CANNED_CHAT_RESPONSES: readonly CannedChatResponse[] = [
       '• Progressive enhancement: `provideAi(withBuiltInPrompt(), withFallbackProvider(...))` probes `window.LanguageModel` passively without triggering model downloads.',
       '• Automatic routing: When Chrome Built-in AI is unavailable (Firefox, Safari, or SSR), `injectChat()` and `injectStructuredObject()` route transparently to the fallback `AiProvider`.',
     ].join('\n'),
+    reasoning:
+      'Tracing provideAi() provider resolution: checking passive window.LanguageModel availability first, then falling back to the configured cloud/BFF or simulated provider.',
+    citations: [
+      {
+        id: 'docs-provide-ai',
+        title: 'provideAi() & Provider Routing Reference',
+        url: '/docs/ai/provide-ai',
+        snippet: 'Configure withBuiltInPrompt(), withFallbackProvider(), and withRoutingPolicy().',
+      },
+    ],
   },
   {
     matcher: /webmcp|tool/i,
@@ -63,8 +101,65 @@ const CANNED_CHAT_RESPONSES: readonly CannedChatResponse[] = [
       '• Shared tool registry: Define a tool once with `defineAiTool()` and register it in `AiToolRegistry` for both inbound prompts and outbound Angular 22 WebMCP exposure.',
       '• SSR-safe probing: `injectWebMcpSupport()` checks `document.modelContext`, `window.toolManager`, and `navigator.modelContext` only on browser platforms.',
     ].join('\n'),
+    reasoning:
+      'Evaluating tool-calling and WebMCP bridge: unifying defineAiTool() descriptors between inbound agent loops and outbound Angular 22 WebMCP registration.',
+    citations: [
+      {
+        id: 'docs-webmcp',
+        title: '@angular-helpers/ai/webmcp Bridge',
+        url: '/docs/ai',
+        snippet: 'Expose registered tools and signals to browser agents via WebMCP.',
+      },
+    ],
+  },
+  {
+    matcher: /rag|embedding|vector|chunk|retrieval/i,
+    text: [
+      '• Tree-shakeable RAG: `@angular-helpers/ai/rag` provides `chunkText()`, `createInMemoryVectorStore()`, `withEmbeddingProvider()`, and `injectRagRetriever()` with zero required runtime dependencies.',
+      '• Grounded prompts: Pair retrieved top-K chunks with `buildGroundedPrompt()` or `createRagRetrievalTool()` to ground `injectChat()` and `injectAiAgent()` responses.',
+    ].join('\n'),
+    reasoning:
+      'Reviewing @angular-helpers/ai/rag retrieval pipeline: chunking documents deterministically, computing normalized embeddings, and ranking cosine similarity matches.',
+    citations: [
+      {
+        id: 'docs-ai-rag',
+        title: '@angular-helpers/ai/rag Reference',
+        url: '/docs/ai/ai-rag',
+        snippet:
+          'Semantic search, chunkText(), createInMemoryVectorStore(), and injectRagRetriever().',
+      },
+    ],
   },
 ];
+
+interface ResolvedChatMetadata {
+  readonly reasoning: string;
+  readonly citations: readonly AiCitation[];
+}
+
+function resolveChatMetadata(input: AiPromptInput, systemPrompt?: string): ResolvedChatMetadata {
+  const raw = promptInputToText(input).trim();
+  const matched = CANNED_CHAT_RESPONSES.find((entry) => entry.matcher.test(raw));
+  if (matched) {
+    return {
+      reasoning: matched.reasoning,
+      citations: matched.citations,
+    };
+  }
+
+  const contextHint = systemPrompt?.trim() ? ' using the active system prompt context' : '';
+  return {
+    reasoning: `Synthesizing a concise Angular 22 response${contextHint} for "${raw.slice(0, 64)}" via the zero-network simulated fallback provider.`,
+    citations: [
+      {
+        id: 'docs-ai-overview',
+        title: '@angular-helpers/ai Documentation',
+        url: '/docs/ai',
+        snippet: 'Unified signal-first AI primitives for Angular 20–22 with progressive fallback.',
+      },
+    ],
+  };
+}
 
 function createAbortError(signal?: AbortSignal): Error {
   if (signal?.reason instanceof Error) {
@@ -806,8 +901,13 @@ export function createSimulatedAiProvider(
       async prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {
         ensureActive(options?.signal);
         const reply = resolveChatReply(input, sessionOptions.systemPrompt);
+        const metadata = resolveChatMetadata(input, sessionOptions.systemPrompt);
         await waitWithAbort(tokenDelayMs, options?.signal);
         ensureActive(options?.signal);
+        options?.onReasoningDelta?.(metadata.reasoning);
+        for (const citation of metadata.citations) {
+          options?.onCitation?.(citation);
+        }
         recordTokens(estimateTokens(input) + estimateTokens(reply));
         return reply;
       },
@@ -817,8 +917,26 @@ export function createSimulatedAiProvider(
       ): AsyncIterable<string> {
         ensureActive(options?.signal);
         const reply = resolveChatReply(input, sessionOptions.systemPrompt);
+        const metadata = resolveChatMetadata(input, sessionOptions.systemPrompt);
         const chunks = splitIntoChunks(reply);
         recordTokens(estimateTokens(input));
+
+        if (options?.onReasoningDelta) {
+          const reasoningSegments = metadata.reasoning.match(/.{1,64}(?:\s|$)/g) ?? [
+            metadata.reasoning,
+          ];
+          for (const segment of reasoningSegments) {
+            await waitWithAbort(tokenDelayMs, options.signal);
+            ensureActive(options.signal);
+            options.onReasoningDelta(segment);
+          }
+        }
+
+        if (options?.onCitation) {
+          for (const citation of metadata.citations) {
+            options.onCitation(citation);
+          }
+        }
 
         for (const chunk of chunks) {
           await waitWithAbort(tokenDelayMs, options?.signal);
@@ -914,4 +1032,148 @@ export function createSimulatedAiProvider(
  */
 export function createDemoFallbackProvider(): AiProvider {
   return createSimulatedAiProvider();
+}
+
+export interface SimulatedEmbeddingProviderOptions {
+  /** Embedding vector dimensions (defaults to 64). */
+  readonly dimensions?: number;
+  /** Optional artificial delay in milliseconds (defaults to 0). */
+  readonly delayMs?: number;
+  /** Optional model identifier reported in results. */
+  readonly model?: string;
+}
+
+const DEFAULT_EMBEDDING_DIMENSIONS = 64;
+const DEFAULT_EMBEDDING_MODEL = 'simulated-hash-embed-v1';
+
+function fnv1aHash(token: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < token.length; i += 1) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function buildDeterministicVector(
+  text: string,
+  dimensions: number,
+  outputFormat: AiEmbeddingOptions['outputFormat'],
+): Float32Array | number[] {
+  const raw = new Float32Array(dimensions);
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s_-]+/g, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length > 1);
+
+  if (tokens.length === 0) {
+    raw[0] = 1;
+  } else {
+    for (const token of tokens) {
+      const hash = fnv1aHash(token);
+      const bucket = hash % dimensions;
+      const sign = (hash & 1) === 0 ? 1 : -1;
+      raw[bucket] += sign;
+
+      // Also hash character trigrams for partial-word semantic overlap
+      if (token.length >= 4) {
+        const trigramHash = fnv1aHash(token.slice(0, 4));
+        const triBucket = trigramHash % dimensions;
+        raw[triBucket] += 0.5 * ((trigramHash & 1) === 0 ? 1 : -1);
+      }
+    }
+  }
+
+  let normSq = 0;
+  for (let i = 0; i < dimensions; i += 1) {
+    normSq += raw[i] * raw[i];
+  }
+  const magnitude = Math.sqrt(normSq);
+  if (magnitude > 0) {
+    for (let i = 0; i < dimensions; i += 1) {
+      raw[i] = raw[i] / magnitude;
+    }
+  }
+
+  return outputFormat === 'number-array' ? Array.from(raw) : raw;
+}
+
+/**
+ * Deterministic, zero-network `AiEmbeddingProvider` used by `/demo/ai` RAG
+ * playgrounds and exported StackBlitz sandboxes.
+ */
+export function createSimulatedEmbeddingProvider(
+  providerOptions: SimulatedEmbeddingProviderOptions = {},
+): AiEmbeddingProvider {
+  const defaultDimensions = Math.max(8, providerOptions.dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS);
+  const delayMs = providerOptions.delayMs ?? 0;
+  const model = providerOptions.model ?? DEFAULT_EMBEDDING_MODEL;
+
+  const embedOne = async (
+    input: string,
+    options?: AiEmbeddingOptions,
+  ): Promise<AiEmbeddingResult> => {
+    if (options?.signal?.aborted) {
+      throw createAbortError(options.signal);
+    }
+    await waitWithAbort(delayMs, options?.signal);
+    if (options?.signal?.aborted) {
+      throw createAbortError(options.signal);
+    }
+    const dimensions = Math.max(8, options?.dimensions ?? defaultDimensions);
+    const vector = buildDeterministicVector(input, dimensions, options?.outputFormat);
+    const tokens = estimateTokens(input);
+    return {
+      vector,
+      dimensions,
+      model: options?.model ?? model,
+      usage: { inputTokens: tokens, totalTokens: tokens },
+    };
+  };
+
+  return {
+    id: 'simulated-embedding',
+    model,
+    embed: embedOne,
+    async embedBatch(
+      inputs: readonly string[],
+      options?: AiEmbeddingOptions,
+    ): Promise<AiEmbeddingBatchResult> {
+      if (options?.signal?.aborted) {
+        throw createAbortError(options.signal);
+      }
+      await waitWithAbort(delayMs, options?.signal);
+      if (options?.signal?.aborted) {
+        throw createAbortError(options.signal);
+      }
+      const dimensions = Math.max(8, options?.dimensions ?? defaultDimensions);
+      let totalTokens = 0;
+      const results: AiEmbeddingResult[] = inputs.map((input) => {
+        const vector = buildDeterministicVector(input, dimensions, options?.outputFormat);
+        const tokens = estimateTokens(input);
+        totalTokens += tokens;
+        return {
+          vector,
+          dimensions,
+          model: options?.model ?? model,
+          usage: { inputTokens: tokens, totalTokens: tokens },
+        };
+      });
+      return {
+        vectors: results.map((r) => r.vector),
+        results,
+        model: options?.model ?? model,
+        usage: { inputTokens: totalTokens, totalTokens },
+      };
+    },
+  };
+}
+
+/**
+ * Zero-argument embedding provider factory wired into exported StackBlitz
+ * sandboxes via `withEmbeddingProvider(createDemoEmbeddingProvider)`.
+ */
+export function createDemoEmbeddingProvider(): AiEmbeddingProvider {
+  return createSimulatedEmbeddingProvider();
 }

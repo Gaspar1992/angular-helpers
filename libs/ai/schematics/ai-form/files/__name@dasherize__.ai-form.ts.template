@@ -1,0 +1,153 @@
+<% if (formKind === 'reactive') { %>import { FormControl, FormGroup, type AsyncValidatorFn } from '@angular/forms';
+import type { InferAiSchema } from '@angular-helpers/ai';
+import {
+  createAiAsyncValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+  type AiFieldCompletionHandle,
+  type AiFormAutofillHandle,
+} from '@angular-helpers/ai/forms';
+
+export const <%= upperSnakeName %>_FORM_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: {
+      type: 'string',
+      description: 'Concise title for the <%= name %> entry.',
+    },
+    summary: {
+      type: 'string',
+      description: 'Short summary describing the <%= name %> details.',
+    },
+  },
+  required: ['title', 'summary'],
+} as const;
+
+export type <%= classify(name) %>FormValue = InferAiSchema<typeof <%= upperSnakeName %>_FORM_SCHEMA>;
+
+export type <%= classify(name) %>FormGroup = FormGroup<{
+  title: FormControl<string>;
+  summary: FormControl<string>;
+}>;
+
+export interface <%= classify(name) %>AiFormHelper {
+  readonly form: <%= classify(name) %>FormGroup;
+  readonly autofill: AiFormAutofillHandle<<%= classify(name) %>FormValue>;
+  readonly summaryCompletion: AiFieldCompletionHandle;
+  readonly titleValidator: AsyncValidatorFn;
+}
+
+/**
+ * Creates a typed Reactive `FormGroup` matching `<%= upperSnakeName %>_FORM_SCHEMA`.
+ */
+export function create<%= classify(name) %>FormGroup(): <%= classify(name) %>FormGroup {
+  return new FormGroup({
+    title: new FormControl('', { nonNullable: true }),
+    summary: new FormControl('', { nonNullable: true }),
+  });
+}
+
+/**
+ * Wires `@angular-helpers/ai/forms` primitives (`injectAiFormAutofill()`,
+ * `injectAiFieldCompletion()`, and `createAiAsyncValidator()`) onto a Reactive `FormGroup`.
+ *
+ * Call inside an Angular injection context (for example a component field initializer).
+ */
+export function inject<%= classify(name) %>AiForm(
+  form: <%= classify(name) %>FormGroup = create<%= classify(name) %>FormGroup(),
+): <%= classify(name) %>AiFormHelper {
+  const autofill = injectAiFormAutofill({
+    form,
+    schema: <%= upperSnakeName %>_FORM_SCHEMA,
+    preserveDirty: true,
+    mode: 'preview',
+  });
+
+  const summaryCompletion = injectAiFieldCompletion({
+    control: form.controls.summary,
+    buildPrompt: (value) =>
+      value.trim().length > 0 ? `Improve and complete this summary concisely: ${value}` : undefined,
+  });
+
+  const titleValidator = createAiAsyncValidator<string>({
+    criteria: 'Must be a clear, specific title without placeholder text.',
+  });
+
+  return {
+    form,
+    autofill,
+    summaryCompletion,
+    titleValidator,
+  };
+}
+<% } else { %>import { signal, type WritableSignal } from '@angular/core';
+import type { InferAiSchema } from '@angular-helpers/ai';
+import {
+  createAiSignalFormValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+  type AiFieldCompletionHandle,
+  type AiFormAutofillHandle,
+  type AiSignalFormAsyncValidatorFn,
+  type AiSignalFormField,
+} from '@angular-helpers/ai/forms';
+
+export const <%= upperSnakeName %>_FORM_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: {
+      type: 'string',
+      description: 'Concise title for the <%= name %> entry.',
+    },
+    summary: {
+      type: 'string',
+      description: 'Short summary describing the <%= name %> details.',
+    },
+  },
+  required: ['title', 'summary'],
+} as const;
+
+export type <%= classify(name) %>FormValue = InferAiSchema<typeof <%= upperSnakeName %>_FORM_SCHEMA>;
+
+export interface <%= classify(name) %>AiFormHelper {
+  readonly form: AiSignalFormField<<%= classify(name) %>FormValue>;
+  readonly autofill: AiFormAutofillHandle<<%= classify(name) %>FormValue>;
+  readonly summaryCompletion: AiFieldCompletionHandle;
+  readonly titleValidator: AiSignalFormAsyncValidatorFn<string>;
+}
+
+/**
+ * Wires `@angular-helpers/ai/forms` primitives (`injectAiFormAutofill()`,
+ * `injectAiFieldCompletion()`, and `createAiSignalFormValidator()`) onto an Angular Signal Form.
+ *
+ * Call inside an Angular injection context (for example a component field initializer).
+ */
+export function inject<%= classify(name) %>AiForm(
+  form: AiSignalFormField<<%= classify(name) %>FormValue>,
+  summaryControl: WritableSignal<string> = signal(''),
+): <%= classify(name) %>AiFormHelper {
+  const autofill = injectAiFormAutofill({
+    form,
+    schema: <%= upperSnakeName %>_FORM_SCHEMA,
+    preserveDirty: true,
+    mode: 'preview',
+  });
+
+  const summaryCompletion = injectAiFieldCompletion({
+    control: summaryControl,
+    buildPrompt: (value) =>
+      value.trim().length > 0 ? `Improve and complete this summary concisely: ${value}` : undefined,
+  });
+
+  const titleValidator = createAiSignalFormValidator<string>({
+    criteria: 'Must be a clear, specific title without placeholder text.',
+  });
+
+  return {
+    form,
+    autofill,
+    summaryCompletion,
+    titleValidator,
+  };
+}
+<% } %>

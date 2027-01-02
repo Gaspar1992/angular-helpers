@@ -1,0 +1,75 @@
+import { Injectable } from '@angular/core';
+import {
+  <% if (includeTool) { %>defineAiTool,
+  <% } %>injectAiAgent,
+  type AiChatMessage,
+  type AiPromptInput,
+} from '@angular-helpers/ai';
+<% if (includeTool) { %>
+export interface <%= classify(name) %>LookupResult {
+  readonly query: string;
+  readonly summary: string;
+}
+
+/**
+ * Sample typed tool wired into `<%= classify(name) %>AgentService`.
+ * Replace the `execute` implementation with your domain logic or HTTP call.
+ */
+export const <%= camelize(name) %>LookupTool = defineAiTool({
+  name: '<%= toolName %>',
+  description: 'Look up domain context for the <%= name %> agent.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'Search query to look up.',
+      },
+    },
+    required: ['query'],
+  } as const,
+  execute: ({ query }): <%= classify(name) %>LookupResult => ({
+    query,
+    summary: `Lookup result for ${query}`,
+  }),
+});
+<% } %>
+/**
+ * Signal-first AI agent service backed by `injectAiAgent()`.
+ */
+@Injectable({ providedIn: 'root' })
+export class <%= classify(name) %>AgentService {
+  private readonly agent = injectAiAgent({
+    systemPrompt: '<%= systemPrompt %>',
+    maxSteps: <%= maxSteps %>,<% if (includeTool) { %>
+    tools: [<%= camelize(name) %>LookupTool],<% } %>
+  });
+
+  readonly messages = this.agent.messages;
+  readonly steps = this.agent.steps;
+  readonly status = this.agent.status;
+  readonly activeToolCalls = this.agent.activeToolCalls;
+  readonly error = this.agent.error;
+  readonly availability = this.agent.availability;
+
+  /**
+   * Executes a multi-step agent turn for the given user input.
+   */
+  run(input: AiPromptInput): Promise<AiChatMessage | null> {
+    return this.agent.run(input);
+  }
+
+  /**
+   * Aborts any in-flight agent turn.
+   */
+  stop(): void {
+    this.agent.stop();
+  }
+
+  /**
+   * Resets conversation history and agent step traces.
+   */
+  clear(): void {
+    this.agent.clear();
+  }
+}

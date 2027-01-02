@@ -28,3 +28,15 @@ export * from './mock-http';
 export * from './signal-testing';
 export * from './environment-mocks';
 export * from './browser-api-mocks';
+export {
+  ɵgetAccessibleDescription,
+  ɵgetAccessibleName,
+  ɵgetCheckedState,
+  ɵgetCurrentState,
+  ɵgetElementRoles,
+  ɵgetSelectedState,
+  ɵhasElementRole,
+  ɵisDisabledControl,
+  ɵisHiddenElement,
+  ɵnormalizeCurrentOption,
+} from './dom-a11y.internal';

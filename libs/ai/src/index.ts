@@ -176,6 +176,35 @@ export {
 export { wrapAiProvider } from './utils/ai-middleware';
 export { createAiTelemetryMiddleware } from './utils/ai-telemetry-middleware';
 export {
+  createAiTelemetryInterceptor,
+  type AiTelemetryInterceptorOptions,
+} from './utils/ai-telemetry-interceptor';
+export {
+  createAiRetryInterceptor,
+  type AiRetryEvent,
+  type AiRetryInterceptorOptions,
+} from './utils/ai-retry-interceptor';
+export {
+  createAiCacheInterceptor,
+  type AiCacheInterceptorOptions,
+} from './utils/ai-cache-interceptor';
+export {
+  AiRateLimitError,
+  createAiRateLimitInterceptor,
+  type AiRateLimitEvent,
+  type AiRateLimitInterceptorOptions,
+} from './utils/ai-rate-limit-interceptor';
+export {
+  AiGuardrailError,
+  createAiGuardrailInterceptor,
+  type AiGuardrailBlockedEvent,
+  type AiGuardrailDecision,
+  type AiGuardrailInputContext,
+  type AiGuardrailInterceptorOptions,
+  type AiGuardrailOutputContext,
+  type AiGuardrailPhase,
+} from './utils/ai-guardrail-interceptor';
+export {
   AI_BUILT_IN_PROVIDER,
   AI_CHAT_PERSISTENCE,
   AI_FALLBACK_PROVIDER,
