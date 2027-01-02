@@ -70,7 +70,13 @@ export class BenchmarkRunnerService implements OnDestroy {
   private workerPool1: WorkerTransport<ScenarioRequestSpec, BenchmarkResponse> | null = null;
   private workerPool4: WorkerTransport<ScenarioRequestSpec, BenchmarkResponse> | null = null;
 
-  async run(scenario: BenchmarkScenario, mode: BenchmarkMode): Promise<BenchmarkRunResult> {
+  async run(
+    scenario: BenchmarkScenario,
+    mode: BenchmarkMode,
+    signal?: AbortSignal,
+  ): Promise<BenchmarkRunResult> {
+    throwIfAborted(signal);
+
     const collector = new MetricsCollector();
 
     // Array to collect granular metrics for each request
@@ -84,32 +90,49 @@ export class BenchmarkRunnerService implements OnDestroy {
 
     // Warm-up: ensure worker is booted before measurement starts.
     if (mode !== 'main-thread') {
-      await dispatch({ payloadBytes: 1, delayMs: 0, cpuBurnMs: 0 }).catch(() => undefined);
+      await dispatch({ payloadBytes: 1, delayMs: 0, cpuBurnMs: 0 }, signal).catch((error) => {
+        if (signal?.aborted || isAbortError(error)) {
+          throw createAbortError(signal);
+        }
+        return undefined;
+      });
     }
+
+    throwIfAborted(signal);
 
     collector.start();
 
-    const burnPromise = scenario.mainThreadCpuBurnMs
-      ? scheduleMainThreadBurn(scenario.mainThreadCpuBurnMs)
-      : Promise.resolve();
+    let metrics: BenchmarkMetrics;
+    let results: (BenchmarkResponse | null)[];
 
-    const requests: Promise<BenchmarkResponse | null>[] = [];
+    try {
+      const burnPromise = scenario.mainThreadCpuBurnMs
+        ? scheduleMainThreadBurn(scenario.mainThreadCpuBurnMs)
+        : Promise.resolve();
 
-    if (scenario.mode === 'parallel') {
-      for (let i = 0; i < scenario.requestCount; i++) {
-        requests.push(safeDispatch(dispatch, scenario.request));
+      if (scenario.mode === 'parallel') {
+        const requests: Promise<BenchmarkResponse | null>[] = [];
+        for (let i = 0; i < scenario.requestCount; i++) {
+          requests.push(safeDispatch(dispatch, scenario.request, signal));
+        }
+        [results] = await Promise.all([Promise.all(requests), burnPromise]);
+      } else {
+        // Sequential: run one request after another and stop immediately on abort.
+        const runSequential = async (): Promise<(BenchmarkResponse | null)[]> => {
+          const sequentialResults: (BenchmarkResponse | null)[] = [];
+          for (let i = 0; i < scenario.requestCount; i++) {
+            throwIfAborted(signal);
+            sequentialResults.push(await safeDispatch(dispatch, scenario.request, signal));
+          }
+          return sequentialResults;
+        };
+        [results] = await Promise.all([runSequential(), burnPromise]);
       }
-    } else {
-      // Sequential: chain promises so each request waits for the previous one.
-      for (let i = 0; i < scenario.requestCount; i++) {
-        const previous = requests[i - 1] ?? Promise.resolve(null);
-        requests.push(previous.then(() => safeDispatch(dispatch, scenario.request)));
-      }
+
+      throwIfAborted(signal);
+    } finally {
+      metrics = collector.stop();
     }
-
-    const [results] = await Promise.all([Promise.all(requests), burnPromise]);
-
-    const metrics = collector.stop();
 
     // Add granular metrics to the metrics object
     metrics.requestMetrics = requestMetrics;
@@ -149,10 +172,12 @@ export class BenchmarkRunnerService implements OnDestroy {
    */
   private getInstrumentedMainThreadDispatcher(
     metricsCollector: RequestMetrics[],
-  ): (req: ScenarioRequestSpec) => Promise<BenchmarkResponse> {
+  ): (req: ScenarioRequestSpec, signal?: AbortSignal) => Promise<BenchmarkResponse> {
     let requestCounter = 0;
 
-    return async (req) => {
+    return async (req, signal) => {
+      throwIfAborted(signal);
+
       const requestId = `main-${++requestCounter}`;
       const tracker = createGranularTracker(requestId, req.payloadBytes);
 
@@ -171,8 +196,8 @@ export class BenchmarkRunnerService implements OnDestroy {
 
       // Stage 4: Worker processing (simulated on main thread)
       tracker.markStageStart('worker-processing');
-      const response = await simulateBenchmarkResponse(req);
-      await this.drainResponseStream(response);
+      const response = await simulateBenchmarkResponse(req, signal);
+      await this.drainResponseStream(response, signal);
       tracker.markStageEnd('worker-processing');
 
       // Stage 5: Transfer in (N/A for main thread)
@@ -186,6 +211,8 @@ export class BenchmarkRunnerService implements OnDestroy {
 
       tracker.markStageStart('total');
       tracker.markStageEnd('total');
+
+      throwIfAborted(signal);
 
       const metrics = tracker.getRequestMetrics();
       metricsCollector.push(metrics);
@@ -202,11 +229,13 @@ export class BenchmarkRunnerService implements OnDestroy {
     mode: 'worker-pool-1' | 'worker-pool-4',
     metricsCollector: RequestMetrics[],
     scenario: BenchmarkScenario,
-  ): (req: ScenarioRequestSpec) => Promise<BenchmarkResponse> {
+  ): (req: ScenarioRequestSpec, signal?: AbortSignal) => Promise<BenchmarkResponse> {
     let requestCounter = 0;
     const transport = mode === 'worker-pool-4' ? this.getOrCreatePool(4) : this.getOrCreatePool(1);
 
-    return async (req) => {
+    return async (req, signal) => {
+      throwIfAborted(signal);
+
       const requestId = `worker-${++requestCounter}`;
       const tracker = createGranularTracker(requestId, req.payloadBytes);
 
@@ -231,7 +260,8 @@ export class BenchmarkRunnerService implements OnDestroy {
 
         // Stage 4: Worker processing (run on main thread)
         tracker.markStageStart('worker-processing');
-        response = await simulateBenchmarkResponse(req);
+        response = await simulateBenchmarkResponse(req, signal);
+        await this.drainResponseStream(response, signal);
         receiveTime = performance.now();
         tracker.markStageEnd('worker-processing');
 
@@ -249,10 +279,10 @@ export class BenchmarkRunnerService implements OnDestroy {
         tracker.markStageStart('transfer-out');
 
         // Execute via worker transport and capture timing from response
-        response = await firstValueFrom(transport.execute(req));
+        response = await firstValueFrom(transport.execute(req, signal ? { signal } : undefined));
         receiveTime = performance.now();
 
-        await this.drainResponseStream(response);
+        await this.drainResponseStream(response, signal);
 
         tracker.markStageEnd('transfer-out');
       }
@@ -303,6 +333,8 @@ export class BenchmarkRunnerService implements OnDestroy {
       tracker.markStageStart('total');
       tracker.markStageEnd('total');
 
+      throwIfAborted(signal);
+
       const metrics = tracker.getRequestMetrics();
       metricsCollector.push(metrics);
 
@@ -312,15 +344,38 @@ export class BenchmarkRunnerService implements OnDestroy {
 
   private async drainResponseStream(
     response: BenchmarkResponse | null | undefined,
+    signal?: AbortSignal,
   ): Promise<number> {
     let streamBytesRead = 0;
     if (response && response.body instanceof ReadableStream) {
       const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          streamBytesRead += value.length;
+      const onAbort = () => {
+        void reader.cancel(signal?.reason).catch(() => undefined);
+      };
+
+      if (signal?.aborted) {
+        onAbort();
+        reader.releaseLock();
+        throw createAbortError(signal);
+      }
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        while (true) {
+          throwIfAborted(signal);
+          const { done, value } = await reader.read();
+          throwIfAborted(signal);
+          if (done) break;
+          if (value) {
+            streamBytesRead += value.length;
+          }
+        }
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+        try {
+          reader.releaseLock();
+        } catch {
+          // Reader may already be released or closed
         }
       }
     }
@@ -345,13 +400,43 @@ export class BenchmarkRunnerService implements OnDestroy {
   }
 }
 
+function createAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason instanceof Error) {
+    return signal.reason;
+  }
+  const error = new Error(
+    signal?.reason !== undefined ? String(signal.reason) : 'Benchmark run aborted',
+  );
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return true;
+  }
+  return (
+    error instanceof Error && (error.name === 'AbortError' || error.name === 'WorkerHttpAbortError')
+  );
+}
+
 async function safeDispatch(
-  dispatch: (req: ScenarioRequestSpec) => Promise<BenchmarkResponse>,
+  dispatch: (req: ScenarioRequestSpec, signal?: AbortSignal) => Promise<BenchmarkResponse>,
   req: ScenarioRequestSpec,
+  signal?: AbortSignal,
 ): Promise<BenchmarkResponse | null> {
   try {
-    return await dispatch(req);
-  } catch {
+    return await dispatch(req, signal);
+  } catch (error: unknown) {
+    if (signal?.aborted || isAbortError(error)) {
+      throw error;
+    }
     return null;
   }
 }

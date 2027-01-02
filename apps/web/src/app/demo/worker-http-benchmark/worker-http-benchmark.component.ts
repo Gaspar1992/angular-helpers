@@ -328,9 +328,9 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
     this.suiteAction.cancel();
     this.banner.set({
       tone: 'warning',
-      title: 'Benchmark cancelled',
-      message: `Stopped after ${this.completedRuns()} / ${this.totalRuns()} runs.`,
-      canRetry: true,
+      title: 'Cancelling benchmark…',
+      message: 'Stopping active run…',
+      canRetry: false,
     });
   }
 
@@ -372,6 +372,7 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.suiteAction.cancel();
     this.runner.dispose();
+    this.teardownGlobalTestInterface();
   }
 
   private async executeSuite(
@@ -408,13 +409,19 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
             });
 
             try {
-              const result = await this.runner.run(scenario, mode);
+              const result = await this.runner.run(scenario, mode, signal);
+              if (signal.aborted) {
+                break;
+              }
               this.updateState(scenario.id, (s) => ({
                 ...s,
                 results: { ...s.results, [mode]: result },
               }));
               this.completedRuns.update((count) => count + 1);
             } catch (error: unknown) {
+              if (signal.aborted || isAbortError(error)) {
+                break;
+              }
               const message = extractErrorMessage(error, `Failed to run ${this.modeLabel(mode)}.`);
               lastErrorMessage = `${scenario.title} (${this.modeLabel(mode)}): ${message}`;
               this.failedRuns.update((count) => count + 1);
@@ -534,6 +541,16 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
     };
   }
 
+  private teardownGlobalTestInterface(): void {
+    if (typeof window === 'undefined') return;
+
+    delete window.__benchmarkMetrics;
+    delete window.__droppedFramesWorker;
+    delete window.__droppedFramesFetch;
+    delete window.__benchmarkComplete;
+    delete window.__runBenchmark;
+  }
+
   /**
    * Collects granular metrics from all completed scenario runs.
    */
@@ -591,6 +608,15 @@ export class WorkerHttpBenchmarkComponent implements OnInit, OnDestroy {
       this.updateState(scenario.id, (s) => ({ ...s, runningMode: null }));
     }
   }
+}
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return true;
+  }
+  return (
+    error instanceof Error && (error.name === 'AbortError' || error.name === 'WorkerHttpAbortError')
+  );
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
