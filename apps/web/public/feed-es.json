@@ -9,6 +9,24 @@
   "favicon": "https://gaspar1992.github.io/angular-helpers/icon.png",
   "items": [
     {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync-es",
+      "title": "Estado reactivo profundo con Signals y persistencia sin código repetitivo: @angular-helpers/core/state",
+      "summary": "Construye stores ligeros y profundamente reactivos con Signals en Angular 20-22 usando signalState(), patchState(), withStorageSync(), withAsyncStorageSync() y actualizadores de entidades componibles de @angular-helpers/core/state.",
+      "date_published": "2027-01-02T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png",
+      "tags": [
+        "core",
+        "angular",
+        "state",
+        "signals",
+        "zoneless",
+        "ssr"
+      ]
+    },
+    {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives-es",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives-es",
       "title": "Seguridad en cliente con tree-shaking y primitivas de Signals con @angular-helpers/security",

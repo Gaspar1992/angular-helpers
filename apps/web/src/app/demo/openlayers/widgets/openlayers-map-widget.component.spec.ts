@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { OlMapService, OlTimeService, provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
@@ -10,7 +10,8 @@ import {
   SelectInteractionService,
 } from '@angular-helpers/openlayers/interactions';
 import { OlPopupService } from '@angular-helpers/openlayers/overlays';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PAGE_RELOAD_FN } from '../../../shared/utils/page-reload';
 import {
   OpenLayersMapWidgetComponent,
   type DrawGeometryType,
@@ -195,5 +196,93 @@ describe('OpenLayersMapWidgetComponent', () => {
       fixture.destroy();
       host.remove();
     }
+  });
+
+  it('falls back to canvas <ol-vector-layer> with retry, reload, and keep-canvas controls when WebGL @defer fails', async () => {
+    const reloadSpy = vi.fn();
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      imports: [OpenLayersMapWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideOpenLayers(),
+        OlMapService,
+        OlLayerService,
+        OlInteractionService,
+        InteractionStateService,
+        SelectInteractionService,
+        OlPopupService,
+        { provide: ROTATE_CONTROL_MAP_SERVICE, useExisting: OlMapService },
+        OlTimeService,
+        { provide: PAGE_RELOAD_FN, useValue: reloadSpy },
+      ],
+    });
+
+    const webglActive = signal(true);
+    const { controller } = createMockMapController();
+    const browserController = Object.assign(controller, {
+      isBrowser: signal(true),
+      center: signal([0, 0]),
+      zoom: signal(4),
+      basemaps: [],
+      activeBasemap: signal('osm'),
+      layerSwitcherItems: signal([]),
+      layerVisibility: signal<Record<string, boolean>>({
+        cities: true,
+        clusters: false,
+        heatmap: false,
+        'drawn-features': true,
+      }),
+      cityFeatures: signal([]),
+      userLocationFeatures: signal([]),
+      clusterStyle: undefined,
+      heatmapActive: signal(false),
+      selectedCityCoord: signal(null),
+      selectedCityInfo: signal(null),
+      webglActive,
+      webglFeatures: signal([]),
+      onMapClick: () => {},
+      onSpiderfyClick: () => {},
+      onLayerVisibilityChange: () => {},
+      onLayerOpacityChange: () => {},
+      onBasemapChange: () => {},
+      timeSvc: TestBed.inject(OlTimeService),
+    });
+
+    const fixture = TestBed.createComponent(OpenLayersMapWidgetComponent);
+    fixture.componentRef.setInput('controller', browserController);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const [webglDefer] = await fixture.getDeferBlocks();
+    expect(webglDefer).toBeTruthy();
+
+    await webglDefer.render(DeferBlockState.Error);
+
+    // Canvas fallback vector layer is rendered alongside the alert banner
+    expect(host.querySelector('ol-vector-layer[id="webgl-perf-canvas"]')).toBeTruthy();
+    const banner = host.querySelector('[data-testid="webgl-layer-error-banner"]');
+    expect(banner?.getAttribute('role')).toBe('alert');
+
+    // Reload Page triggers document reload
+    host.querySelector<HTMLButtonElement>('[data-testid="webgl-error-reload"]')!.click();
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+    // Retry WebGL remounts the @defer block
+    host.querySelector<HTMLButtonElement>('[data-testid="webgl-error-retry"]')!.click();
+    fixture.detectChanges();
+    const [retriedDefer] = await fixture.getDeferBlocks();
+    expect(retriedDefer).toBeTruthy();
+
+    // If it fails again, Keep Canvas Mode switches webglActive to false
+    await retriedDefer.render(DeferBlockState.Error);
+    host.querySelector<HTMLButtonElement>('[data-testid="webgl-error-keep-canvas"]')!.click();
+    fixture.detectChanges();
+
+    expect(webglActive()).toBe(false);
+    expect(host.querySelector('[data-testid="webgl-layer-error-banner"]')).toBeNull();
+    expect(host.querySelector('ol-vector-layer[id="webgl-perf-canvas"]')).toBeTruthy();
+
+    fixture.destroy();
   });
 });

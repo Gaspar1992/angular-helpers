@@ -1,6 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { mapFriendlyError } from '../../utils/friendly-error';
+import { PAGE_RELOAD_FN, reloadDocument } from '../../utils/page-reload';
+
+export type WidgetErrorPreset = 'chunk-load';
 
 @Component({
   selector: 'app-widget-error-fallback',
@@ -68,22 +79,49 @@ import { mapFriendlyError } from '../../utils/friendly-error';
         >
           Retry
         </button>
+        @if (isReloadVisible()) {
+          <button
+            type="button"
+            (click)="onReloadPage()"
+            class="btn btn-sm btn-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ reloadLabel() }}
+          </button>
+        }
       </div>
     </div>
   `,
 })
 export class WidgetErrorFallbackComponent {
   readonly error = input<unknown>();
+  readonly preset = input<WidgetErrorPreset | undefined>(undefined);
   readonly fallbackTitle = input<string | undefined>(undefined);
   readonly widgetName = input<string | undefined>(undefined);
   readonly homeLink = input<string | null>(null);
   readonly homeLabel = input<string>('Back to Home');
+  readonly showReload = input<boolean>(false);
+  readonly reloadLabel = input<string>('Reload Page');
   readonly compact = input<boolean>(false);
 
   readonly retry = output<void>();
   readonly homeClick = output<void>();
+  readonly reloadPage = output<void>();
 
-  protected readonly friendly = computed(() => mapFriendlyError(this.error()));
+  private readonly document = inject(DOCUMENT);
+  private readonly pageReload = inject(PAGE_RELOAD_FN, { optional: true });
+
+  protected readonly isReloadVisible = computed(
+    () => this.showReload() || this.preset() === 'chunk-load',
+  );
+
+  protected readonly friendly = computed(() => {
+    const rawError = this.error();
+    if (rawError === undefined && this.preset() === 'chunk-load') {
+      const mapped = mapFriendlyError({ name: 'ChunkLoadError' });
+      return { ...mapped, technicalDetails: null };
+    }
+    return mapFriendlyError(rawError);
+  });
 
   protected readonly resolvedTitle = computed(() => {
     const mapped = this.friendly();
@@ -95,4 +133,9 @@ export class WidgetErrorFallbackComponent {
     }
     return mapped.title;
   });
+
+  protected onReloadPage(): void {
+    this.reloadPage.emit();
+    reloadDocument(this.document, this.pageReload);
+  }
 }

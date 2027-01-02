@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AesEncryptor, ContentHasher, HmacSigner } from '@angular-helpers/worker-http/crypto';
-import type { WorkerTransport } from '@angular-helpers/worker-http/transport';
+import { WorkerHttpAbortError, type WorkerTransport } from '@angular-helpers/worker-http/transport';
 
 const cryptoMocks = vi.hoisted(() => ({
   createHmacSigner: vi.fn(),
@@ -14,6 +14,11 @@ const cryptoMocks = vi.hoisted(() => ({
 
 const transportMocks = vi.hoisted(() => ({
   createWorkerTransport: vi.fn(),
+}));
+
+const utilsMocks = vi.hoisted(() => ({
+  startCpuBurn: vi.fn(),
+  startDroppedFrameMonitor: vi.fn(),
 }));
 
 vi.mock('@angular-helpers/worker-http/crypto', async (importOriginal) => {
@@ -44,8 +49,24 @@ vi.mock('@angular-helpers/worker-http/transport', async (importOriginal) => {
   };
 });
 
+vi.mock('../shared/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/utils')>();
+  return {
+    ...actual,
+    startCpuBurn: (...args: Parameters<typeof actual.startCpuBurn>) =>
+      utilsMocks.startCpuBurn.getMockImplementation()
+        ? utilsMocks.startCpuBurn(...args)
+        : actual.startCpuBurn(...args),
+    startDroppedFrameMonitor: (...args: Parameters<typeof actual.startDroppedFrameMonitor>) =>
+      utilsMocks.startDroppedFrameMonitor.getMockImplementation()
+        ? utilsMocks.startDroppedFrameMonitor(...args)
+        : actual.startDroppedFrameMonitor(...args),
+  };
+});
+
 import { AesCardComponent } from './aes-card.component';
 import { BackendCardComponent } from './backend-card.component';
+import { CancellationCardComponent } from './cancellation-card.component';
 import { HashCardComponent } from './hash-card.component';
 import { HmacCardComponent } from './hmac-card.component';
 import { SerializerComparisonCardComponent } from './serializer-comparison-card.component';
@@ -60,6 +81,8 @@ describe('Worker HTTP demo cards', () => {
     cryptoMocks.createAesEncryptor.mockReset();
     cryptoMocks.createContentHasher.mockReset();
     transportMocks.createWorkerTransport.mockReset();
+    utilsMocks.startCpuBurn.mockReset();
+    utilsMocks.startDroppedFrameMonitor.mockReset();
 
     TestBed.configureTestingModule({
       providers: [provideRouter([]), WorkerHttpDemoLogService],
@@ -638,6 +661,249 @@ describe('Worker HTTP demo cards', () => {
       for (const rowHeader of rowHeaders) {
         expect(rowHeader.classList.contains('text-left')).toBe(true);
       }
+
+      fixture.destroy();
+      expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops CPU burn, frame monitor, and active subscription on destroy and resolves pending fetch', async () => {
+      const burnStop = vi.fn();
+      const monitorStop = vi.fn(() => 0);
+      utilsMocks.startCpuBurn.mockReturnValue({ stop: burnStop });
+      utilsMocks.startDroppedFrameMonitor.mockReturnValue({ stop: monitorStop });
+
+      const unsubscribed = vi.fn();
+      const pendingRequest$ = new Observable<unknown[]>(() => {
+        return () => {
+          unsubscribed();
+        };
+      });
+      const get = vi.fn(() => pendingRequest$);
+      TestBed.overrideProvider(HttpClient, { useValue: { get } });
+
+      const fixture = TestBed.createComponent(WorkerVsHttpClientCardComponent);
+      const logService = TestBed.inject(WorkerHttpDemoLogService);
+      fixture.detectChanges();
+
+      const pendingFetch = fixture.componentInstance.fetch('http-client');
+      expect(burnStop).not.toHaveBeenCalled();
+      expect(monitorStop).not.toHaveBeenCalled();
+      expect(unsubscribed).not.toHaveBeenCalled();
+
+      fixture.destroy();
+      await pendingFetch;
+
+      expect(burnStop).toHaveBeenCalledTimes(1);
+      expect(monitorStop).toHaveBeenCalledTimes(1);
+      expect(unsubscribed).toHaveBeenCalledTimes(1);
+      expect(logService.logs().length).toBe(0);
+    });
+
+    it('tears down prior handles and subscription on overlapping fetch calls', async () => {
+      const firstBurnStop = vi.fn();
+      const secondBurnStop = vi.fn();
+      const firstMonitorStop = vi.fn(() => 0);
+      const secondMonitorStop = vi.fn(() => 2);
+      utilsMocks.startCpuBurn
+        .mockReturnValueOnce({ stop: firstBurnStop })
+        .mockReturnValueOnce({ stop: secondBurnStop });
+      utilsMocks.startDroppedFrameMonitor
+        .mockReturnValueOnce({ stop: firstMonitorStop })
+        .mockReturnValueOnce({ stop: secondMonitorStop });
+
+      const firstUnsubscribed = vi.fn();
+      const firstRequest$ = new Observable<unknown[]>(() => () => firstUnsubscribed());
+      const secondSubject = new Subject<unknown[]>();
+      const get = vi.fn().mockReturnValueOnce(firstRequest$).mockReturnValueOnce(secondSubject);
+      TestBed.overrideProvider(HttpClient, { useValue: { get } });
+
+      const fixture = TestBed.createComponent(WorkerVsHttpClientCardComponent);
+      fixture.detectChanges();
+
+      const firstFetch = fixture.componentInstance.fetch('http-client');
+      const secondFetch = fixture.componentInstance.fetch('http-client');
+
+      await firstFetch;
+      expect(firstBurnStop).toHaveBeenCalledTimes(1);
+      expect(firstMonitorStop).toHaveBeenCalledTimes(1);
+      expect(firstUnsubscribed).toHaveBeenCalledTimes(1);
+
+      secondSubject.next([{ id: 1 }]);
+      secondSubject.complete();
+      await secondFetch;
+      fixture.detectChanges();
+
+      expect(secondBurnStop).toHaveBeenCalledTimes(1);
+      expect(secondMonitorStop).toHaveBeenCalledTimes(1);
+      const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
+      expect(rows.length).toBe(1);
+      fixture.destroy();
+    });
+
+    it('renders inline error banner with retry and dismiss, and catches synchronous transport errors', async () => {
+      const get = vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('HttpClient failed')))
+        .mockReturnValueOnce(of([{ id: 1 }, { id: 2 }]));
+      TestBed.overrideProvider(HttpClient, { useValue: { get } });
+
+      const fixture = TestBed.createComponent(WorkerVsHttpClientCardComponent);
+      const logService = TestBed.inject(WorkerHttpDemoLogService);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      // Failure renders accessible banner, records 'error' row, and logs error
+      await fixture.componentInstance.fetch('http-client');
+      fixture.detectChanges();
+
+      const alert = el.querySelector('[data-testid="worker-vs-httpclient-error-banner"]');
+      expect(alert?.getAttribute('role')).toBe('alert');
+      expect(alert?.textContent).toContain('HttpClient failed');
+      expect(alert?.textContent).toContain('Retry');
+      expect(el.querySelector('tbody tr td')?.textContent?.trim()).toBe('error');
+      expect(logService.logs().some((entry) => entry.message.includes('HttpClient failed'))).toBe(
+        true,
+      );
+
+      // Clicking Retry re-runs the failed transport and clears the error banner
+      const retryBtn = Array.from(alert?.querySelectorAll('button') ?? []).find((btn) =>
+        btn.textContent?.includes('Retry'),
+      );
+      expect(retryBtn).toBeDefined();
+      retryBtn?.click();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('[data-testid="worker-vs-httpclient-error-banner"]')).toBeNull();
+      expect(el.querySelectorAll('tbody tr').length).toBe(2);
+
+      // Synchronous createWorkerTransport error renders banner and supports dismissError()
+      transportMocks.createWorkerTransport.mockImplementationOnce(() => {
+        throw new Error('Workers disabled');
+      });
+      await fixture.componentInstance.fetch('worker-http');
+      fixture.detectChanges();
+
+      const workerAlert = el.querySelector('[data-testid="worker-vs-httpclient-error-banner"]');
+      expect(workerAlert?.getAttribute('role')).toBe('alert');
+      expect(workerAlert?.textContent).toContain('Workers disabled');
+      expect(el.querySelector('tbody tr td')?.textContent?.trim()).toBe('error');
+
+      const dismissBtn = workerAlert?.querySelector(
+        'button[aria-label="Dismiss message"]',
+      ) as HTMLButtonElement | null;
+      expect(dismissBtn).toBeTruthy();
+      dismissBtn?.click();
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="worker-vs-httpclient-error-banner"]')).toBeNull();
+
+      fixture.destroy();
+    });
+  });
+
+  describe('CancellationCardComponent', () => {
+    it('unsubscribes active stream, aborts AbortController, and terminates transport on destroy', () => {
+      const unsubscribed = vi.fn();
+      let capturedSignal: AbortSignal | undefined;
+      const execute = vi.fn((_payload: unknown, options?: { signal?: AbortSignal }) => {
+        capturedSignal = options?.signal;
+        return new Observable(() => () => unsubscribed());
+      });
+      const terminate = vi.fn();
+      transportMocks.createWorkerTransport.mockReturnValue({
+        execute,
+        terminate,
+      } as unknown as WorkerTransport<unknown, unknown>);
+
+      const fixture = TestBed.createComponent(CancellationCardComponent);
+      fixture.detectChanges();
+
+      fixture.componentInstance.startSlowRequest();
+      expect(capturedSignal?.aborted).toBe(false);
+      expect(unsubscribed).not.toHaveBeenCalled();
+
+      fixture.destroy();
+
+      expect(unsubscribed).toHaveBeenCalledTimes(1);
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels and aborts prior active runs across overlapping triggers', () => {
+      const unsub1 = vi.fn();
+      const unsub2 = vi.fn();
+      const unsub3 = vi.fn();
+      const signals: Array<AbortSignal | undefined> = [];
+
+      const execute = vi
+        .fn()
+        .mockImplementationOnce((_payload: unknown, options?: { signal?: AbortSignal }) => {
+          signals.push(options?.signal);
+          return new Observable(() => () => unsub1());
+        })
+        .mockImplementationOnce((_payload: unknown, options?: { signal?: AbortSignal }) => {
+          signals.push(options?.signal);
+          return new Observable(() => () => unsub2());
+        })
+        .mockImplementationOnce((_payload: unknown, options?: { signal?: AbortSignal }) => {
+          signals.push(options?.signal);
+          return new Observable(() => () => unsub3());
+        });
+      const terminate = vi.fn();
+      transportMocks.createWorkerTransport.mockReturnValue({
+        execute,
+        terminate,
+      } as unknown as WorkerTransport<unknown, unknown>);
+
+      const fixture = TestBed.createComponent(CancellationCardComponent);
+      fixture.detectChanges();
+
+      fixture.componentInstance.startSlowRequest();
+      expect(signals[0]?.aborted).toBe(false);
+      expect(unsub1).not.toHaveBeenCalled();
+
+      // Overlapping startWithTimeout cancels and aborts prior slow request
+      fixture.componentInstance.startWithTimeout(500);
+      expect(unsub1).toHaveBeenCalledTimes(1);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(unsub2).not.toHaveBeenCalled();
+
+      // Overlapping failFastAlreadyAborted cancels prior timeout request
+      fixture.componentInstance.failFastAlreadyAborted();
+      expect(unsub2).toHaveBeenCalledTimes(1);
+      expect(signals[2]?.aborted).toBe(true);
+
+      // Destroy cancels the active failFast subscription
+      fixture.destroy();
+      expect(unsub3).toHaveBeenCalledTimes(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports WorkerHttpAbortError when the user clicks abortCurrent()', () => {
+      const execute = vi.fn((_payload: unknown, options?: { signal?: AbortSignal }) => {
+        return new Observable((subscriber) => {
+          options?.signal?.addEventListener('abort', () => {
+            subscriber.error(new WorkerHttpAbortError(options.signal?.reason));
+          });
+        });
+      });
+      const terminate = vi.fn();
+      transportMocks.createWorkerTransport.mockReturnValue({
+        execute,
+        terminate,
+      } as unknown as WorkerTransport<unknown, unknown>);
+
+      const fixture = TestBed.createComponent(CancellationCardComponent);
+      fixture.detectChanges();
+
+      fixture.componentInstance.startSlowRequest();
+      fixture.componentInstance.abortCurrent();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.textContent).toContain('WorkerHttpAbortError');
+      expect(el.textContent).toContain('user clicked abort');
 
       fixture.destroy();
       expect(terminate).toHaveBeenCalledTimes(1);

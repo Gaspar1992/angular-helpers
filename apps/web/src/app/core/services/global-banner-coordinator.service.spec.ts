@@ -106,6 +106,10 @@ describe('GlobalBannerCoordinatorService', () => {
     const coordinator = TestBed.inject(GlobalBannerCoordinatorService);
 
     await router.navigateByUrl('/docs/getting-started?utm_content=es');
+    // Before afterNextRender, initial state matches SSR defaults
+    expect(coordinator.activeBanner()).toBe('release-announcement');
+
+    TestBed.tick();
     expect(coordinator.activeBanner()).toBe('spanish-orientation');
 
     coordinator.dismiss('spanish-orientation');
@@ -118,6 +122,7 @@ describe('GlobalBannerCoordinatorService', () => {
     const coordinator = TestBed.inject(GlobalBannerCoordinatorService);
 
     await router.navigateByUrl('/docs/getting-started?utm_content=es');
+    TestBed.tick();
     expect(coordinator.activeBanner()).toBe('spanish-orientation');
 
     await router.navigateByUrl('/es?utm_content=es');
@@ -139,6 +144,7 @@ describe('GlobalBannerCoordinatorService', () => {
     });
 
     const coordinator = TestBed.inject(GlobalBannerCoordinatorService);
+    TestBed.tick();
 
     expect(coordinator.spanishOrientationEligible()).toBe(false);
     expect(coordinator.activeBanner()).toBe('release-announcement');

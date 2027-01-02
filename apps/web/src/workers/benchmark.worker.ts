@@ -22,6 +22,17 @@ import {
  * }
  */
 
+const activeRequests = new Map<string, AbortController>();
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return true;
+  }
+  return (
+    error instanceof Error && (error.name === 'AbortError' || error.name === 'WorkerHttpAbortError')
+  );
+}
+
 /**
  * Benchmark worker — deterministic synthetic backend with granular timing.
  *
@@ -38,6 +49,13 @@ async function handleMessage(data: {
   const { type, requestId, payload } = data;
 
   if (type === 'cancel') {
+    if (requestId) {
+      const controller = activeRequests.get(requestId);
+      if (controller) {
+        activeRequests.delete(requestId);
+        controller.abort();
+      }
+    }
     return;
   }
 
@@ -45,66 +63,97 @@ async function handleMessage(data: {
     return;
   }
 
-  // Capture entry timestamp for transfer-in timing
-  const workerReceivedAt = performance.now();
-
-  const req = (payload as BenchmarkRequest) ?? { payloadBytes: 0, delayMs: 0, cpuBurnMs: 0 };
-
-  // Deserialize request (minimal for this synthetic worker)
-  const deserializationStart = performance.now();
-  // In a real worker-http scenario, this would deserialize SerializableRequest
-  const deserializationEnd = performance.now();
-
-  // Worker processing stage
-  const processingStart = performance.now();
-  const result: BenchmarkResponse = await simulateBenchmarkResponse(req);
-  const processingEnd = performance.now();
-
-  // Serialize response
-  const serializationStart = performance.now();
-  const serializationEnd = performance.now();
-
-  // Capture exit timestamp for transfer-out timing
-  const workerSendingAt = performance.now();
-
-  const transferables: Transferable[] = [];
-  if (result.body instanceof ReadableStream) {
-    const { needsPolyfill, serializeStreamToPort } =
-      await import('@angular-helpers/worker-http/streams-polyfill');
-    if (needsPolyfill()) {
-      const port = serializeStreamToPort(result.body);
-      result.body = { __isStreamPolyfillPort: true, port };
-      transferables.push(port);
-    } else {
-      transferables.push(result.body);
-    }
+  const controller = new AbortController();
+  if (requestId) {
+    activeRequests.set(requestId, controller);
   }
 
-  const workerTiming = {
-    // Time from message received to start of processing
-    deserializationMs: deserializationEnd - deserializationStart,
-    // Time spent doing actual work
-    processingMs: processingEnd - processingStart,
-    // Time to serialize response
-    serializationMs: serializationEnd - serializationStart,
-    // Total time in worker (for transfer calculations)
-    totalInWorkerMs: workerSendingAt - workerReceivedAt,
-    // Timestamps for calculating transfer times on main thread
-    workerReceivedAt,
-    workerSendingAt,
-  };
+  try {
+    // Capture entry timestamp for transfer-in timing
+    const workerReceivedAt = performance.now();
 
-  (result as any).workerTiming = workerTiming;
+    const req = (payload as BenchmarkRequest) ?? { payloadBytes: 0, delayMs: 0, cpuBurnMs: 0 };
 
-  self.postMessage(
-    {
-      type: 'response',
-      requestId,
-      result,
-      workerTiming,
-    },
-    transferables,
-  );
+    // Deserialize request (minimal for this synthetic worker)
+    const deserializationStart = performance.now();
+    // In a real worker-http scenario, this would deserialize SerializableRequest
+    const deserializationEnd = performance.now();
+
+    // Worker processing stage
+    const processingStart = performance.now();
+    const result: BenchmarkResponse = await simulateBenchmarkResponse(req, controller.signal);
+    const processingEnd = performance.now();
+
+    if (controller.signal.aborted) {
+      if (result.body instanceof ReadableStream) {
+        void result.body.cancel(controller.signal.reason).catch(() => undefined);
+      }
+      return;
+    }
+
+    // Serialize response
+    const serializationStart = performance.now();
+    const serializationEnd = performance.now();
+
+    // Capture exit timestamp for transfer-out timing
+    const workerSendingAt = performance.now();
+
+    const transferables: Transferable[] = [];
+    if (result.body instanceof ReadableStream) {
+      const { needsPolyfill, serializeStreamToPort } =
+        await import('@angular-helpers/worker-http/streams-polyfill');
+      if (controller.signal.aborted) {
+        void result.body.cancel(controller.signal.reason).catch(() => undefined);
+        return;
+      }
+      if (needsPolyfill()) {
+        const port = serializeStreamToPort(result.body);
+        result.body = { __isStreamPolyfillPort: true, port };
+        transferables.push(port);
+      } else {
+        transferables.push(result.body);
+      }
+    }
+
+    if (controller.signal.aborted) {
+      return;
+    }
+
+    const workerTiming = {
+      // Time from message received to start of processing
+      deserializationMs: deserializationEnd - deserializationStart,
+      // Time spent doing actual work
+      processingMs: processingEnd - processingStart,
+      // Time to serialize response
+      serializationMs: serializationEnd - serializationStart,
+      // Total time in worker (for transfer calculations)
+      totalInWorkerMs: workerSendingAt - workerReceivedAt,
+      // Timestamps for calculating transfer times on main thread
+      workerReceivedAt,
+      workerSendingAt,
+    };
+
+    (result as unknown as { workerTiming: typeof workerTiming }).workerTiming = workerTiming;
+
+    self.postMessage(
+      {
+        type: 'response',
+        requestId,
+        result,
+        workerTiming,
+      },
+      transferables,
+    );
+  } catch (error: unknown) {
+    if (controller.signal.aborted || isAbortError(error)) {
+      return;
+    }
+    throw error;
+  } finally {
+    if (requestId && activeRequests.get(requestId) === controller) {
+      activeRequests.delete(requestId);
+    }
+  }
 }
 
 /**

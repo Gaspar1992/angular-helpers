@@ -157,33 +157,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-agent"
         >
-          @defer (when activeTab() === 'agent') {
-            @boundary {
-              <app-ai-agent-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('agent')]; track attempt) {
+            @defer (when activeTab() === 'agent') {
+              @boundary {
+                <app-ai-agent-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Agent & Tool Loop"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Agent &amp; Tools playground…
+              </div>
+            } @placeholder {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Agent &amp; Tools playground…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="Agent & Tool Loop"
+                preset="chunk-load"
+                widgetName="Agent & Tools"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('agent')"
               />
             }
-          } @loading {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Agent &amp; Tools playground…
-            </div>
-          } @placeholder {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Agent &amp; Tools playground…
-            </div>
           }
         </section>
       }
@@ -197,33 +206,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-tasks"
         >
-          @defer (when activeTab() === 'tasks') {
-            @boundary {
-              <app-ai-tasks-suite-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('tasks')]; track attempt) {
+            @defer (when activeTab() === 'tasks') {
+              @boundary {
+                <app-ai-tasks-suite-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Built-in AI Tasks Suite"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Tasks Suite playground…
+              </div>
+            } @placeholder {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Tasks Suite playground…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="Built-in AI Tasks Suite"
+                preset="chunk-load"
+                widgetName="Tasks Suite"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('tasks')"
               />
             }
-          } @loading {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Tasks Suite playground…
-            </div>
-          } @placeholder {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Tasks Suite playground…
-            </div>
           }
         </section>
       }
@@ -237,33 +255,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-resources"
         >
-          @defer (when activeTab() === 'resources') {
-            @boundary {
-              <app-ai-resources-routing-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('resources')]; track attempt) {
+            @defer (when activeTab() === 'resources') {
+              @boundary {
+                <app-ai-resources-routing-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Reactive aiResource & Provider Routing"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Resources &amp; Routing playground…
+              </div>
+            } @placeholder {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Resources &amp; Routing playground…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="Reactive aiResource & Provider Routing"
+                preset="chunk-load"
+                widgetName="Resources & Routing"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('resources')"
               />
             }
-          } @loading {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Resources &amp; Routing playground…
-            </div>
-          } @placeholder {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60"
-              role="status"
-              aria-live="polite"
-            >
-              Loading Resources &amp; Routing playground…
-            </div>
           }
         </section>
       }
@@ -277,31 +304,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-forms"
         >
-          @defer (on immediate) {
-            @boundary {
-              <app-ai-forms-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('forms')]; track attempt) {
+            @defer (on immediate) {
+              @boundary {
+                <app-ai-forms-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="AI Forms Primitives"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Preparing AI Forms playground…
+              </div>
+            } @loading (minimum 100ms) {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Loading AI Forms primitives…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="AI Forms Primitives"
+                preset="chunk-load"
+                widgetName="AI Forms"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('forms')"
               />
             }
-          } @placeholder {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Preparing AI Forms playground…
-            </div>
-          } @loading (minimum 100ms) {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Loading AI Forms primitives…
-            </div>
           }
         </section>
       }
@@ -315,31 +353,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-persistence"
         >
-          @defer (on immediate) {
-            @boundary {
-              <app-ai-persistence-chat-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('persistence')]; track attempt) {
+            @defer (on immediate) {
+              @boundary {
+                <app-ai-persistence-chat-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Chat Persistence & Message Editing"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Preparing Chat Persistence playground…
+              </div>
+            } @loading (minimum 100ms) {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Chat Persistence widget…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="Chat Persistence & Message Editing"
+                preset="chunk-load"
+                widgetName="Chat Persistence"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('persistence')"
               />
             }
-          } @placeholder {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Preparing Chat Persistence playground…
-            </div>
-          } @loading (minimum 100ms) {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Loading Chat Persistence widget…
-            </div>
           }
         </section>
       }
@@ -353,31 +402,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-telemetry"
         >
-          @defer (on immediate) {
-            @boundary {
-              <app-ai-telemetry-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('telemetry')]; track attempt) {
+            @defer (on immediate) {
+              @boundary {
+                <app-ai-telemetry-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Telemetry & Middleware Inspector"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @placeholder {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Preparing Telemetry &amp; Middleware Inspector…
+              </div>
+            } @loading (minimum 100ms) {
+              <div
+                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+                role="status"
+                aria-live="polite"
+              >
+                Loading Telemetry Inspector…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="Telemetry & Middleware Inspector"
+                preset="chunk-load"
+                widgetName="Telemetry & Middleware"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('telemetry')"
               />
             }
-          } @placeholder {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Preparing Telemetry &amp; Middleware Inspector…
-            </div>
-          } @loading (minimum 100ms) {
-            <div
-              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
-              role="status"
-            >
-              Loading Telemetry Inspector…
-            </div>
           }
         </section>
       }
@@ -391,33 +451,42 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
           class="min-w-0"
           data-testid="ai-tab-panel-rag"
         >
-          @defer (when activeTab() === 'rag') {
-            @boundary {
-              <app-ai-rag-widget />
-            } @error (let err) {
+          @for (attempt of [tabRetryAttempt('rag')]; track attempt) {
+            @defer (when activeTab() === 'rag') {
+              @boundary {
+                <app-ai-rag-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="RAG Retrieval & SSR Diagnostics"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            } @loading {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+                role="status"
+                aria-live="polite"
+              >
+                Loading RAG &amp; SSR playground…
+              </div>
+            } @placeholder {
+              <div
+                class="flex items-center justify-center py-16 text-sm text-base-content/60"
+                role="status"
+                aria-live="polite"
+              >
+                Loading RAG &amp; SSR playground…
+              </div>
+            } @error {
               <app-widget-error-fallback
-                [error]="err"
-                widgetName="RAG Retrieval & SSR Diagnostics"
+                preset="chunk-load"
+                widgetName="RAG & SSR"
                 [compact]="true"
-                (retry)="$reset()"
+                (retry)="retryTab('rag')"
               />
             }
-          } @loading {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
-              role="status"
-              aria-live="polite"
-            >
-              Loading RAG &amp; SSR playground…
-            </div>
-          } @placeholder {
-            <div
-              class="flex items-center justify-center py-16 text-sm text-base-content/60"
-              role="status"
-              aria-live="polite"
-            >
-              Loading RAG &amp; SSR playground…
-            </div>
           }
         </section>
       }
@@ -430,6 +499,7 @@ export class AiDemoComponent {
   protected readonly tabs = AI_DEMO_TABS;
   protected readonly activeTab = signal<AiDemoTab>('chat');
   protected readonly mountedTabs = signal<ReadonlySet<AiDemoTab>>(new Set<AiDemoTab>(['chat']));
+  private readonly tabRetryAttempts = signal<Partial<Record<AiDemoTab, number>>>({});
 
   constructor() {
     this.deepLink.connect({
@@ -445,6 +515,17 @@ export class AiDemoComponent {
 
   protected setTab(tab: AiDemoTab): void {
     this.activateTab(tab);
+  }
+
+  protected tabRetryAttempt(tab: AiDemoTab): number {
+    return this.tabRetryAttempts()[tab] ?? 0;
+  }
+
+  protected retryTab(tab: AiDemoTab): void {
+    this.tabRetryAttempts.update((attempts) => ({
+      ...attempts,
+      [tab]: (attempts[tab] ?? 0) + 1,
+    }));
   }
 
   private activateTab(tab: AiDemoTab): void {

@@ -7,9 +7,15 @@ import {
   type ActivatedRouteSnapshot,
   type RouterStateSnapshot,
 } from '@angular/router';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { LocaleService } from '../core/services/locale.service';
-import { BLOG_ROUTES, blogLocaleMetadataGuard, blogPostTitleResolver } from './blog.routes';
+import {
+  BLOG_ROUTES,
+  ES_BLOG_ROUTES,
+  blogLocaleMetadataGuard,
+  blogPostTitleResolver,
+} from './blog.routes';
+import { BLOG_POSTS } from './config/posts.data';
 
 @Component({ template: '' })
 class DummyBlogRouteComponent {}
@@ -95,6 +101,57 @@ describe('blogPostTitleResolver', () => {
       path: '/blog/core-forms-reactive-signal-bridges-es',
       queryParams: null,
       hreflang: 'es',
+    });
+  });
+
+  it('wires blogLocaleMetadataGuard and defaultLang on ES_BLOG_ROUTES and registers bilingual metadata on direct /es/blog activation', async () => {
+    const esIndexRoute = ES_BLOG_ROUTES.find((r) => r.path === '');
+    expect(esIndexRoute?.canActivate).toContain(blogLocaleMetadataGuard);
+    expect(esIndexRoute?.data).toEqual({ defaultLang: 'es' });
+    expect(esIndexRoute?.title).toBe('Blog — Artículos Técnicos e Ingeniería — Angular Helpers');
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'es/blog',
+            loadChildren: () =>
+              Promise.resolve(
+                ES_BLOG_ROUTES.map((route) => ({
+                  ...route,
+                  loadComponent: undefined,
+                  component: DummyBlogRouteComponent,
+                })),
+              ),
+          },
+          {
+            path: 'blog/:slug',
+            component: DummyBlogRouteComponent,
+          },
+        ]),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+    const registerSpy = vi.spyOn(locale, 'registerBlogLocaleMetadata');
+
+    await router.navigateByUrl('/es/blog');
+    expect(registerSpy).toHaveBeenCalledWith(BLOG_POSTS);
+    expect(locale.locale()).toBe('es');
+    expect(locale.languageSwitchTarget()).toEqual({
+      path: '/blog',
+      queryParams: null,
+      hreflang: 'en',
+    });
+
+    // Bilingual metadata registered during /es/blog activation is available for subsequent post navigation
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    expect(locale.locale()).toBe('es');
+    expect(locale.languageSwitchTarget()).toEqual({
+      path: '/blog/core-forms-reactive-signal-bridges',
+      queryParams: null,
+      hreflang: 'en',
     });
   });
 

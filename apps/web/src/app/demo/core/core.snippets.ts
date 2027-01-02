@@ -68,57 +68,64 @@ export class AppComponent {
     title: 'WorkerPool Task Queue & Concurrency',
     icon: '⚙️',
     description:
-      'Dispatch queued tasks through WorkerPool.execute() with automatic SSR / fallback execution and deterministic completion tracking.',
+      'Dispatch queued tasks to a Web Worker via injectWorkerPool() with transparent main-thread fallback disclosure and retryable error handling.',
     packageName: PKG,
     docsRoute: '/docs/core/worker-pool',
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
-    tsCode: `import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { WorkerPool } from '@angular-helpers/core';
+    tsCode: `import { Component, signal } from '@angular/core';
+import { injectPlatform, injectWorkerPool } from '@angular-helpers/core';
+
+interface PrimeCountResult {
+  readonly primes: number;
+  readonly mode: 'worker' | 'fallback';
+}
 
 @Component({
   selector: 'app-demo',
   templateUrl: './app.component.html',
 })
 export class AppComponent {
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly platform = injectPlatform();
   readonly result = signal<string>('Idle');
+  readonly mode = signal<'worker' | 'fallback' | 'ready'>('ready');
 
-  private readonly pool = new WorkerPool({
-    lazy: true,
-    workerFactory: () => {
-      throw new Error('Fallback executor demo');
-    },
-    fallbackExecutor: async (_type: string, data: unknown) => {
-      const limit = Number(data) || 1000;
-      let count = 0;
-      for (let n = 2; n <= limit; n++) {
-        let prime = true;
-        for (let d = 2; d * d <= n; d++) {
-          if (n % d === 0) {
-            prime = false;
-            break;
+  private readonly pool = (() => {
+    const workerUrl = this.platform.document
+      ? new URL('assets/workers/prime-count.worker.js', this.platform.document.baseURI)
+      : new URL('assets/workers/prime-count.worker.js', 'https://example.com');
+
+    return injectWorkerPool(workerUrl, {
+      lazy: true,
+      fallbackExecutor: async (_type: string, data: unknown): Promise<PrimeCountResult> => {
+        const limit = Number((data as { n?: number } | undefined)?.n ?? 1000);
+        let primes = 0;
+        for (let n = 2; n <= limit; n++) {
+          let prime = true;
+          for (let d = 2; d * d <= n; d++) {
+            if (n % d === 0) {
+              prime = false;
+              break;
+            }
           }
+          if (prime) primes++;
         }
-        if (prime) count++;
-      }
-      return count;
-    },
-  });
-
-  constructor() {
-    this.destroyRef.onDestroy(() => this.pool.terminate());
-  }
+        return { primes, mode: 'fallback' };
+      },
+    });
+  })();
 
   async runBatch(): Promise<void> {
     this.result.set('Running...');
-    const counts = await Promise.all([
-      this.pool.execute<number>('prime-count', 1000),
-      this.pool.execute<number>('prime-count', 2000),
+    const results = await Promise.all([
+      this.pool.execute<PrimeCountResult>('prime-count', { n: 1000 }),
+      this.pool.execute<PrimeCountResult>('prime-count', { n: 2000 }),
     ]);
-    this.result.set(\`Completed: \${counts.join(', ')} primes\`);
+    this.mode.set(results[0]?.mode ?? 'fallback');
+    this.result.set(\`Completed: \${results.map((r) => r.primes).join(', ')} primes\`);
   }
 }`,
     htmlCode: `<button (click)="runBatch()">Run Concurrent Tasks</button>
+<p>Execution mode: {{ mode() }}</p>
 <p>{{ result() }}</p>`,
   },
   componentResource: {

@@ -810,7 +810,7 @@ export class BlogComponent {
   readonly isUnfiltered = computed(
     () =>
       this.selectedTopic() === 'all' &&
-      this.selectedLanguage() === 'all' &&
+      this.selectedLanguage() === this.getDefaultLanguage() &&
       this.searchQuery().trim() === '',
   );
 

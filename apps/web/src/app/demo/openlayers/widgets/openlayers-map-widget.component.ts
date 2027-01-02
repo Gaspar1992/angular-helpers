@@ -3,6 +3,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DOCUMENT,
   DestroyRef,
   effect,
   inject,
@@ -53,6 +54,7 @@ import { OPENLAYERS_SNIPPETS } from '../openlayers.snippets';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
+import { PAGE_RELOAD_FN, reloadDocument } from '../../../shared/utils/page-reload';
 
 export type MapToolMode = 'none' | 'select' | 'draw' | 'modify' | 'measure';
 export type DrawGeometryType = 'Polygon' | 'LineString' | 'Point' | 'Circle' | 'Ellipse' | 'Donut';
@@ -790,16 +792,72 @@ export class OpenLayersMapController {
               </ol-vector-layer>
 
               @if (ctrl().webglActive()) {
-                @defer (when ctrl().webglActive()) {
-                  <ol-webgl-vector-layer
-                    #webglLayer
-                    id="webgl-perf"
-                    [features]="ctrl().webglFeatures()"
-                    [zIndex]="15"
-                    [flatStyle]="webglFlatStyle"
-                    [variables]="webglVariables()"
-                  >
-                  </ol-webgl-vector-layer>
+                @for (attempt of [webglRetryAttempt()]; track attempt) {
+                  @defer (when ctrl().webglActive()) {
+                    <ol-webgl-vector-layer
+                      #webglLayer
+                      id="webgl-perf"
+                      [features]="ctrl().webglFeatures()"
+                      [zIndex]="15"
+                      [flatStyle]="webglFlatStyle"
+                      [variables]="webglVariables()"
+                    >
+                    </ol-webgl-vector-layer>
+                  } @loading (after 150ms; minimum 250ms) {
+                    <div
+                      class="absolute top-16 left-1/2 -translate-x-1/2 z-20 rounded-xl border border-base-content/15 bg-base-100/95 px-3.5 py-2 text-xs font-medium text-base-content shadow-lg backdrop-blur-md"
+                      role="status"
+                      aria-live="polite"
+                      data-testid="webgl-layer-loading"
+                    >
+                      Loading WebGL layer…
+                    </div>
+                  } @error {
+                    <ol-vector-layer
+                      id="webgl-perf-canvas"
+                      [features]="ctrl().webglFeatures()"
+                      [zIndex]="15"
+                    >
+                    </ol-vector-layer>
+                    <div
+                      class="absolute top-16 left-1/2 -translate-x-1/2 z-20 w-[min(92%,440px)] rounded-xl border border-error/30 bg-base-100/95 p-3.5 text-base-content shadow-xl backdrop-blur-md"
+                      role="alert"
+                      data-testid="webgl-layer-error-banner"
+                    >
+                      <div class="flex flex-col gap-2">
+                        <p class="m-0 text-xs font-semibold leading-snug">
+                          WebGL layer could not be loaded — rendering with the standard canvas layer
+                          instead.
+                        </p>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            data-testid="webgl-error-retry"
+                            (click)="retryWebgl()"
+                          >
+                            Retry WebGL
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            data-testid="webgl-error-reload"
+                            (click)="reloadPage()"
+                          >
+                            Reload Page
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            data-testid="webgl-error-keep-canvas"
+                            (click)="keepCanvasMode()"
+                          >
+                            Keep Canvas Mode
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  }
                 }
               } @else {
                 <ol-vector-layer
@@ -1131,7 +1189,10 @@ export class OpenLayersMapWidgetComponent {
   readonly controller = input<OpenLayersMapController | undefined>(undefined);
   readonly webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');
 
+  private readonly document = inject(DOCUMENT);
+  private readonly pageReload = inject(PAGE_RELOAD_FN, { optional: true });
   private readonly fallbackController = new OpenLayersMapController();
+  protected readonly webglRetryAttempt = signal(0);
   protected readonly webglVariables = computed(() => ({
     baseRadius: this.ctrl().webglPointRadius(),
   }));
@@ -1158,5 +1219,17 @@ export class OpenLayersMapWidgetComponent {
 
   protected ctrl(): OpenLayersMapController {
     return this.controller() ?? this.fallbackController;
+  }
+
+  protected retryWebgl(): void {
+    this.webglRetryAttempt.update((n) => n + 1);
+  }
+
+  protected keepCanvasMode(): void {
+    this.ctrl().webglActive.set(false);
+  }
+
+  protected reloadPage(): void {
+    reloadDocument(this.document, this.pageReload);
   }
 }

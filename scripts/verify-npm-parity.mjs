@@ -768,7 +768,7 @@ export async function verifyNpmParity(options = {}) {
   let skippedNonStableBlogPosts = 0;
   let checkedReadmes = 0;
 
-  // 1. Validate stable blog posts
+  // 1. Validate stable blog posts and guard against stale `channel: 'next'` posts
   const blogDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'blog');
   if (fs.existsSync(blogDir)) {
     const blogFiles = fs
@@ -782,8 +782,45 @@ export async function verifyNpmParity(options = {}) {
       const raw = fs.readFileSync(fullPath, 'utf8');
       const fm = parseBlogFrontmatter(raw);
 
-      if (fm.channel !== 'stable') {
+      if (fm.channel === 'experimental') {
         skippedNonStableBlogPosts++;
+        continue;
+      }
+
+      if (fm.channel === 'next') {
+        skippedNonStableBlogPosts++;
+        const imports = extractCodeBlockImports(raw, { respectNextSections: false });
+        const schematics = extractSchematicCommands(raw, { respectNextSections: false });
+
+        if (imports.length > 0 || schematics.length > 0) {
+          const missingAgainstLatest = validateMarkdownAgainstPackages({
+            filePath: relPath,
+            markdown: raw,
+            respectNextSections: false,
+            publishedPackages,
+          });
+
+          if (missingAgainstLatest.length === 0) {
+            const referencedPackages = [
+              ...new Set([
+                ...imports.map((imp) => imp.packageName),
+                ...schematics.map((cmd) => cmd.packageName),
+              ]),
+            ]
+              .sort()
+              .map((pkgName) => {
+                const published = publishedPackages.get(pkgName);
+                return published ? `${pkgName}@${published.version}` : pkgName;
+              })
+              .join(', ');
+            const channelLineIdx = raw.split(/\r?\n/).findIndex((l) => /^\s*channel\s*:/.test(l));
+            issues.push({
+              file: relPath,
+              line: channelLineIdx >= 0 ? channelLineIdx + 1 : 1,
+              message: `Blog post has channel: 'next' but all referenced exports/schematics (${referencedPackages}) are already published on npm latest. Promote it to 'stable' by removing channel: 'next' from frontmatter and posts.data.ts.`,
+            });
+          }
+        }
         continue;
       }
 

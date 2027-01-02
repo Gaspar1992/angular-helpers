@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import {
   createWorkerTransport,
   WorkerHttpAbortError,
@@ -76,6 +77,8 @@ export class CancellationCardComponent implements OnDestroy {
   protected readonly currentAbortController = signal<AbortController | null>(null);
 
   private transport: WorkerTransport<unknown, unknown> | null = null;
+  private activeSub: Subscription | null = null;
+  private destroyed = false;
 
   private getTransport(): WorkerTransport<unknown, unknown> {
     if (!this.transport) {
@@ -87,17 +90,32 @@ export class CancellationCardComponent implements OnDestroy {
     return this.transport;
   }
 
+  private cancelActiveRun(): void {
+    const sub = this.activeSub;
+    this.activeSub = null;
+    sub?.unsubscribe();
+
+    const controller = this.currentAbortController();
+    this.currentAbortController.set(null);
+    if (controller && !controller.signal.aborted) {
+      controller.abort('cancelled');
+    }
+  }
+
   startSlowRequest(): void {
+    this.cancelActiveRun();
     this.status.set('running');
     this.result.set('');
     const ac = new AbortController();
     this.currentAbortController.set(ac);
     const start = performance.now();
 
-    this.getTransport()
+    const sub = this.getTransport()
       .execute({ message: 'slow', delay: 5000 }, { signal: ac.signal })
       .subscribe({
         next: () => {
+          this.activeSub = null;
+          if (this.destroyed) return;
           const elapsed = Math.round(performance.now() - start);
           this.status.set('done');
           this.resultClass.set('feedback feedback-success');
@@ -107,6 +125,9 @@ export class CancellationCardComponent implements OnDestroy {
         },
         error: (err) => this.handleError(err, start),
       });
+    if (!sub.closed) {
+      this.activeSub = sub;
+    }
     this.log.log('Cancel', 'Started 5s request — click "Abort" to cancel', 'info');
   }
 
@@ -117,25 +138,32 @@ export class CancellationCardComponent implements OnDestroy {
   }
 
   startWithTimeout(timeoutMs: number): void {
+    this.cancelActiveRun();
     this.status.set('running');
     this.result.set('');
     this.currentAbortController.set(null);
     const start = performance.now();
 
-    this.getTransport()
+    const sub = this.getTransport()
       .execute({ message: 'slow', delay: 5000 }, { timeout: timeoutMs })
       .subscribe({
         next: () => {
+          this.activeSub = null;
+          if (this.destroyed) return;
           this.status.set('done');
           this.resultClass.set('feedback feedback-success');
           this.result.set('Completed before timeout');
         },
         error: (err) => this.handleError(err, start),
       });
+    if (!sub.closed) {
+      this.activeSub = sub;
+    }
     this.log.log('Cancel', `Started request with ${timeoutMs}ms timeout`, 'info');
   }
 
   failFastAlreadyAborted(): void {
+    this.cancelActiveRun();
     this.status.set('running');
     this.result.set('');
     const ac = new AbortController();
@@ -143,17 +171,23 @@ export class CancellationCardComponent implements OnDestroy {
     this.currentAbortController.set(null);
     const start = performance.now();
 
-    this.getTransport()
+    const sub = this.getTransport()
       .execute({ message: 'never', delay: 5000 }, { signal: ac.signal })
       .subscribe({
         next: () => {
+          this.activeSub = null;
           /* unreachable */
         },
         error: (err) => this.handleError(err, start),
       });
+    if (!sub.closed) {
+      this.activeSub = sub;
+    }
   }
 
   private handleError(err: unknown, start: number): void {
+    this.activeSub = null;
+    if (this.destroyed) return;
     const elapsed = Math.round(performance.now() - start);
     this.currentAbortController.set(null);
     this.status.set('error');
@@ -176,6 +210,8 @@ export class CancellationCardComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.cancelActiveRun();
     this.transport?.terminate();
   }
 }

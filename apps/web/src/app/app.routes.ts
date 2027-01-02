@@ -13,9 +13,7 @@ export const routes: Routes = [
   },
   {
     path: 'es/blog',
-    loadComponent: () => import('./blog/blog.component').then((m) => m.BlogComponent),
-    data: { defaultLang: 'es' },
-    title: 'Blog — Artículos Técnicos e Ingeniería — Angular Helpers',
+    loadChildren: () => import('./blog/blog.routes').then((m) => m.ES_BLOG_ROUTES),
   },
   {
     path: 'demo',

@@ -2,6 +2,31 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-state-signal-state-and-storage-sync',
+    title:
+      'Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state',
+    publishedAt: '2027-01-02',
+    alternateSlug: 'core-state-signal-state-and-storage-sync-es',
+    readingTimeMinutes: 4,
+    tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr'],
+    spotlightImage: 'core-state',
+    excerpt:
+      'Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.',
+  },
+  {
+    slug: 'core-state-signal-state-and-storage-sync-es',
+    title:
+      'Estado reactivo profundo con Signals y persistencia sin código repetitivo: @angular-helpers/core/state',
+    publishedAt: '2027-01-02',
+    lang: 'es',
+    alternateSlug: 'core-state-signal-state-and-storage-sync',
+    readingTimeMinutes: 4,
+    tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr'],
+    spotlightImage: 'core-state',
+    excerpt:
+      'Construye stores ligeros y profundamente reactivos con Signals en Angular 20-22 usando signalState(), patchState(), withStorageSync(), withAsyncStorageSync() y actualizadores de entidades componibles de @angular-helpers/core/state.',
+  },
+  {
     slug: 'ai-rag-reasoning-ssr-and-indexeddb-threads',
     title:
       'RAG & Embeddings, Reasoning Traces, SSR Hydration, and IndexedDB Threads in @angular-helpers/ai',
@@ -197,18 +222,6 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
       'Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.',
-  },
-  {
-    slug: 'core-state-signal-state-and-storage-sync',
-    title:
-      'Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state',
-    publishedAt: '2026-12-29',
-    channel: 'next',
-    readingTimeMinutes: 4,
-    tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr'],
-    spotlightImage: 'core-state',
-    excerpt:
-      'Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.',
   },
   {
     slug: 'core-forms-reactive-signal-bridges',

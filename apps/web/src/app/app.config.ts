@@ -12,7 +12,7 @@ import {
   withRouterResources,
   withViewTransitions,
 } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withFetch } from '@angular/common/http';
 
 import { routes } from './app.routes';
 import { AnalyticsService } from './core/services/analytics.service';
@@ -33,7 +33,7 @@ export const appConfig: ApplicationConfig = {
       withRouterResources(),
       withViewTransitions({ skipInitialTransition: true }),
     ),
-    provideHttpClient(),
+    provideHttpClient(withFetch()),
     provideClientHydration(withEventReplay()),
     provideAppInitializer(() => {
       inject(AnalyticsService).init();

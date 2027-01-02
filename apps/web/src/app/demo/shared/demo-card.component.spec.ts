@@ -123,6 +123,54 @@ describe('DemoCardComponent', () => {
     expect(el.textContent).toContain('PageVisibilityDemoComponent');
   });
 
+  it('renders @error fallback with remount retry for both TypeScript and HTML code tabs', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [provideRouter([])],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+
+    // TypeScript tab error -> Retry -> Complete
+    tabs[1].click();
+    fixture.detectChanges();
+    const [tsDefer] = await fixture.getDeferBlocks();
+    await tsDefer.render(DeferBlockState.Error);
+
+    const tsAlert = el.querySelector('[role="alert"]');
+    expect(tsAlert?.textContent).toContain('TypeScript Source');
+    expect(tsAlert?.textContent).toContain('Unable to load this section');
+    expect(tsAlert?.textContent).toContain('Reload Page');
+
+    tsAlert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    const [tsRetriedDefer] = await fixture.getDeferBlocks();
+    await tsRetriedDefer.render(DeferBlockState.Complete);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('app-code-block')).toBeTruthy();
+
+    // HTML tab error -> Retry -> Complete
+    tabs[2].click();
+    fixture.detectChanges();
+    const [htmlDefer] = await fixture.getDeferBlocks();
+    await htmlDefer.render(DeferBlockState.Error);
+
+    const htmlAlert = el.querySelector('[role="alert"]');
+    expect(htmlAlert?.textContent).toContain('HTML Template');
+    htmlAlert!.querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    const [htmlRetriedDefer] = await fixture.getDeferBlocks();
+    await htmlRetriedDefer.render(DeferBlockState.Complete);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).toContain('<p>Visible</p>');
+  });
+
   it('supports roving keyboard navigation on tabs', () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();

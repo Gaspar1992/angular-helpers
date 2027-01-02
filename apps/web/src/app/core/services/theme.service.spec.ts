@@ -128,12 +128,19 @@ describe('ThemeService', () => {
     expect(themeColorMeta.getAttribute('content')).toBe('#09090b');
   });
 
-  it('hydrates stored preference from localStorage on startup', () => {
+  it('hydrates stored preference from localStorage after initial render without clobbering pre-paint theme', () => {
     installMatchMediaMock(true);
     window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    document.documentElement.dataset['theme'] = 'angular-helpers-light';
 
     TestBed.configureTestingModule({});
     const service = TestBed.inject(ThemeService);
+
+    // Before afterNextRender, signal state matches SSR defaults while pre-paint theme stays intact
+    expect(service.preference()).toBe('system');
+    expect(service.resolvedTheme()).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('angular-helpers-light');
+
     TestBed.tick();
 
     expect(service.preference()).toBe('light');

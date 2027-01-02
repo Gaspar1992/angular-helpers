@@ -5,13 +5,29 @@
     <link>https://gaspar1992.github.io/angular-helpers/es/blog</link>
     <description>Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.</description>
     <language>es</language>
-    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 02 Jan 2027 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />
     <image>
       <url>https://gaspar1992.github.io/angular-helpers/og-card-es.png</url>
       <title>Angular Helpers Blog (Español)</title>
       <link>https://gaspar1992.github.io/angular-helpers/es/blog</link>
     </image>
+    <item>
+      <title>Estado reactivo profundo con Signals y persistencia sin código repetitivo: @angular-helpers/core/state</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync-es</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync-es</guid>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 GMT</pubDate>
+      <description>Construye stores ligeros y profundamente reactivos con Signals en Angular 20-22 usando signalState(), patchState(), withStorageSync(), withAsyncStorageSync() y actualizadores de entidades componibles de @angular-helpers/core/state.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" length="187177" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" width="2400" height="1350" />
+      <category>core</category>
+      <category>angular</category>
+      <category>state</category>
+      <category>signals</category>
+      <category>zoneless</category>
+      <category>ssr</category>
+    </item>
     <item>
       <title>Seguridad en cliente con tree-shaking y primitivas de Signals con @angular-helpers/security</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives-es</link>
