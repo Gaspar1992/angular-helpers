@@ -10,8 +10,10 @@ import {
   missingSerializerError,
   NOOP_STORAGE_LOGGER,
   serializeWithStrategies,
+  STORAGE_COMPRESSION,
   STORAGE_CRYPTO,
   STORAGE_SERIALIZERS,
+  type StorageCompressionStrategy,
   type StorageCryptoStrategy,
   type StorageLogger,
   type StorageSerializerStrategy,
@@ -27,6 +29,7 @@ export class InMemoryStorageTransport implements StorageTransport {
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
   private readonly runKeyLock = createInProcessKeyLock();
+  private readonly compression?: StorageCompressionStrategy;
 
   constructor(
     private readonly secretPassphrase?: string,
@@ -36,10 +39,12 @@ export class InMemoryStorageTransport implements StorageTransport {
     if (strategies) {
       this.crypto = strategies.crypto;
       this.serializers = strategies.serializers;
+      this.compression = strategies.compression;
     } else {
       try {
         this.crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
         this.serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
+        this.compression = inject(STORAGE_COMPRESSION, { optional: true }) ?? undefined;
       } catch {
         // Instantiated outside an Angular injection context
       }
@@ -78,6 +83,10 @@ export class InMemoryStorageTransport implements StorageTransport {
         plainText = raw;
       }
 
+      if (this.compression) {
+        plainText = await this.compression.decompress(plainText);
+      }
+
       return await deserializeWithStrategies<T>(
         plainText,
         serializerName,
@@ -112,13 +121,13 @@ export class InMemoryStorageTransport implements StorageTransport {
         this.serializers,
         'InMemoryStorageTransport',
       );
-      let payload = plainText;
+      let payload = this.compression ? await this.compression.compress(plainText) : plainText;
       if (encryptData) {
         const passphrase = options?.passphrase ?? this.secretPassphrase;
         if (!passphrase) {
           throw new Error('Encryption passphrase not provided');
         }
-        payload = await this.crypto!.encrypt(plainText, passphrase);
+        payload = await this.crypto!.encrypt(payload, passphrase);
       }
 
       this.store.set(key, payload);
@@ -183,7 +192,8 @@ export class InMemoryStorageTransport implements StorageTransport {
 
     const encryptData = options?.encrypt ?? false;
     const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
-    const isPlainJson = !encryptData && (!serializerName || serializerName === 'json');
+    const isPlainJson =
+      !encryptData && !this.compression && (!serializerName || serializerName === 'json');
 
     if (isPlainJson) {
       const raw = this.store.get(key);
@@ -214,13 +224,13 @@ export class InMemoryStorageTransport implements StorageTransport {
         this.serializers,
         'InMemoryStorageTransport',
       );
-      let payload = plainText;
+      let payload = this.compression ? await this.compression.compress(plainText) : plainText;
       if (encryptData) {
         const passphrase = options?.passphrase ?? this.secretPassphrase;
         if (!passphrase) {
           throw new Error('Encryption passphrase not provided');
         }
-        payload = await this.crypto!.encrypt(plainText, passphrase);
+        payload = await this.crypto!.encrypt(payload, passphrase);
       }
 
       this.store.set(key, payload);
