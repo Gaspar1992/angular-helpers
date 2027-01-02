@@ -100,17 +100,25 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
             </button>
 
             @if (downloadProgressPercent() !== null) {
+              @let downloadPct = downloadProgressPercent() ?? 0;
               <div class="space-y-1" data-testid="ai-download-progress">
                 <div class="flex items-center justify-between text-xs text-base-content/70">
                   <span>Download progress</span>
-                  <span class="font-mono font-semibold">{{ downloadProgressPercent() }}%</span>
+                  <span class="font-mono font-semibold">{{ downloadPct }}%</span>
                 </div>
-                <progress
-                  class="progress progress-primary w-full h-2"
-                  [value]="downloadProgressPercent()"
-                  max="100"
+                <div
+                  class="w-full h-2 rounded-full bg-base-100 border border-border-control overflow-hidden"
+                  role="progressbar"
                   aria-label="Model download progress"
-                ></progress>
+                  [attr.aria-valuenow]="downloadPct"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
+                  <div
+                    class="h-full rounded-full bg-primary transition-all duration-200 forced-colors:bg-[Highlight]"
+                    [style.width.%]="downloadPct"
+                  ></div>
+                </div>
               </div>
             }
 
@@ -137,12 +145,19 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
                   {{ contextUsageLabel() }}
                 </span>
               </div>
-              <progress
-                class="progress progress-primary w-full h-2"
-                [value]="contextUsageValue()"
-                [max]="contextWindowValue()"
+              <div
+                class="w-full h-2 rounded-full bg-base-100 border border-border-control overflow-hidden"
+                role="progressbar"
                 aria-label="Context window token usage"
-              ></progress>
+                [attr.aria-valuenow]="contextUsageValue()"
+                aria-valuemin="0"
+                [attr.aria-valuemax]="contextWindowValue()"
+              >
+                <div
+                  class="h-full rounded-full bg-primary transition-all duration-200 forced-colors:bg-[Highlight]"
+                  [style.width.%]="contextUsagePercent()"
+                ></div>
+              </div>
             </div>
 
             <!-- Read-Only WebMCP Bridge Capability Readout -->
@@ -251,6 +266,13 @@ export class AiDiagnosticsWidgetComponent {
     () =>
       this.playgroundState?.contextWindow() ?? this.model.contextWindow() ?? DEFAULT_CONTEXT_WINDOW,
   );
+  protected readonly contextUsagePercent = computed(() => {
+    const max = this.contextWindowValue();
+    if (max <= 0) {
+      return 0;
+    }
+    return Math.max(0, Math.min(100, (this.contextUsageValue() / max) * 100));
+  });
   protected readonly contextUsageLabel = computed(
     () => `${this.contextUsageValue()} / ${this.contextWindowValue()} tokens`,
   );

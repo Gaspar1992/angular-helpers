@@ -461,4 +461,69 @@ describe('AiResourcesRoutingWidgetComponent', () => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(requestedPrompts).toEqual([]);
   });
+
+  it('renders all 5 provider drivers in full with stacked mobile layout and no truncate or shrink-0 classes', () => {
+    TestBed.configureTestingModule({
+      imports: [AiResourcesRoutingWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiResourcesRoutingWidgetComponent);
+    fixture.detectChanges();
+
+    try {
+      const host = fixture.nativeElement as HTMLElement;
+      const items = Array.from(
+        host.querySelectorAll<HTMLLIElement>('[data-testid="ai-provider-drivers-list"] > li'),
+      );
+
+      const expectedDrivers = [
+        {
+          name: 'createOpenAiCompatibleProvider',
+          transport: 'OpenAI / Azure / OpenRouter SSE',
+        },
+        {
+          name: 'createGeminiProvider',
+          transport: 'Google Gemini streamGenerateContent',
+        },
+        {
+          name: 'createAnthropicProvider',
+          transport: 'Anthropic Messages API SSE',
+        },
+        {
+          name: 'createOllamaProvider',
+          transport: 'Local Ollama NDJSON stream',
+        },
+        {
+          name: 'createHttpProxyProvider',
+          transport: 'Custom BFF / server proxy endpoint',
+        },
+      ];
+
+      expect(items).toHaveLength(expectedDrivers.length);
+
+      for (const [index, item] of items.entries()) {
+        const expected = expectedDrivers[index]!;
+        const codeEl = item.querySelector('code');
+        const transportEl = item.querySelector('span');
+
+        expect(codeEl).toBeTruthy();
+        expect(transportEl).toBeTruthy();
+        expect(codeEl?.textContent?.trim()).toBe(expected.name);
+        expect(transportEl?.textContent?.trim()).toBe(expected.transport);
+
+        expect(item.classList.contains('flex-col')).toBe(true);
+        expect(item.classList.contains('sm:flex-row')).toBe(true);
+        expect(item.classList.contains('sm:flex-wrap')).toBe(true);
+
+        expect(codeEl?.classList.contains('truncate')).toBe(false);
+        expect(codeEl?.classList.contains('break-words')).toBe(true);
+
+        expect(transportEl?.classList.contains('shrink-0')).toBe(false);
+        expect(transportEl?.classList.contains('break-words')).toBe(true);
+      }
+    } finally {
+      fixture.destroy();
+    }
+  });
 });

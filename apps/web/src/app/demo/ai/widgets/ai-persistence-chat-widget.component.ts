@@ -109,13 +109,13 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
             @if (chat.error() || chat.persistenceError() || chatThreads.error()) {
               <div
                 role="alert"
-                class="alert alert-error py-2.5 text-xs flex items-center justify-between gap-2"
+                class="rounded-xl border border-error/30 bg-error/10 px-3.5 py-2.5 text-xs font-medium text-error-text flex flex-wrap items-center justify-between gap-2"
                 data-testid="ai-persist-error-banner"
               >
                 <span>Chat or persistence error occurred.</span>
                 <button
                   type="button"
-                  class="btn btn-xs btn-ghost"
+                  class="btn btn-xs btn-ghost shrink-0"
                   [appFocusHandoff]="errorDismissFocusTargets"
                   (click)="clearErrors()"
                   data-testid="ai-persist-clear-error-btn"
@@ -252,10 +252,8 @@ const THREAD_PRESETS: readonly ThreadPreset[] = [
 
       <!-- Right Card: IndexedDB Thread Directory & Persistence Explainer -->
       <div class="lg:col-span-4 min-w-0 flex flex-col">
-        <div
-          class="card h-full bg-base-100 border border-base-content/10 shadow-sm p-5 flex flex-col gap-4 text-xs"
-        >
-          <div class="flex items-center justify-between gap-2">
+        <div class="demo-card h-full p-5 sm:p-6 flex flex-col gap-4 text-xs">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-content/10">
             <h2 class="text-sm font-bold text-base-content">Persisted Threads</h2>
             <button
               type="button"
