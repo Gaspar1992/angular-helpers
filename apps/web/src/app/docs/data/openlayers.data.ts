@@ -143,6 +143,13 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
         description: 'Optional element id that labels the map region',
       },
       {
+        name: 'interactions',
+        type: 'boolean | MapInteractionOptions | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Controls default OpenLayers navigation interactions (true/omitted for defaults, false to disable all, or granular options)',
+      },
+      {
         name: 'keyboardHint',
         type: 'string',
         defaultValue:
