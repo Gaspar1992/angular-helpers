@@ -16,7 +16,7 @@ interface TemplateViolation {
  */
 const ALLOWED_NON_DIRECTIVE_SCROLL_CONTAINERS: Readonly<Record<string, readonly RegExp[]>> = {
   'docs/layout/docs-layout.component.ts': [/data-testid="docs-scroll-container"/],
-  'docs/shared/toc/docs-toc.component.ts': [/\[style\.max-height\]="desktopMaxHeight/],
+  'shared/components/toc/docs-toc.component.ts': [/\[style\.max-height\]="desktopMaxHeight/],
   'shared/components/search-modal/search-modal.component.ts': [
     /class="fixed inset-0 z-\[200\]/,
     /data-testid="search-results-container"/,

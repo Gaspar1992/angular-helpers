@@ -8,7 +8,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../../shared/components/code-block/code-block.component';
 import { injectClipboardCopy } from '../../../shared/utils/clipboard-copy';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SCHEMATICS_PREVIEW_BUNDLE, type BrowserApiPreset } from '../schematics-preview.generated';

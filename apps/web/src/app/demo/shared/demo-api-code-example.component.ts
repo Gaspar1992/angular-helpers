@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import type { DemoApiMode } from './api-mode-toggle.component';
 

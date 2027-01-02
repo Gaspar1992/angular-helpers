@@ -11,12 +11,15 @@ import {
 import { RouterLink } from '@angular/router';
 import { resolveReleaseChannel, type ReleaseChannel } from '../../../core/config/release-channel';
 import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../../shared/components/code-block/code-block.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
-import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
-import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
-import { type DocsTocItem, deduplicateTocItems } from '../../../docs/shared/toc/docs-toc.utils';
+import { DocsTocComponent } from '../../../shared/components/toc/docs-toc.component';
+import { DocsTocScrollSpyService } from '../../../shared/components/toc/docs-toc-scroll-spy.service';
+import {
+  type DocsTocItem,
+  deduplicateTocItems,
+} from '../../../shared/components/toc/docs-toc.utils';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { V21_DOCUMENTED_PACKAGE_COUNT, getNpmPackageUrl } from '../../config/getting-started.data';
 import {

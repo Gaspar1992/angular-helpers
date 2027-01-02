@@ -22,7 +22,7 @@ import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { getNpmPackageUrl } from '../../config/getting-started.data';
 import { DocsVersionService } from '../../services/docs-version.service';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
-import { CodeBlockComponent } from '../../shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../../shared/components/code-block/code-block.component';
 import {
   DocsMarkdownService,
   type LandingMarkdownData,

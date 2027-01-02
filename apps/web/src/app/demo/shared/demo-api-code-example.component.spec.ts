@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, expect, it } from 'vitest';
-import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
+import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import type { DemoApiMode } from './api-mode-toggle.component';
 import { DemoApiCodeExampleComponent } from './demo-api-code-example.component';
 
