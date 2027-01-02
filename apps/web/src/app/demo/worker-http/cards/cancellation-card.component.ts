@@ -32,7 +32,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           type="button"
           (click)="abortCurrent()"
           [disabled]="status() !== 'running' || !currentAbortController()"
-          class="btn btn-secondary border border-error/30 text-error hover:bg-error/10"
+          class="btn btn-secondary border border-border-control-error text-error hover:bg-error/10"
         >
           Abort (signal)
         </button>
@@ -57,9 +57,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
       <div class="mt-auto">
         @if (result()) {
           <div class="font-mono text-[11px] break-all" [class]="resultClass()">
-            <div class="font-black mb-2 uppercase tracking-widest text-[9px] opacity-70">
-              Status
-            </div>
+            <div class="font-black mb-2 uppercase tracking-widest text-[9px]">Status</div>
             {{ result() }}
           </div>
         }

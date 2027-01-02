@@ -66,26 +66,35 @@ describe('AiDiagnosticsWidgetComponent', () => {
       '[data-testid="ai-prepare-model-btn"]',
     );
     expect(prepareBtn).toBeTruthy();
-    prepareBtn!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    document.body.appendChild(host);
+    try {
+      prepareBtn!.focus();
+      prepareBtn!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
 
-    expect(createSessionSpy).toHaveBeenCalledTimes(1);
-    expect(prepareBtn?.disabled).toBe(true);
-    expect(prepareBtn?.textContent?.trim()).toBe('Model Ready (Simulated)');
-    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
-      '148 / 4096 tokens',
-    );
-    expect(host.querySelector('[data-testid="ai-webmcp-status"]')).toBeTruthy();
+      expect(createSessionSpy).toHaveBeenCalledTimes(1);
+      expect(prepareBtn?.disabled).toBe(false);
+      expect(prepareBtn?.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(prepareBtn);
+      expect(prepareBtn?.textContent?.trim()).toBe('Model Ready (Simulated)');
+      expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+        '148 / 4096 tokens',
+      );
+      expect(host.querySelector('[data-testid="ai-webmcp-status"]')).toBeTruthy();
 
-    // Subsequent clicks and direct prepareModel() calls must not create another session.
-    prepareBtn!.click();
-    await fixture.componentInstance.prepareModel();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(createSessionSpy).toHaveBeenCalledTimes(1);
-
-    fixture.destroy();
+      // Subsequent clicks and direct prepareModel() calls must not create another session.
+      const guardedClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+      prepareBtn!.dispatchEvent(guardedClick);
+      expect(guardedClick.defaultPrevented).toBe(true);
+      await fixture.componentInstance.prepareModel();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(createSessionSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 
   it('displays shared playground context metrics when AiPlaygroundStateService is provided', async () => {

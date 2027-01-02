@@ -92,8 +92,8 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
               class="btn btn-sm w-full font-semibold"
               [class.btn-primary]="!isPrepared()"
               [class.btn-success]="isPrepared()"
-              [disabled]="isPreparing() || isPrepared() || model.providerKind() === 'none'"
-              (click)="prepareModel()"
+              [attr.aria-disabled]="isPrepareDisabled() ? 'true' : null"
+              (click)="prepareModel($event)"
               data-testid="ai-prepare-model-btn"
             >
               {{ prepareButtonLabel() }}
@@ -179,6 +179,9 @@ export class AiDiagnosticsWidgetComponent {
   protected readonly builtInAvailability = signal<AiAvailability>('unavailable');
   protected readonly isPreparing = signal(false);
   protected readonly isPrepared = signal(false);
+  protected readonly isPrepareDisabled = computed(
+    () => this.isPreparing() || this.isPrepared() || this.model.providerKind() === 'none',
+  );
 
   protected readonly modeBadgeLabel = computed(() => {
     switch (this.model.providerKind()) {
@@ -304,8 +307,9 @@ export class AiDiagnosticsWidgetComponent {
    * Explicitly triggered by user click so Chrome's user-gesture requirement
    * for `'downloadable'` models is always satisfied.
    */
-  async prepareModel(): Promise<void> {
-    if (this.isPreparing() || this.isPrepared()) {
+  async prepareModel(event?: Event): Promise<void> {
+    if (this.isPrepareDisabled()) {
+      event?.preventDefault();
       return;
     }
     this.lastAnnouncedProgressMilestone = 0;

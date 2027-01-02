@@ -235,9 +235,9 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           @for (preset of presets; track preset.label) {
             <button
               type="button"
-              class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              [disabled]="isBusy()"
-              (click)="runPreset(preset.prompt)"
+              class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content not-aria-disabled:hover:border-primary not-aria-disabled:hover:bg-primary/10 not-aria-disabled:hover:text-primary transition-colors cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+              [attr.aria-disabled]="isBusy() ? 'true' : null"
+              (click)="runPreset(preset.prompt, $event)"
             >
               {{ preset.label }}
             </button>
@@ -377,7 +377,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           <button
             type="submit"
             class="btn btn-primary btn-sm font-semibold"
-            [disabled]="isBusy() || !promptDraft().trim()"
+            [attr.aria-disabled]="isSendDisabled() ? 'true' : null"
+            (click)="onSendClick($event)"
             data-testid="ai-chat-send-btn"
           >
             Send
@@ -385,8 +386,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           <button
             type="button"
             class="btn btn-outline btn-sm font-semibold"
-            [disabled]="!isBusy()"
-            (click)="stop()"
+            [attr.aria-disabled]="!isBusy() ? 'true' : null"
+            (click)="stop($event)"
             data-testid="ai-chat-stop-btn"
           >
             Stop
@@ -394,8 +395,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           <button
             type="button"
             class="btn btn-outline btn-error btn-sm font-semibold"
-            [disabled]="chat.messages().length === 0 && !isBusy()"
-            (click)="clear()"
+            [attr.aria-disabled]="isClearDisabled() ? 'true' : null"
+            (click)="clear($event)"
             data-testid="ai-chat-clear-btn"
           >
             Clear
@@ -524,6 +525,10 @@ export class AiStreamingChatWidgetComponent {
   protected readonly promptDraft = signal('');
   protected readonly isBusy = computed(
     () => this.chat.status() === 'submitted' || this.chat.status() === 'streaming',
+  );
+  protected readonly isSendDisabled = computed(() => this.isBusy() || !this.promptDraft().trim());
+  protected readonly isClearDisabled = computed(
+    () => this.chat.messages().length === 0 && !this.isBusy(),
   );
   protected readonly modelLabel = computed(() =>
     this.chat.providerKind() === 'built-in'
@@ -692,6 +697,12 @@ export class AiStreamingChatWidgetComponent {
     }
   }
 
+  protected onSendClick(event: Event): void {
+    if (this.isSendDisabled()) {
+      event.preventDefault();
+    }
+  }
+
   protected async onSubmit(event: Event): Promise<void> {
     event.preventDefault();
     const text = this.promptDraft().trim();
@@ -702,16 +713,18 @@ export class AiStreamingChatWidgetComponent {
     await this.send(text);
   }
 
-  protected async runPreset(prompt: string): Promise<void> {
+  protected async runPreset(prompt: string, event?: Event): Promise<void> {
     if (this.isBusy()) {
+      event?.preventDefault();
       return;
     }
     this.promptDraft.set('');
     await this.send(prompt);
   }
 
-  protected stop(): void {
+  protected stop(event?: Event): void {
     if (!this.isBusy()) {
+      event?.preventDefault();
       return;
     }
     this.activeSendId += 1;
@@ -719,7 +732,11 @@ export class AiStreamingChatWidgetComponent {
     this.liveAnnouncer.announce('Streaming stopped.');
   }
 
-  protected clear(): void {
+  protected clear(event?: Event): void {
+    if (this.isClearDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     const hadContentOrBusy = this.chat.messages().length > 0 || this.isBusy();
     this.activeSendId += 1;
     this.chat.clear();

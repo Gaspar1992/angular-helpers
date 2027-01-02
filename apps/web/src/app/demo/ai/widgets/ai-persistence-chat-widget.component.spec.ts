@@ -108,4 +108,73 @@ describe('AiPersistenceChatWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('retains focus on aria-disabled Send and hands focus off across Edit & Branch, Cancel, and Save & Regenerate', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiPersistenceChatWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiPersistenceChatWidgetComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-persist-send-btn"]')!;
+      sendBtn.focus();
+      expect(document.activeElement).toBe(sendBtn);
+
+      sendBtn.click();
+      fixture.detectChanges();
+
+      // Send stays mounted with aria-disabled="true" (never native disabled) and retains focus
+      expect(sendBtn.disabled).toBe(false);
+      expect(sendBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(sendBtn);
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(host.querySelectorAll('[data-testid="ai-persist-msg-assistant"]').length).toBe(1);
+      });
+
+      // Clicking Edit & Branch unmounts itself and hands focus into the inline edit input
+      const editBtn = host.querySelector<HTMLButtonElement>('[data-testid^="ai-edit-msg-btn-"]')!;
+      editBtn.focus();
+      editBtn.click();
+      fixture.detectChanges();
+
+      const editInput = host.querySelector<HTMLInputElement>('[data-testid="ai-edit-msg-input"]')!;
+      expect(document.activeElement).toBe(editInput);
+
+      // Clicking Cancel unmounts the form and hands focus back to Edit & Branch
+      const cancelBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-edit-msg-cancel-btn"]',
+      )!;
+      cancelBtn.focus();
+      cancelBtn.click();
+      fixture.detectChanges();
+
+      const restoredEditBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid^="ai-edit-msg-btn-"]',
+      )!;
+      expect(document.activeElement).toBe(restoredEditBtn);
+
+      // Clicking Edit & Branch -> Save & Regenerate hands focus cleanly back to Edit & Branch or prompt input
+      restoredEditBtn.click();
+      fixture.detectChanges();
+
+      const saveBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="ai-edit-msg-save-btn"]',
+      )!;
+      saveBtn.focus();
+      saveBtn.click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
+  });
 });

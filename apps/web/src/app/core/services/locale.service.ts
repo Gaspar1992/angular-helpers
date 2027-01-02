@@ -329,7 +329,7 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       copyFailedLabel: 'Error al copiar',
       copyAriaLabel: 'Copiar comando de instalación',
       copiedAriaLabel: 'Comando de instalación copiado',
-      copyFailedAriaLabel: 'No se pudo copiar el comando de instalación',
+      copyFailedAriaLabel: 'Error al copiar el comando de instalación',
       copiedAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
       copyFailedAnnouncement: (pm) =>
         `No se pudo copiar el comando de instalación de ${pm} al portapapeles`,

@@ -23,7 +23,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           type="button"
           (click)="fetch('http-client')"
           [disabled]="status() === 'running'"
-          class="btn btn-secondary border border-primary/30 text-primary hover:bg-primary/10"
+          class="btn btn-secondary border border-border-control-primary text-primary hover:bg-primary/10"
         >
           @if (status() === 'running') {
             <span class="spinner w-4 h-4 mr-2"></span>

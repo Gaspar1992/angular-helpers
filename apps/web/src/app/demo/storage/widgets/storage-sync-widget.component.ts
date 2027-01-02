@@ -160,7 +160,7 @@ export class StorageSyncState {
             <input
               id="profile-name"
               type="text"
-              class="input input-bordered focus:border-primary/50 text-sm"
+              class="input input-bordered focus:border-border-control-primary text-sm"
               [formField]="current().profileForm.name"
               placeholder="Enter a username"
             />
@@ -175,7 +175,7 @@ export class StorageSyncState {
             <input
               id="profile-role"
               type="text"
-              class="input input-bordered focus:border-primary/50 text-sm"
+              class="input input-bordered focus:border-border-control-primary text-sm"
               [formField]="current().profileForm.role"
               placeholder="e.g., Senior Architect"
             />
@@ -191,7 +191,7 @@ export class StorageSyncState {
               <input
                 id="profile-color"
                 type="text"
-                class="input input-bordered focus:border-primary/50 text-sm flex-1 font-mono"
+                class="input input-bordered focus:border-border-control-primary text-sm flex-1 font-mono"
                 [formField]="current().profileForm.avatarColor"
                 placeholder="CSS color"
               />
