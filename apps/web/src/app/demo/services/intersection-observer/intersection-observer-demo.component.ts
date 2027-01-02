@@ -18,6 +18,7 @@ import { ApiSupportBannerComponent } from '../../shared/api-support-banner.compo
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoApiCodeExampleComponent } from '../../shared/demo-api-code-example.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 const SIGNAL_CODE = `import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
@@ -44,6 +45,7 @@ this.svc.observeVisibility(element, { threshold: 0.5 })
     DemoApiCodeExampleComponent,
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
+    ScrollableRegionDirective,
   ],
   host: { class: 'demo-surface' },
   template: `
@@ -91,8 +93,7 @@ this.svc.observeVisibility(element, { threshold: 0.5 })
         <div
           class="h-48 overflow-y-auto bg-base-content/5 border border-base-content/5 rounded-2xl p-6 mb-8 shadow-inner no-scrollbar"
           #intersectScroll
-          tabindex="0"
-          aria-label="Scrollable area"
+          [appScrollableRegion]="'Scrollable area'"
         >
           <p
             class="text-[10px] font-black uppercase tracking-widest text-text-muted mb-4 flex items-center gap-2"
