@@ -126,4 +126,24 @@ describe('StudioWorkspaceService', () => {
     const formResult = (await openFormTool.execute({ split: false })) as { opened: boolean };
     expect(formResult.opened).toBe(true);
   });
+
+  it('clamps resizable sidebar width and pane percentages while keeping total at 100%', () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    service.setSidebarWidth(999);
+    expect(service.sidebarWidth()).toBe(420);
+
+    service.setSidebarWidth(50);
+    expect(service.sidebarWidth()).toBe(180);
+
+    expect(service.paneSizes()).toEqual([50, 50]);
+    service.resizePanePair(0, 15);
+    expect(service.paneSizes()).toEqual([65, 35]);
+
+    service.resizePanePair(0, 100);
+    expect(service.paneSizes()).toEqual([80, 20]);
+
+    service.resetPaneSizes();
+    expect(service.sidebarWidth()).toBe(240);
+    expect(service.paneSizes()).toEqual([50, 50]);
+  });
 });

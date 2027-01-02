@@ -44,6 +44,8 @@ export interface StudioWorkbenchLayout {
   readonly activePaneId: string;
   readonly splitDirection: StudioSplitDirection;
   readonly sidebarOpen: boolean;
+  readonly sidebarWidth?: number;
+  readonly paneSizes?: readonly number[];
 }
 
 export interface StudioSearchHit {

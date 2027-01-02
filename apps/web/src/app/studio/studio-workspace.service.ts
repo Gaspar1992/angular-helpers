@@ -30,6 +30,37 @@ export const STUDIO_FORM_ITEM_ID = 'field-report';
 export const STUDIO_STORAGE_KEY = 'angular-helpers:studio:layout:v1';
 export const STUDIO_YJS_CHANNEL = 'angular-helpers-studio-v1';
 export const STUDIO_MAX_PANES = 3;
+export const STUDIO_SIDEBAR_MIN_PX = 180;
+export const STUDIO_SIDEBAR_MAX_PX = 420;
+export const STUDIO_SIDEBAR_DEFAULT_PX = 240;
+export const STUDIO_PANE_MIN_PERCENT = 20;
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function equalPaneSizes(count: number): number[] {
+  if (count <= 0) return [];
+  const base = Math.floor((100 / count) * 100) / 100;
+  const sizes = Array.from<number>({ length: count }).fill(base);
+  const remainder = Math.round((100 - base * count) * 100) / 100;
+  sizes[count - 1] = Math.round((sizes[count - 1] + remainder) * 100) / 100;
+  return sizes;
+}
+
+function normalizePaneSizes(raw: readonly number[] | undefined, count: number): readonly number[] {
+  if (count <= 0) return [];
+  if (count === 1) return [100];
+  if (!raw || raw.length !== count || raw.some((v) => !Number.isFinite(v) || v <= 0)) {
+    return equalPaneSizes(count);
+  }
+  const total = raw.reduce((sum, v) => sum + v, 0);
+  if (total <= 0) return equalPaneSizes(count);
+  const scaled = raw.map((v) => Math.round((v / total) * 10000) / 100);
+  const drift = Math.round((100 - scaled.reduce((sum, v) => sum + v, 0)) * 100) / 100;
+  scaled[count - 1] = Math.round((scaled[count - 1] + drift) * 100) / 100;
+  return scaled;
+}
 
 const SEED_DOC_1_ID = 'doc-v22-architecture';
 const SEED_DOC_2_ID = 'doc-release-brief';
@@ -192,6 +223,8 @@ export const DEFAULT_STUDIO_LAYOUT: StudioWorkbenchLayout = {
   activePaneId: 'pane-1',
   splitDirection: 'horizontal',
   sidebarOpen: true,
+  sidebarWidth: STUDIO_SIDEBAR_DEFAULT_PX,
+  paneSizes: [50, 50],
 };
 
 interface StudioChunkMetadata extends Record<string, unknown> {
@@ -247,6 +280,16 @@ export class StudioWorkspaceService {
   readonly activePaneId = computed(() => this.layout().activePaneId);
   readonly splitDirection = computed(() => this.layout().splitDirection);
   readonly sidebarOpen = computed(() => this.layout().sidebarOpen);
+  readonly sidebarWidth = computed(() =>
+    clampNumber(
+      this.layout().sidebarWidth ?? STUDIO_SIDEBAR_DEFAULT_PX,
+      STUDIO_SIDEBAR_MIN_PX,
+      STUDIO_SIDEBAR_MAX_PX,
+    ),
+  );
+  readonly paneSizes = computed(() =>
+    normalizePaneSizes(this.layout().paneSizes, this.panes().length),
+  );
 
   readonly resolvedTabs = computed(() => {
     const docsById = new Map(this.docs().map((d) => [d.id, d]));
@@ -659,10 +702,12 @@ export class StudioWorkspaceService {
           tabIds: [tabId],
           activeTabId: tabId,
         };
+        const nextPanes = [...current.panes, newPane];
         return {
           ...current,
           activePaneId: newPaneId,
-          panes: [...current.panes, newPane],
+          panes: nextPanes,
+          paneSizes: equalPaneSizes(nextPanes.length),
         };
       }
 
@@ -721,10 +766,12 @@ export class StudioWorkspaceService {
       }
 
       const activeStillExists = nextPanes.some((p) => p.id === current.activePaneId);
+      const countChanged = nextPanes.length !== current.panes.length;
       return {
         ...current,
         panes: nextPanes,
         activePaneId: activeStillExists ? current.activePaneId : (nextPanes[0]?.id ?? 'pane-1'),
+        ...(countChanged ? { paneSizes: equalPaneSizes(nextPanes.length) } : {}),
       };
     });
   }
@@ -751,6 +798,41 @@ export class StudioWorkspaceService {
     this.layout.update((current) => ({
       ...current,
       sidebarOpen: !current.sidebarOpen,
+    }));
+  }
+
+  setSidebarWidth(widthPx: number): void {
+    const clamped = Math.round(clampNumber(widthPx, STUDIO_SIDEBAR_MIN_PX, STUDIO_SIDEBAR_MAX_PX));
+    this.layout.update((current) => ({
+      ...current,
+      sidebarWidth: clamped,
+    }));
+  }
+
+  resizePanePair(leftIndex: number, deltaPercent: number): void {
+    this.layout.update((current) => {
+      const count = current.panes.length;
+      if (leftIndex < 0 || leftIndex >= count - 1 || !Number.isFinite(deltaPercent)) {
+        return current;
+      }
+      const sizes = [...normalizePaneSizes(current.paneSizes, count)];
+      const pairTotal = sizes[leftIndex] + sizes[leftIndex + 1];
+      const nextLeft = clampNumber(
+        sizes[leftIndex] + deltaPercent,
+        STUDIO_PANE_MIN_PERCENT,
+        pairTotal - STUDIO_PANE_MIN_PERCENT,
+      );
+      sizes[leftIndex] = Math.round(nextLeft * 100) / 100;
+      sizes[leftIndex + 1] = Math.round((pairTotal - sizes[leftIndex]) * 100) / 100;
+      return { ...current, paneSizes: sizes };
+    });
+  }
+
+  resetPaneSizes(): void {
+    this.layout.update((current) => ({
+      ...current,
+      sidebarWidth: STUDIO_SIDEBAR_DEFAULT_PX,
+      paneSizes: equalPaneSizes(current.panes.length),
     }));
   }
 

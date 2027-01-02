@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { withControls } from '@angular-helpers/openlayers/controls';
 import { provideOpenLayers } from '@angular-helpers/openlayers/core';
 import { withLayers } from '@angular-helpers/openlayers/layers';
+import { provideInputSanitizer } from '@angular-helpers/security/sanitization';
 import { YjsDocService } from '@angular-helpers/yjs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { provideAiDemo } from '../demo/ai/ai-demo-fallback.provider';
@@ -21,6 +22,7 @@ describe('StudioComponent', () => {
       providers: [
         provideAiDemo(),
         provideOpenLayers(withLayers(), withControls()),
+        provideInputSanitizer(),
         YjsDocService,
         StudioWorkspaceService,
       ],
@@ -79,5 +81,27 @@ describe('StudioComponent', () => {
     workspace.openItem('form', STUDIO_FORM_ITEM_ID);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-studio-form-pane')).not.toBeNull();
+  });
+
+  it('renders accessible resize separators and resizes via keyboard arrows', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    fixture.detectChanges();
+
+    const sidebarResizer = fixture.nativeElement.querySelector(
+      '[data-testid="sidebar-resizer"]',
+    ) as HTMLElement;
+    const paneResizer = fixture.nativeElement.querySelector(
+      '[data-testid="pane-resizer-0"]',
+    ) as HTMLElement;
+    expect(sidebarResizer).not.toBeNull();
+    expect(paneResizer).not.toBeNull();
+
+    const initialSidebar = workspace.sidebarWidth();
+    sidebarResizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(workspace.sidebarWidth()).toBeGreaterThan(initialSidebar);
+
+    paneResizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(workspace.paneSizes()[0]).toBe(55);
   });
 });
