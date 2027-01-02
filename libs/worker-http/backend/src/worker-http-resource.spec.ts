@@ -9,9 +9,18 @@ import {
   isSignal,
   signal,
 } from '@angular/core';
-import { HttpContext, HttpContextToken, HttpParams, provideHttpClient } from '@angular/common/http';
+import {
+  HttpBackend,
+  HttpContext,
+  HttpContextToken,
+  HttpParams,
+  provideHttpClient,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Subject } from 'rxjs';
 
+import type { WorkerHttpBackendCapabilities } from './worker-http-backend-capabilities';
+import type { WorkerHttpCacheInvalidationEvent } from './worker-http-backend.types';
 import {
   keepPreviousData,
   workerHttpResource,
@@ -1165,6 +1174,213 @@ describe('workerHttpResource', () => {
       expect(res.status()).toBe('idle');
       expect(res.isPlaceholderData()).toBe(false);
     });
+
+    it('aligns snapshot() and asReadonly().snapshot() with static placeholderData during loading and reverts once resolved', async () => {
+      const preview = { id: 42, title: 'Preview' };
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ id: number; title: string }>('/api/snapshot-static', {
+          placeholderData: preview,
+        }),
+      );
+      const readonlyRes = res.asReadonly();
+
+      TestBed.tick();
+      const req = httpTesting.expectOne('/api/snapshot-static');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.snapshot()).toEqual({ status: 'loading', value: preview });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'loading', value: preview });
+
+      req.flush({ id: 42, title: 'Loaded' });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.snapshot()).toEqual({ status: 'resolved', value: { id: 42, title: 'Loaded' } });
+      expect(readonlyRes.snapshot()).toEqual({
+        status: 'resolved',
+        value: { id: 42, title: 'Loaded' },
+      });
+    });
+
+    it('aligns snapshot() and asReadonly().snapshot() with keepPreviousData during loading and reloading and reverts on resolved, local, idle, and error', async () => {
+      const page = signal<number | undefined>(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ page: number }>(
+          () => (page() !== undefined ? `/api/snapshot-items?page=${page()}` : undefined),
+          {
+            placeholderData: keepPreviousData,
+          },
+        ),
+      );
+      const readonlyRes = res.asReadonly();
+
+      // Initial load: no previous data yet -> raw loading snapshot with undefined value
+      TestBed.tick();
+      const page1Req = httpTesting.expectOne('/api/snapshot-items?page=1');
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.snapshot()).toEqual({ status: 'loading', value: undefined });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'loading', value: undefined });
+
+      page1Req.flush({ page: 1 });
+      await appRef.whenStable();
+      expect(res.snapshot()).toEqual({ status: 'resolved', value: { page: 1 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'resolved', value: { page: 1 } });
+
+      // Reactive transition -> loading with active keepPreviousData
+      page.set(2);
+      TestBed.tick();
+      const page2Req = httpTesting.expectOne('/api/snapshot-items?page=2');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.snapshot()).toEqual({ status: 'loading', value: { page: 1 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'loading', value: { page: 1 } });
+
+      page2Req.flush({ page: 2 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.snapshot()).toEqual({ status: 'resolved', value: { page: 2 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'resolved', value: { page: 2 } });
+
+      // Manual reload -> reloading with active keepPreviousData
+      expect(res.reload()).toBe(true);
+      TestBed.tick();
+      const reloadReq = httpTesting.expectOne('/api/snapshot-items?page=2');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.snapshot()).toEqual({ status: 'reloading', value: { page: 2 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'reloading', value: { page: 2 } });
+
+      reloadReq.flush({ page: 20 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.snapshot()).toEqual({ status: 'resolved', value: { page: 20 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'resolved', value: { page: 20 } });
+
+      // Local write -> local snapshot
+      res.set({ page: 99 });
+      expect(res.snapshot()).toEqual({ status: 'local', value: { page: 99 } });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'local', value: { page: 99 } });
+
+      // Idle -> raw idle snapshot
+      page.set(undefined);
+      TestBed.tick();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.snapshot()).toEqual({ status: 'idle', value: undefined });
+      expect(readonlyRes.snapshot()).toEqual({ status: 'idle', value: undefined });
+
+      // Error -> raw error snapshot (no stale placeholder)
+      page.set(3);
+      TestBed.tick();
+      const errReq = httpTesting.expectOne('/api/snapshot-items?page=3');
+      errReq.flush('Boom', { status: 500, statusText: 'Internal Server Error' });
+      await appRef.whenStable();
+
+      const errSnap = res.snapshot();
+      const readonlyErrSnap = readonlyRes.snapshot();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(errSnap.status).toBe('error');
+      expect('error' in errSnap && errSnap.error).toBeDefined();
+      expect(readonlyErrSnap).toBe(errSnap);
+    });
+  });
+
+  describe('manual destroy() cleanup and idempotency', () => {
+    function createWorkerBackendInjector(
+      cacheInvalidations$: Subject<WorkerHttpCacheInvalidationEvent>,
+    ): EnvironmentInjector {
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const baseBackend = TestBed.inject(HttpBackend);
+      const workerCapableBackend: HttpBackend & WorkerHttpBackendCapabilities = {
+        handle: (req) => baseBackend.handle(req),
+        cacheInvalidations$: cacheInvalidations$.asObservable(),
+        resolveWorkerTarget: (_url, explicitWorker) => explicitWorker ?? 'api',
+        invalidateCache: vi.fn().mockResolvedValue({ workerIds: ['api'], evictedCount: 1 }),
+        clearCache: vi.fn().mockResolvedValue({ workerIds: ['api'], evictedCount: 1 }),
+      };
+      return createEnvironmentInjector(
+        [{ provide: HttpBackend, useValue: workerCapableBackend }],
+        parentInjector,
+      );
+    }
+
+    it.each([
+      { mode: 'non-placeholder', placeholderData: undefined },
+      { mode: 'placeholderData', placeholderData: keepPreviousData },
+    ])(
+      'releases interval timers, browser listeners, and cacheInvalidations$ subscriptions immediately on manual destroy() in $mode mode',
+      async ({ placeholderData }) => {
+        vi.useFakeTimers();
+        const removeWindowSpy = vi.spyOn(window, 'removeEventListener');
+        const removeDocSpy = vi.spyOn(document, 'removeEventListener');
+        const cacheInvalidations$ = new Subject<WorkerHttpCacheInvalidationEvent>();
+        const childInjector = createWorkerBackendInjector(cacheInvalidations$);
+
+        try {
+          const res = workerHttpResource<{ tick: number }>('/api/manual-destroy', {
+            injector: childInjector,
+            refetchOnInvalidate: true,
+            refetchOnWindowFocus: true,
+            refetchOnReconnect: true,
+            refetchInterval: 1000,
+            ...(placeholderData !== undefined ? { placeholderData } : {}),
+          });
+
+          TestBed.tick();
+          httpTesting.expectOne('/api/manual-destroy').flush({ tick: 1 });
+          await Promise.resolve();
+          expect(res.value()).toEqual({ tick: 1 });
+          expect(cacheInvalidations$.observed).toBe(true);
+
+          // Queue an invalidation reload microtask, then manually destroy before it flushes
+          cacheInvalidations$.next({
+            filter: { url: '/api/manual-destroy' },
+            worker: 'api',
+            evictedCount: 1,
+          });
+          res.destroy();
+
+          // Subscription is immediately unsubscribed and queued microtask aborts
+          expect(cacheInvalidations$.observed).toBe(false);
+          await Promise.resolve();
+          TestBed.tick();
+          httpTesting.expectNone('/api/manual-destroy');
+
+          const removedWindowAfterFirst = removeWindowSpy.mock.calls.map(([event]) => event);
+          expect(removedWindowAfterFirst.filter((e) => e === 'focus')).toHaveLength(1);
+          expect(removedWindowAfterFirst.filter((e) => e === 'blur')).toHaveLength(1);
+          expect(removedWindowAfterFirst.filter((e) => e === 'online')).toHaveLength(1);
+          expect(
+            removeDocSpy.mock.calls.map(([event]) => event).filter((e) => e === 'visibilitychange'),
+          ).toHaveLength(1);
+
+          // Further timers, focus/reconnect events, and invalidations must not trigger requests
+          vi.advanceTimersByTime(5000);
+          window.dispatchEvent(new Event('focus'));
+          window.dispatchEvent(new Event('online'));
+          document.dispatchEvent(new Event('visibilitychange'));
+          cacheInvalidations$.next({
+            filter: { url: '/api/manual-destroy' },
+            worker: 'api',
+            evictedCount: 1,
+          });
+          await Promise.resolve();
+          TestBed.tick();
+          httpTesting.expectNone('/api/manual-destroy');
+
+          // Repeated destroy() calls and subsequent injector destruction must be idempotent
+          res.destroy();
+          childInjector.destroy();
+
+          const removedWindowAfterRepeated = removeWindowSpy.mock.calls.map(([event]) => event);
+          expect(removedWindowAfterRepeated.filter((e) => e === 'focus')).toHaveLength(1);
+          expect(removedWindowAfterRepeated.filter((e) => e === 'blur')).toHaveLength(1);
+          expect(removedWindowAfterRepeated.filter((e) => e === 'online')).toHaveLength(1);
+          expect(
+            removeDocSpy.mock.calls.map(([event]) => event).filter((e) => e === 'visibilitychange'),
+          ).toHaveLength(1);
+        } finally {
+          removeWindowSpy.mockRestore();
+          removeDocSpy.mockRestore();
+          vi.useRealTimers();
+        }
+      },
+    );
   });
 
   describe('sub-constructors (.text, .blob, .arrayBuffer)', () => {

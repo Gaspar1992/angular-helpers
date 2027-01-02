@@ -485,13 +485,22 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
       }),
     );
 
-    destroyRef.onDestroy(() => {
+    let unregisterDestroy: (() => void) | null = null;
+    const teardown = (): void => {
+      if (destroyed) {
+        return;
+      }
       destroyed = true;
-      for (const cleanup of cleanups) {
+      const unregister = unregisterDestroy;
+      unregisterDestroy = null;
+      unregister?.();
+      const pendingCleanups = cleanups.splice(0);
+      for (const cleanup of pendingCleanups) {
         cleanup();
       }
-      cleanups.length = 0;
-    });
+    };
+
+    unregisterDestroy = destroyRef.onDestroy(teardown);
 
     if (effectivePlaceholderData === undefined) {
       const isPlaceholderData = computed(() => false);
@@ -512,7 +521,10 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
           set: resourceRef.set.bind(resourceRef),
           update: resourceRef.update.bind(resourceRef),
           asReadonly: resourceRef.asReadonly.bind(resourceRef),
-          destroy: resourceRef.destroy.bind(resourceRef),
+          destroy: (): void => {
+            teardown();
+            resourceRef.destroy();
+          },
         },
         'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
       ) as WorkerHttpResourceRef<TResult | undefined>;
@@ -588,6 +600,24 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
       return resourceRef.hasValue();
     }) as WorkerHttpResourceRef<TResult | undefined>['hasValue'];
 
+    const wrappedSnapshot =
+      'snapshot' in resourceRef
+        ? computed(() => {
+            const rawSnapshot = resourceRef.snapshot();
+            const state = placeholderState();
+            if (
+              state.active &&
+              (rawSnapshot.status === 'loading' || rawSnapshot.status === 'reloading')
+            ) {
+              return {
+                status: rawSnapshot.status,
+                value: state.value,
+              };
+            }
+            return rawSnapshot;
+          })
+        : undefined;
+
     const wrappedRef = Object.assign(
       {
         value: writableValue,
@@ -617,15 +647,15 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
               isLoading: resourceRef.isLoading,
               hasValue,
             },
-            'snapshot' in baseReadonly ? { snapshot: baseReadonly.snapshot } : {},
+            'snapshot' in baseReadonly && wrappedSnapshot ? { snapshot: wrappedSnapshot } : {},
           ) as Resource<TResult | undefined>;
         },
         destroy: (): void => {
-          cleanupPlaceholder();
+          teardown();
           resourceRef.destroy();
         },
       },
-      'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
+      wrappedSnapshot ? { snapshot: wrappedSnapshot } : {},
     ) as WorkerHttpResourceRef<TResult | undefined>;
 
     returnedRef = wrappedRef;

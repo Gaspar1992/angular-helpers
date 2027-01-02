@@ -6,11 +6,16 @@ import {
   inject,
   input,
   output,
+  untracked,
 } from '@angular/core';
 import { outputFromObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
-import type { AccessibleInteractionConfig, SelectHoverEvent } from '../models/interaction.types';
+import type {
+  AccessibleInteractionConfig,
+  SelectConfig,
+  SelectHoverEvent,
+} from '../models/interaction.types';
 
 /**
  * Declarative component to configure an OpenLayers Select Interaction.
@@ -49,22 +54,31 @@ export class OlSelectInteractionComponent {
         this.hoverEvent.emit(event);
       });
 
-    effect(() => {
+    effect((onCleanup) => {
+      const id = this.id();
       if (this.active()) {
-        this.interactionService.enableSelect(this.id(), {
+        const config: SelectConfig = {
           layers: this.layers(),
           multi: this.multi(),
           hitTolerance: this.hitTolerance(),
           condition: this.condition(),
           accessibility: this.accessibility(),
+        };
+        const handle = untracked(() => this.interactionService.enableSelect(id, config));
+        onCleanup(() => {
+          untracked(() => {
+            if (handle?.cleanup) {
+              handle.cleanup();
+            } else {
+              this.interactionService.disableInteraction(id);
+            }
+          });
         });
       } else {
-        this.interactionService.disableInteraction(this.id());
+        untracked(() => {
+          this.interactionService.disableInteraction(id);
+        });
       }
-    });
-
-    this.destroyRef.onDestroy(() => {
-      this.interactionService.disableInteraction(this.id());
     });
   }
 }

@@ -376,6 +376,85 @@ describe('injectYjsWebsocket', () => {
       });
     });
 
+    it('should stop y-websocket reconnect timers on live terminal close (4401/4403), ignore stale connecting status, and recover on explicit connect()', () => {
+      vi.useFakeTimers();
+
+      for (const terminalEvent of [
+        { code: 4401, reason: 'Unauthorized' } as CloseEvent,
+        { code: 4403, reason: 'Forbidden' } as CloseEvent,
+      ]) {
+        const { FakeWebSocket, sockets } = createFakeWebSocketClass();
+        const scopedInjector = createEnvironmentInjector([YjsDocService]);
+
+        try {
+          runInInjectionContext(scopedInjector, () => {
+            const wsRef = injectYjsWebsocket(
+              'ws://localhost:1234',
+              `live-terminal-${terminalEvent.code}`,
+              doc,
+              {
+                connect: true,
+                WebSocketPolyfill: FakeWebSocket,
+                maxBackoffTime: 500,
+                lostConnectionTimeoutMs: 1000,
+              },
+            );
+
+            const provider = wsRef.provider!;
+            // Simulate y-websocket v2.x or custom shouldReconnect returning true
+            provider.shouldReconnect = () => true;
+            const disconnectSpy = vi.spyOn(provider, 'disconnect');
+
+            expect(sockets).toHaveLength(1);
+            expect(provider.shouldConnect).toBe(true);
+
+            sockets[0].readyState = 1;
+            sockets[0].onopen?.();
+            expect(wsRef.status()).toBe('connected');
+
+            // Trigger live terminal close from the WebSocket instance
+            sockets[0].onclose?.(terminalEvent);
+
+            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+            expect(provider.shouldConnect).toBe(false);
+            expect(wsRef.lastCloseEvent()).toBe(terminalEvent);
+            expect(wsRef.lostConnection()).toBe('failed');
+            expect(wsRef.status()).toBe('disconnected');
+            expect(wsRef.reconnectAttempts()).toBe(0);
+
+            // Advance well past reconnect backoff and lostConnectionTimeoutMs: no new sockets should open
+            vi.advanceTimersByTime(10000);
+            expect(sockets).toHaveLength(1);
+            expect(wsRef.status()).toBe('disconnected');
+            expect(wsRef.lostConnection()).toBe('failed');
+
+            // Stale connecting status event while failed must be ignored
+            provider.emit('status', [{ status: 'connecting' }]);
+            expect(wsRef.status()).toBe('disconnected');
+            expect(wsRef.lostConnection()).toBe('failed');
+
+            vi.advanceTimersByTime(5000);
+            expect(wsRef.lostConnection()).toBe('failed');
+            expect(sockets).toHaveLength(1);
+
+            // Explicit connect() after re-auth resets failed state and establishes a new socket
+            wsRef.connect();
+            expect(wsRef.lostConnection()).toBe('none');
+            expect(provider.shouldConnect).toBe(true);
+            expect(sockets).toHaveLength(2);
+            expect(wsRef.status()).toBe('reconnecting');
+
+            sockets[1].readyState = 1;
+            sockets[1].onopen?.();
+            expect(wsRef.status()).toBe('connected');
+            expect(wsRef.lostConnection()).toBe('none');
+          });
+        } finally {
+          scopedInjector.destroy();
+        }
+      }
+    });
+
     it('should return inert signals with null provider when running on server platform (SSR)', () => {
       TestBed.configureTestingModule({
         providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
