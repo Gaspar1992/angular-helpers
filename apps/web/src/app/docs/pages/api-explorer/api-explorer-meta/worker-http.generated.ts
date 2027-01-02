@@ -104,6 +104,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/worker-http/worker-http-infinite-resource',
+    description:
+      'Creates a standalone, signal-driven infinite pagination resource wired to WorkerHttpClient, WorkerHttpBackend.cacheInvalidations$, and WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN. Supports cursor/offset pagination, optional bidirectional getPreviousPageParam, maxPages sliding-window retention, automatic AbortController cancellation, and atomic sequential revalidation.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/worker-http/backend',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/worker-http/worker-http-mutation',
     description:
       'Creates a declarative HTTP mutation primitive over WorkerHttpClient and @angular-helpers/core mutationSignal with reactive state, optimistic rollback hooks, AbortSignal cancellation, declarative cache invalidation, and offline-queued HTTP 202 detection.',
@@ -113,5 +124,38 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     deprecated: false,
     importPath: '@angular-helpers/worker-http/backend',
     symbolKind: 'function',
+  },
+  {
+    route: '/docs/worker-http/provide-worker-http-testing',
+    description:
+      'Configures Angular TestBed with an in-memory WorkerHttpTestingBackend and injectable WorkerHttpTestingController so WorkerHttpClient, workerHttpResource, workerHttpInfiniteResource, workerHttpMutation, routes, context serializers, telemetry, and cache invalidation can be unit-tested without Web Workers.',
+    fnName: null,
+    apiName: 'Worker HTTP Testing Harness',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/worker-http/testing',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/worker-http/worker-http-testing-controller',
+    description:
+      'Injectable TestBed controller registered by provideWorkerHttpTesting(). Mirrors Angular HttpTestingController with worker-aware request matching (workerId), open-request verification, and recorded cache invalidation assertions.',
+    fnName: null,
+    apiName: 'Worker HTTP Testing Controller',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/worker-http/testing',
+    symbolKind: 'service',
+  },
+  {
+    route: '/docs/worker-http/test-worker-request',
+    description:
+      'Represents a single pending HTTP request captured by WorkerHttpTestingBackend. Mirrors Angular TestRequest (flush, error, event, request, cancelled) while exposing worker-specific metadata: resolved workerId, serializableRequest, workerContext, signal, and timeout.',
+    fnName: null,
+    apiName: 'Test Worker Request Handle',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/worker-http/testing',
+    symbolKind: 'class',
   },
 ];
