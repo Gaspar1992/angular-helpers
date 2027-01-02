@@ -34,11 +34,15 @@ export interface QuickOpenEntry {
   selector: 'app-studio-quick-open',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DialogFocusTrapDirective, ScrollableRegionDirective],
+  host: {
+    '(document:keydown.escape)': 'onEscape($event)',
+  },
   template: `
     @if (open()) {
       <div
         class="fixed inset-0 z-50 flex items-start justify-center bg-base-300/75 px-4 pt-[12vh] backdrop-blur-sm"
         data-testid="studio-quick-open-backdrop"
+        [appDialogFocusTrap]="true"
       >
         <button
           type="button"
@@ -52,7 +56,6 @@ export interface QuickOpenEntry {
           aria-modal="true"
           aria-label="Quick Open"
           data-testid="studio-quick-open-dialog"
-          [appDialogFocusTrap]="true"
           class="relative z-10 flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 text-base-content shadow-2xl"
           (keydown)="onKeydown($event)"
         >
@@ -296,11 +299,21 @@ export class StudioQuickOpenComponent {
       if (this.open()) {
         this.query.set('');
         this.activeIndex.set(0);
-        queueMicrotask(() => {
-          this.searchInputRef()?.nativeElement.focus();
-        });
       }
     });
+
+    effect(() => {
+      const inputEl = this.searchInputRef()?.nativeElement;
+      if (this.open() && inputEl) {
+        inputEl.focus();
+      }
+    });
+  }
+
+  onEscape(event: Event): void {
+    if (!this.open()) return;
+    event.preventDefault();
+    this.closed.emit();
   }
 
   onQueryInput(value: string): void {

@@ -56,7 +56,7 @@ describe('StudioQuickOpenComponent', () => {
     expect(closedSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('closes when clicking the backdrop directly', () => {
+  it('closes when clicking the backdrop button (not inert) or pressing document Escape', () => {
     const fixture = TestBed.createComponent(StudioQuickOpenComponent);
     const cmp = fixture.componentInstance;
     const closedSpy = vi.spyOn(cmp.closed, 'emit');
@@ -67,7 +67,11 @@ describe('StudioQuickOpenComponent', () => {
     const dismissButton = fixture.nativeElement.querySelector(
       'button[aria-label="Close Quick Open"]',
     ) as HTMLButtonElement;
+    expect(dismissButton.inert).toBeFalsy();
     dismissButton.click();
     expect(closedSpy).toHaveBeenCalledTimes(1);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closedSpy).toHaveBeenCalledTimes(2);
   });
 });

@@ -51,7 +51,17 @@ test.describe('AI Studio (/studio)', () => {
       .click();
     await expect(page.locator('app-studio-form-pane')).toBeVisible();
 
-    // Quick Open command palette
+    // Quick Open command palette: Escape and outside click dismiss
+    await page.getByTestId('studio-quick-open-trigger').click();
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeHidden();
+
+    await page.getByTestId('studio-quick-open-trigger').click();
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeHidden();
+
     await page.getByTestId('studio-quick-open-trigger').click();
     await expect(page.getByTestId('studio-quick-open-dialog')).toBeVisible();
     await page.getByTestId('studio-quick-open-input').fill('openlayers overview');
