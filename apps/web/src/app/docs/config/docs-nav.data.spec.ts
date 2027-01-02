@@ -61,7 +61,7 @@ describe('docs-nav.data versioning', () => {
     expect(allLabels).toContain('Realtime Clients');
   });
 
-  it('should return all 10 libraries and 130 total items including yjs and testing while excluding webmcp routes for v21', () => {
+  it('should return all 10 libraries and 131 total items including yjs and testing while excluding webmcp routes for v21', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
@@ -70,7 +70,7 @@ describe('docs-nav.data versioning', () => {
     expect(ids).toContain('ai');
     expect(ids).toContain('yjs');
     expect(ids).toContain('testing');
-    expect(allItems.length).toBe(130);
+    expect(allItems.length).toBe(131);
     expect(allItems.some((item) => item.route === '/docs/ai/expose-signal-as-tool')).toBe(false);
   });
 
