@@ -521,4 +521,48 @@ describe('InMemoryStorageTransport', () => {
     expect(maxDeleteInFlight).toBe(3);
     expect(await mem.keys()).toEqual(['bad']);
   });
+
+  it('should support atomic update() for plain JSON and serialized async crypto/serializer paths', async () => {
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return `enc:${plain}`;
+      }),
+      decrypt: vi.fn(async (raw: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return raw.slice(4);
+      }),
+    };
+    const mem = new InMemoryStorageTransport('mem-secret', undefined, { crypto: asyncCrypto });
+    const listener = vi.fn();
+    const unsub = mem.onChange<number>('hits', listener);
+
+    const plainResults = await Promise.all(
+      Array.from({ length: 10 }, () => mem.update<number>('hits', (n = 0) => n + 1)),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(plainResults).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(listener).toHaveBeenLastCalledWith(10);
+
+    const encResults = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        mem.update<number>('enc-hits', (n = 0) => n + 1, { encrypt: true }),
+      ),
+    );
+    expect(encResults).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(await mem.read<number>('enc-hits', { encrypt: true })).toBe(8);
+
+    await expect(
+      mem.update<number>(
+        'enc-hits',
+        () => {
+          throw new Error('mem boom');
+        },
+        { encrypt: true },
+      ),
+    ).rejects.toThrow('mem boom');
+    expect(await mem.update<number>('enc-hits', (n = 0) => n + 1, { encrypt: true })).toBe(9);
+
+    unsub();
+  });
 });

@@ -5,6 +5,7 @@ import {
   type StorageTransport,
 } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
+import { createInProcessKeyLock } from './run-with-key-lock';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -30,6 +31,7 @@ export class InMemoryStorageTransport implements StorageTransport {
   >();
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly runKeyLock = createInProcessKeyLock();
   private readonly compression?: StorageCompressionStrategy;
 
   constructor(
@@ -132,44 +134,112 @@ export class InMemoryStorageTransport implements StorageTransport {
       }
 
       this.store.set(key, payload);
-
-      // Notify listeners by deserializing plaintext once and cloning per listener
-      const keyListeners = this.listeners.get(key);
-      if (keyListeners && keyListeners.size > 0 && plainText !== undefined) {
-        const writerOrigin = options?.origin;
-        const listeners = Array.from(keyListeners).filter(
-          (entry) => writerOrigin === undefined || entry.origin !== writerOrigin,
-        );
-        if (listeners.length > 0) {
-          const deserialized = await deserializeWithStrategies<T>(
-            plainText,
-            serializerName,
-            this.serializers,
-            'InMemoryStorageTransport',
-          );
-          if (deserialized !== undefined) {
-            const lastIndex = listeners.length - 1;
-            const listenerValues: T[] = [];
-            for (let i = 0; i < lastIndex; i++) {
-              const cloned = this.cloneListenerValue(deserialized, plainText, serializerName);
-              listenerValues.push(cloned instanceof Promise ? await cloned : cloned);
-            }
-            listenerValues.push(deserialized);
-            for (let i = 0; i < listeners.length; i++) {
-              const { callback } = listeners[i];
-              const value = listenerValues[i];
-              Promise.resolve()
-                .then(() => callback(value))
-                .catch(() => {
-                  // Ignore callback failures
-                });
-            }
-          }
-        }
-      }
+      await this.notifyWriteListeners<T>(key, plainText, serializerName, options?.origin);
     } catch (err) {
       this.logger.error(`[InMemoryStorageTransport] Error writing key:`, key, err);
     }
+  }
+
+  private async notifyWriteListeners<T>(
+    key: string,
+    plainText: string | undefined,
+    serializerName: string | undefined,
+    writerOrigin: string | undefined,
+  ): Promise<void> {
+    const keyListeners = this.listeners.get(key);
+    if (!keyListeners || keyListeners.size === 0 || plainText === undefined) {
+      return;
+    }
+
+    const listeners = Array.from(keyListeners).filter(
+      (entry) => writerOrigin === undefined || entry.origin !== writerOrigin,
+    );
+    if (listeners.length === 0) {
+      return;
+    }
+
+    const deserialized = await deserializeWithStrategies<T>(
+      plainText,
+      serializerName,
+      this.serializers,
+      'InMemoryStorageTransport',
+    );
+    if (deserialized === undefined) {
+      return;
+    }
+
+    const lastIndex = listeners.length - 1;
+    const listenerValues: T[] = [];
+    for (let i = 0; i < lastIndex; i++) {
+      const cloned = this.cloneListenerValue(deserialized, plainText, serializerName);
+      listenerValues.push(cloned instanceof Promise ? await cloned : cloned);
+    }
+    listenerValues.push(deserialized);
+    for (let i = 0; i < listeners.length; i++) {
+      const { callback } = listeners[i];
+      const value = listenerValues[i];
+      Promise.resolve()
+        .then(() => callback(value))
+        .catch(() => {
+          // Ignore callback failures
+        });
+    }
+  }
+
+  async update<T>(
+    key: string,
+    updater: (current: T | undefined) => T,
+    options?: StorageSignalOptions,
+  ): Promise<T> {
+    this.assertCapabilities(options);
+
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+    const isPlainJson =
+      !encryptData && !this.compression && (!serializerName || serializerName === 'json');
+
+    if (isPlainJson) {
+      const raw = this.store.get(key);
+      let current: T | undefined;
+      if (raw !== undefined) {
+        try {
+          current = JSON.parse(raw) as T;
+        } catch (err) {
+          this.logger.error(`[InMemoryStorageTransport] Error reading key:`, key, err);
+          current = undefined;
+        }
+      }
+
+      const next = updater(current);
+      const plainText = JSON.stringify(next);
+      this.store.set(key, plainText);
+      await this.notifyWriteListeners<T>(key, plainText, serializerName, options?.origin);
+      return next;
+    }
+
+    return await this.runKeyLock(key, async () => {
+      const current = await this.read<T>(key, options);
+      const next = updater(current);
+
+      const plainText = await serializeWithStrategies(
+        next,
+        serializerName,
+        this.serializers,
+        'InMemoryStorageTransport',
+      );
+      let payload = this.compression ? await this.compression.compress(plainText) : plainText;
+      if (encryptData) {
+        const passphrase = options?.passphrase ?? this.secretPassphrase;
+        if (!passphrase) {
+          throw new Error('Encryption passphrase not provided');
+        }
+        payload = await this.crypto!.encrypt(payload, passphrase);
+      }
+
+      this.store.set(key, payload);
+      await this.notifyWriteListeners<T>(key, plainText, serializerName, options?.origin);
+      return next;
+    });
   }
 
   private cloneListenerValue<T>(
