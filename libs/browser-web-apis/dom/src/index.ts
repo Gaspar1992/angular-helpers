@@ -41,6 +41,12 @@ export {
 } from './fns/inject-preferred-color-scheme';
 export { injectReducedMotion, type ReducedMotionOptions } from './fns/inject-reduced-motion';
 export {
+  injectPrefersContrast,
+  type PrefersContrastValue,
+  type PrefersContrastOptions,
+} from './fns/inject-prefers-contrast';
+export { injectForcedColors, type ForcedColorsOptions } from './fns/inject-forced-colors';
+export {
   injectDocumentTitle,
   type DocumentTitleOptions,
   type DocumentTitleRef,
