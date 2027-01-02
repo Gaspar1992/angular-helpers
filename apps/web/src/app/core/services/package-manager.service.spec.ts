@@ -37,11 +37,14 @@ describe('PackageManagerService', () => {
     );
   });
 
-  it('restores persisted ng add preference from localStorage', () => {
+  it('restores persisted ng add preference from localStorage after initial render', () => {
     window.localStorage.setItem('ah-preferred-pm', 'ng add');
     TestBed.configureTestingModule({});
 
     const service = TestBed.inject(PackageManagerService);
+    expect(service.current()).toBe('pnpm');
+
+    TestBed.tick();
     expect(service.current()).toBe('ng add');
     expect(service.getInstallCommand('@angular-helpers/browser-web-apis')).toBe(
       'ng add @angular-helpers/browser-web-apis',

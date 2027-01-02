@@ -29,31 +29,38 @@ const angularApp = new AngularNodeAppEngine();
  */
 let adkExampleHandlerPromise: Promise<express.RequestHandler> | undefined;
 
-async function getAdkExampleHandler(): Promise<express.RequestHandler> {
+async function loadAdkExampleHandler(): Promise<express.RequestHandler> {
+  const adkModuleId = '@google/adk';
+  const helperModuleId = '@angular-helpers/ai/adk';
+  const [{ InMemoryRunner, LlmAgent }, { createAdkExpressHandler }] = await Promise.all([
+    import(/* @vite-ignore */ adkModuleId),
+    import(/* @vite-ignore */ helperModuleId),
+  ]);
+  const agent = new LlmAgent({
+    name: 'angular_helpers_assistant',
+    model: process.env['ADK_MODEL'] || 'gemini-2.5-flash',
+    instruction: 'You are a concise, helpful Angular assistant.',
+  });
+  const runner = new InMemoryRunner({
+    agent,
+    appName: 'angular-helpers-web',
+  });
+  return createAdkExpressHandler({
+    runner,
+    resolveSessionId: () => undefined,
+    defaultMode: 'stateless',
+    maxLlmCalls: 5,
+  });
+}
+
+export async function getAdkExampleHandler(
+  loadHandler: () => Promise<express.RequestHandler> = loadAdkExampleHandler,
+): Promise<express.RequestHandler> {
   if (!adkExampleHandlerPromise) {
-    adkExampleHandlerPromise = (async () => {
-      const adkModuleId = '@google/adk';
-      const helperModuleId = '@angular-helpers/ai/adk';
-      const [{ InMemoryRunner, LlmAgent }, { createAdkExpressHandler }] = await Promise.all([
-        import(/* @vite-ignore */ adkModuleId),
-        import(/* @vite-ignore */ helperModuleId),
-      ]);
-      const agent = new LlmAgent({
-        name: 'angular_helpers_assistant',
-        model: process.env['ADK_MODEL'] || 'gemini-2.5-flash',
-        instruction: 'You are a concise, helpful Angular assistant.',
-      });
-      const runner = new InMemoryRunner({
-        agent,
-        appName: 'angular-helpers-web',
-      });
-      return createAdkExpressHandler({
-        runner,
-        resolveSessionId: () => undefined,
-        defaultMode: 'stateless',
-        maxLlmCalls: 5,
-      });
-    })();
+    adkExampleHandlerPromise = loadHandler().catch((error: unknown) => {
+      adkExampleHandlerPromise = undefined;
+      throw error;
+    });
   }
   return adkExampleHandlerPromise;
 }

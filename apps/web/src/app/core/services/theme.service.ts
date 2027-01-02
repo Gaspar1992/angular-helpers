@@ -4,6 +4,7 @@ import {
   DestroyRef,
   Injectable,
   PLATFORM_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -30,10 +31,13 @@ export class ThemeService {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly _systemPrefersDark = signal<boolean>(this.readSystemPrefersDark());
+  private hasUserPreference = false;
+  private readonly browserHydrated = signal<boolean>(false);
+
+  private readonly _systemPrefersDark = signal<boolean>(true);
   readonly systemPrefersDark = this._systemPrefersDark.asReadonly();
 
-  private readonly _preference = signal<ThemePreference>(this.loadInitialPreference());
+  private readonly _preference = signal<ThemePreference>('system');
   readonly preference = this._preference.asReadonly();
 
   readonly resolvedTheme = computed<ResolvedTheme>(() => {
@@ -49,41 +53,48 @@ export class ThemeService {
   );
 
   constructor() {
-    if (isPlatformBrowser(this.platformId) && typeof window.matchMedia === 'function') {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      this._systemPrefersDark.set(mediaQuery.matches);
+    if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => {
+        if (!this.hasUserPreference) {
+          this._preference.set(this.loadSavedPreference());
+        }
 
-      const handleMediaChange = (event: MediaQueryListEvent) => {
-        this._systemPrefersDark.set(event.matches);
-      };
-      mediaQuery.addEventListener('change', handleMediaChange);
-      this.destroyRef.onDestroy(() => {
-        mediaQuery.removeEventListener('change', handleMediaChange);
+        if (typeof window.matchMedia === 'function') {
+          const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+          this._systemPrefersDark.set(mediaQuery.matches);
+
+          const handleMediaChange = (event: MediaQueryListEvent) => {
+            this._systemPrefersDark.set(event.matches);
+          };
+          mediaQuery.addEventListener('change', handleMediaChange);
+          this.destroyRef.onDestroy(() => {
+            mediaQuery.removeEventListener('change', handleMediaChange);
+          });
+        }
+
+        this.browserHydrated.set(true);
+        this.applyThemeToDocument(this.daisyTheme(), this.resolvedTheme());
       });
     }
 
     effect(() => {
+      const hydrated = this.browserHydrated();
       const resolved = this.resolvedTheme();
       const daisy = this.daisyTheme();
-      if (!isPlatformBrowser(this.platformId)) {
+      if (!isPlatformBrowser(this.platformId) || !hydrated) {
         return;
       }
       this.applyThemeToDocument(daisy, resolved);
     });
   }
 
-  private readSystemPrefersDark(): boolean {
-    if (!isPlatformBrowser(this.platformId) || typeof window.matchMedia !== 'function') {
-      return true;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  }
-
   setPreference(preference: ThemePreference): void {
+    this.hasUserPreference = true;
     this._preference.set(preference);
     if (!isPlatformBrowser(this.platformId)) {
       return;
     }
+    this.browserHydrated.set(true);
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, preference);
     } catch {
@@ -91,10 +102,7 @@ export class ThemeService {
     }
   }
 
-  private loadInitialPreference(): ThemePreference {
-    if (!isPlatformBrowser(this.platformId)) {
-      return 'system';
-    }
+  private loadSavedPreference(): ThemePreference {
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY) as ThemePreference | null;
       return saved && VALID_PREFERENCES.includes(saved) ? saved : 'system';

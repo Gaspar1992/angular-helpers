@@ -24,11 +24,14 @@ describe('ApiVariantPreferenceService', () => {
     expect(window.localStorage.getItem('ah-preferred-api-variant')).toBe('service');
   });
 
-  it('restores persisted variant preference from localStorage and ignores invalid values', () => {
+  it('restores persisted variant preference from localStorage after initial render and ignores invalid values', () => {
     window.localStorage.setItem('ah-preferred-api-variant', 'fn');
     TestBed.configureTestingModule({});
 
     const service = TestBed.inject(ApiVariantPreferenceService);
+    expect(service.preferred()).toBeNull();
+
+    TestBed.tick();
     expect(service.preferred()).toBe('fn');
 
     TestBed.resetTestingModule();
@@ -36,6 +39,7 @@ describe('ApiVariantPreferenceService', () => {
     TestBed.configureTestingModule({});
 
     const fallbackService = TestBed.inject(ApiVariantPreferenceService);
+    TestBed.tick();
     expect(fallbackService.preferred()).toBeNull();
   });
 
@@ -46,6 +50,7 @@ describe('ApiVariantPreferenceService', () => {
     });
 
     const service = TestBed.inject(ApiVariantPreferenceService);
+    TestBed.tick();
     expect(service.preferred()).toBeNull();
 
     service.setVariant('service');
