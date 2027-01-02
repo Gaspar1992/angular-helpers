@@ -1,0 +1,177 @@
+# Release Train Workflow
+# Opens release PRs automatically:
+# - Weekly (Monday 08:00 UTC): prerelease `next` bumps for packages changed since last tag.
+# - Monthly (1st of month 09:00 UTC): stable `minor` promotion/bumps for changed or `-next.*` packages.
+# - Manual (`workflow_dispatch`): supports `next`, `minor`, and Angular `major` transitions.
+#
+# Merging the opened PR into `main` triggers `.github/workflows/release.yml` (OIDC publish).
+
+name: Release Train
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+    - cron: '0 9 1 * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel to prepare'
+        required: true
+        default: 'next'
+        type: choice
+        options:
+          - next
+          - minor
+          - major
+      target_major:
+        description: 'Optional target major version (e.g. 23) when channel is major'
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: 'Bump major as -next.0 prerelease (only used when channel is major)'
+        required: false
+        default: false
+        type: boolean
+      include_schematics:
+        description: 'Include @angular-helpers/schematics when channel is major'
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: 'Dry run (print planned versions without opening a PR)'
+        required: false
+        default: true
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: release-train-${{ github.event.schedule || github.event.inputs.channel || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-release-pr:
+    name: Prepare Release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Resolve release parameters
+        id: params
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_EXPR: ${{ github.event.schedule }}
+          INPUT_CHANNEL: ${{ github.event.inputs.channel }}
+          INPUT_TARGET_MAJOR: ${{ github.event.inputs.target_major }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          INPUT_INCLUDE_SCHEMATICS: ${{ github.event.inputs.include_schematics }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            if [ "$SCHEDULE_EXPR" = "0 9 1 * *" ]; then
+              CHANNEL="minor"
+            else
+              CHANNEL="next"
+            fi
+            DRY_RUN="false"
+            TARGET_MAJOR=""
+            PRERELEASE="false"
+            INCLUDE_SCHEMATICS="false"
+          else
+            CHANNEL="$INPUT_CHANNEL"
+            DRY_RUN="$INPUT_DRY_RUN"
+            TARGET_MAJOR="$INPUT_TARGET_MAJOR"
+            PRERELEASE="$INPUT_PRERELEASE"
+            INCLUDE_SCHEMATICS="$INPUT_INCLUDE_SCHEMATICS"
+          fi
+          {
+            echo "channel=$CHANNEL"
+            echo "dry_run=$DRY_RUN"
+            echo "target_major=$TARGET_MAJOR"
+            echo "prerelease=$PRERELEASE"
+            echo "include_schematics=$INCLUDE_SCHEMATICS"
+            echo "branch=release-train/$CHANNEL"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compute and apply version bumps
+        id: prepare
+        env:
+          CHANNEL: ${{ steps.params.outputs.channel }}
+          DRY_RUN: ${{ steps.params.outputs.dry_run }}
+          TARGET_MAJOR: ${{ steps.params.outputs.target_major }}
+          PRERELEASE: ${{ steps.params.outputs.prerelease }}
+          INCLUDE_SCHEMATICS: ${{ steps.params.outputs.include_schematics }}
+        run: |
+          set -euo pipefail
+          ARGS=(--channel "$CHANNEL" --summary-file /tmp/release-summary.md)
+          if [ -n "$TARGET_MAJOR" ]; then
+            ARGS+=(--target-major "$TARGET_MAJOR")
+          fi
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+          if [ "$INCLUDE_SCHEMATICS" = "true" ]; then
+            ARGS+=(--include-schematics)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          node scripts/prepare-release.mjs "${ARGS[@]}"
+          cat /tmp/release-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$(git status --porcelain -- 'libs/*/package.json')" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit, push, and open or update Release PR
+        if: steps.params.outputs.dry_run != 'true' && steps.prepare.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ steps.params.outputs.channel }}
+          BRANCH: ${{ steps.params.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add libs/*/package.json
+          if [ "$CHANNEL" = "next" ]; then
+            TITLE="chore(release): weekly next prerelease"
+          elif [ "$CHANNEL" = "minor" ]; then
+            TITLE="chore(release): monthly minor release"
+          else
+            TITLE="chore(release): major release"
+          fi
+          git commit -m "$TITLE"
+
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}" --force-with-lease
+
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/pulls/${EXISTING_PR}" \
+              -f title="$TITLE" \
+              -F body=@/tmp/release-summary.md > /dev/null
+            echo "Updated existing Release PR #${EXISTING_PR}."
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/release-summary.md
+          fi
