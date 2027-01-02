@@ -30,3 +30,13 @@ export const BLOG_ROUTES: Routes = [
     title: blogPostTitleResolver,
   },
 ];
+
+export const ES_BLOG_ROUTES: Routes = [
+  {
+    path: '',
+    canActivate: [blogLocaleMetadataGuard],
+    loadComponent: () => import('./blog.component').then((m) => m.BlogComponent),
+    data: { defaultLang: 'es' },
+    title: 'Blog — Artículos Técnicos e Ingeniería — Angular Helpers',
+  },
+];
