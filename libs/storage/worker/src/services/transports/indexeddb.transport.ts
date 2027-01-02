@@ -1,5 +1,6 @@
 import type { StorageTransport } from '../storage-transport';
 import type {
+  StorageCompressionStrategy,
   StorageCryptoStrategy,
   StorageSerializer,
   StorageSerializerStrategy,
@@ -43,6 +44,7 @@ function isIndexedDBStringWrapper(value: unknown): value is IndexedDBStringWrapp
 export class IndexedDBTransport implements StorageTransport {
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly compression?: StorageCompressionStrategy;
   private readonly runtimeContext: StorageTransportRuntimeContext;
 
   constructor(
@@ -51,6 +53,7 @@ export class IndexedDBTransport implements StorageTransport {
   ) {
     this.crypto = strategies?.crypto;
     this.serializers = strategies?.serializers;
+    this.compression = strategies?.compression;
     this.runtimeContext = strategies?.runtimeContext ?? 'main-thread';
   }
 
@@ -405,7 +408,9 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private usesStringSerialization(options?: StorageSignalOptions): boolean {
-    return Boolean(options?.encrypt) || options?.serializer !== undefined;
+    return (
+      Boolean(options?.encrypt) || Boolean(this.compression) || options?.serializer !== undefined
+    );
   }
 
   private async decodeRawValue<T>(
@@ -418,20 +423,30 @@ export class IndexedDBTransport implements StorageTransport {
 
     if (this.usesStringSerialization(options)) {
       if (typeof raw !== 'string') {
+        if (!options?.encrypt && options?.serializer === undefined) {
+          if (isIndexedDBStringWrapper(raw)) {
+            return raw.value as T;
+          }
+          return raw as T;
+        }
         return undefined;
       }
 
+      let text = raw;
       if (options?.encrypt) {
         if (!this.crypto) {
           throw this.missingCryptoError();
         }
         const passphrase = options.passphrase ?? this.secretPassphrase;
         if (!passphrase) throw new Error('Encryption passphrase not provided');
-        const decrypted = await this.crypto.decrypt(raw, passphrase);
-        return await this.deserializePayload<T>(decrypted, options);
+        text = await this.crypto.decrypt(raw, passphrase);
       }
 
-      return await this.deserializePayload<T>(raw, options);
+      if (this.compression) {
+        text = await this.compression.decompress(text);
+      }
+
+      return await this.deserializePayload<T>(text, options);
     }
 
     if (isIndexedDBStringWrapper(raw)) {
@@ -461,6 +476,10 @@ export class IndexedDBTransport implements StorageTransport {
     const encryptData = options?.encrypt ?? false;
 
     let payload = await this.serializePayload(data, options);
+
+    if (this.compression) {
+      payload = await this.compression.compress(payload);
+    }
 
     if (encryptData) {
       const passphrase = options?.passphrase ?? this.secretPassphrase;
