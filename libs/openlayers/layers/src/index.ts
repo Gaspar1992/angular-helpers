@@ -46,6 +46,8 @@ export {
 } from '@angular-helpers/openlayers/core';
 export type {
   LayerConfig,
+  VectorLayerAccessibilityConfig,
+  VectorLayerAccessibilityKeybindings,
   VectorLayerConfig,
   TileLayerConfig,
   ImageLayerConfig,

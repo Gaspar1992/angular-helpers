@@ -9,6 +9,20 @@ export {
 } from './services/map.service';
 export type { MapInteractionOptions } from './models/map.types';
 export { OlZoneHelper } from './services/zone-helper.service';
+export {
+  OlMapAccessibilityCoordinator,
+  getDefaultMapAccessibilityCoordinator,
+  OL_ACCESSIBILITY_OVERLAY_FLAG,
+  OL_A11Y_PRIORITY_DECLARATIVE_LAYER,
+  OL_A11Y_PRIORITY_DECLARATIVE_MOVE,
+  OL_A11Y_PRIORITY_INTERACTION,
+  OL_A11Y_FOCUS_STYLE,
+  OL_A11Y_PICKED_STYLE,
+  OL_A11Y_CROSSHAIR_STYLE,
+  getArrowKeyDelta,
+  matchesAccessibilityKey,
+  type OlAccessibilityModeRegistration,
+} from './services/map-accessibility-coordinator.service';
 export { OlGeometryService } from './services/geometry.service';
 export { OlTimeService } from './services/time.service';
 export {

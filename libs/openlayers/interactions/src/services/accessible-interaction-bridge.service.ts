@@ -15,12 +15,23 @@ import {
   Polygon,
 } from 'ol/geom';
 import type Select from 'ol/interaction/Select';
-import VectorLayer from 'ol/layer/Vector';
-import VectorSource from 'ol/source/Vector';
-import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
+import type VectorLayer from 'ol/layer/Vector';
+import type VectorSource from 'ol/source/Vector';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
-import { olFeatureToFeature, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import {
+  getArrowKeyDelta,
+  getDefaultMapAccessibilityCoordinator,
+  matchesAccessibilityKey,
+  OL_A11Y_CROSSHAIR_STYLE,
+  OL_A11Y_FOCUS_STYLE,
+  OL_A11Y_PICKED_STYLE,
+  OL_A11Y_PRIORITY_INTERACTION,
+  OL_ACCESSIBILITY_OVERLAY_FLAG,
+  olFeatureToFeature,
+  OlMapAccessibilityCoordinator,
+  OlZoneHelper,
+} from '@angular-helpers/openlayers/core';
 import type {
   AccessibleInteractionConfig,
   AccessibleInteractionMessages,
@@ -51,34 +62,6 @@ const DEFAULT_FINISH_KEYS = ['f', 'F'];
 const DEFAULT_CANCEL_KEYS = ['Escape'];
 
 const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-
-const OVERLAY_FOCUS_STYLE = new Style({
-  stroke: new Stroke({ color: '#2563eb', width: 3, lineDash: [6, 4] }),
-  fill: new Fill({ color: 'rgba(37, 99, 235, 0.14)' }),
-  image: new CircleStyle({
-    radius: 10,
-    fill: new Fill({ color: 'rgba(37, 99, 235, 0.25)' }),
-    stroke: new Stroke({ color: '#2563eb', width: 2.5 }),
-  }),
-});
-
-const OVERLAY_PICKED_STYLE = new Style({
-  image: new CircleStyle({
-    radius: 11,
-    fill: new Fill({ color: 'rgba(234, 88, 12, 0.35)' }),
-    stroke: new Stroke({ color: '#ea580c', width: 3 }),
-  }),
-});
-
-const OVERLAY_CROSSHAIR_STYLE = new Style({
-  image: new CircleStyle({
-    radius: 8,
-    fill: new Fill({ color: 'rgba(37, 99, 235, 0.2)' }),
-    stroke: new Stroke({ color: '#1d4ed8', width: 2.5, lineDash: [3, 3] }),
-  }),
-  stroke: new Stroke({ color: '#2563eb', width: 2.5, lineDash: [5, 4] }),
-  fill: new Fill({ color: 'rgba(37, 99, 235, 0.15)' }),
-});
 
 type VertexRef =
   | { kind: 'Point'; feature: OLFeature; coordinate: [number, number] }
@@ -161,14 +144,6 @@ interface ModifyModeState {
 }
 
 type ActiveModeState = SelectModeState | DrawModeState | ModifyModeState;
-
-interface MapBinding {
-  container: HTMLElement | null;
-  keydownHandler: ((event: KeyboardEvent) => void) | null;
-  overlaySource: VectorSource | null;
-  overlayLayer: VectorLayer<VectorSource> | null;
-  fallbackLiveRegion: HTMLElement | null;
-}
 
 function getFeatureLabel(feature: OLFeature, fallbackIndex?: number): string {
   const name = feature.get('name') ?? feature.get('title') ?? feature.get('label');
@@ -359,34 +334,6 @@ function applyVertexCoordinate(ref: VertexRef, target: [number, number]): void {
   ref.coordinate = next;
 }
 
-function getDeltaFromArrowKey(
-  key: string,
-  stepPixels: number,
-  resolution: number,
-  rotation: number,
-): [number, number] | null {
-  const dist = stepPixels * resolution;
-  let dx = 0;
-  let dy = 0;
-  if (key === 'ArrowRight') dx = dist;
-  else if (key === 'ArrowLeft') dx = -dist;
-  else if (key === 'ArrowUp') dy = dist;
-  else if (key === 'ArrowDown') dy = -dist;
-  else return null;
-
-  if (rotation !== 0) {
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation);
-    return [dx * cos - dy * sin, dx * sin + dy * cos];
-  }
-  return [dx, dy];
-}
-
-function matchesKey(key: string, configured: string[] | undefined, defaults: string[]): boolean {
-  const list = configured && configured.length > 0 ? configured : defaults;
-  return list.includes(key);
-}
-
 /**
  * Shared accessibility bridge for OpenLayers select, draw, and modify interactions.
  *
@@ -399,12 +346,15 @@ function matchesKey(key: string, configured: string[] | undefined, defaults: str
 export class OlAccessibleInteractionBridge {
   private readonly stateService = inject(InteractionStateService);
   private readonly zoneHelper = inject(OlZoneHelper);
+  private readonly coordinator =
+    inject(OlMapAccessibilityCoordinator, { optional: true }) ??
+    getDefaultMapAccessibilityCoordinator();
   private readonly destroyRef = inject(DestroyRef, { optional: true });
 
-  private readonly activeModes = new Map<string, ActiveModeState>();
-  private readonly mapBindings = new Map<OLMap, MapBinding>();
-  private lastAnnouncedMessage: string | null = null;
-  private zwspToggle = false;
+  private readonly activeModes = new Map<
+    string,
+    { mode: ActiveModeState; unregister: () => void }
+  >();
 
   constructor() {
     this.destroyRef?.onDestroy(() => {
@@ -537,226 +487,55 @@ export class OlAccessibleInteractionBridge {
    * Ensures non-empty text mutation for repeated messages so Safari VoiceOver re-announces them.
    */
   announce(map: OLMap, message: string): void {
-    const trimmed = message.trim();
-    if (!trimmed) return;
-
-    const liveRegion = this.resolveLiveRegion(map);
-    if (!liveRegion) return;
-
-    if (trimmed === this.lastAnnouncedMessage) {
-      this.zwspToggle = !this.zwspToggle;
-      liveRegion.textContent = this.zwspToggle ? `${trimmed}\u200B` : trimmed;
-    } else {
-      this.zwspToggle = false;
-      this.lastAnnouncedMessage = trimmed;
-      liveRegion.textContent = trimmed;
-    }
+    this.coordinator.announce(map, message);
   }
 
   private registerMode(id: string, mode: ActiveModeState): void {
     if (this.activeModes.has(id)) {
       this.detachMode(id);
     }
-    this.activeModes.set(id, mode);
-    this.ensureMapBinding(mode.map);
+
+    const unregister = this.coordinator.registerMode({
+      id: `interaction:${id}`,
+      map: mode.map,
+      priority: OL_A11Y_PRIORITY_INTERACTION,
+      zoneHelper: this.zoneHelper,
+      onKeyDown: (event) => this.dispatchModeKeyDown(mode, event),
+      onRestoreOverlay: () => {
+        if (mode.kind === 'draw') {
+          this.renderDrawOverlay(mode);
+        }
+      },
+    });
+
+    this.activeModes.set(id, { mode, unregister });
   }
 
   private detachMode(id: string): void {
-    const mode = this.activeModes.get(id);
-    if (!mode) return;
+    const entry = this.activeModes.get(id);
+    if (!entry) return;
 
-    if (mode.kind === 'modify' && mode.clickKey) {
-      unByKey(mode.clickKey);
-      mode.clickKey = null;
+    if (entry.mode.kind === 'modify' && entry.mode.clickKey) {
+      unByKey(entry.mode.clickKey);
+      entry.mode.clickKey = null;
     }
 
     this.activeModes.delete(id);
-
-    const remainingForMap = this.getModesForMap(mode.map);
-    if (remainingForMap.length === 0) {
-      this.teardownMapBinding(mode.map);
-    } else {
-      const top = remainingForMap[remainingForMap.length - 1];
-      this.clearOverlay(mode.map);
-      if (top.kind === 'draw') {
-        this.renderDrawOverlay(top);
-      }
-    }
-  }
-
-  private getModesForMap(map: OLMap): ActiveModeState[] {
-    const modes: ActiveModeState[] = [];
-    for (const mode of this.activeModes.values()) {
-      if (mode.map === map) {
-        modes.push(mode);
-      }
-    }
-    return modes;
-  }
-
-  private ensureMapBinding(map: OLMap): MapBinding {
-    const existing = this.mapBindings.get(map);
-    if (existing) {
-      return existing;
-    }
-
-    const container =
-      (typeof map.getTargetElement === 'function' ? map.getTargetElement() : null) ?? null;
-    const binding: MapBinding = {
-      container,
-      keydownHandler: null,
-      overlaySource: null,
-      overlayLayer: null,
-      fallbackLiveRegion: null,
-    };
-
-    if (container) {
-      if (!container.hasAttribute('tabindex')) {
-        container.setAttribute('tabindex', '0');
-      }
-
-      const handler = (event: KeyboardEvent) => {
-        this.handleKeyDown(map, container, event);
-      };
-      binding.keydownHandler = handler;
-
-      this.zoneHelper.runOutsideAngular(() => {
-        container.addEventListener('keydown', handler);
-      });
-    }
-
-    this.mapBindings.set(map, binding);
-    return binding;
-  }
-
-  private teardownMapBinding(map: OLMap): void {
-    const binding = this.mapBindings.get(map);
-    if (!binding) return;
-
-    if (binding.container && binding.keydownHandler) {
-      binding.container.removeEventListener('keydown', binding.keydownHandler);
-      binding.keydownHandler = null;
-    }
-
-    if (binding.overlayLayer) {
-      if (typeof map.removeLayer === 'function') {
-        map.removeLayer(binding.overlayLayer);
-      }
-      binding.overlaySource?.clear();
-      binding.overlayLayer.dispose();
-      binding.overlayLayer = null;
-      binding.overlaySource = null;
-    }
-
-    if (binding.fallbackLiveRegion) {
-      binding.fallbackLiveRegion.remove();
-      binding.fallbackLiveRegion = null;
-    }
-
-    this.mapBindings.delete(map);
-  }
-
-  private resolveLiveRegion(map: OLMap): HTMLElement | null {
-    const binding = this.mapBindings.get(map);
-    const container =
-      binding?.container ??
-      (typeof map.getTargetElement === 'function' ? map.getTargetElement() : null);
-
-    if (!container) return null;
-
-    const existing =
-      container.parentElement?.querySelector<HTMLElement>('[data-ol-live-region]') ??
-      container.querySelector<HTMLElement>('[data-ol-live-region]');
-    if (existing) {
-      return existing;
-    }
-
-    if (binding?.fallbackLiveRegion) {
-      return binding.fallbackLiveRegion;
-    }
-
-    if (typeof document === 'undefined') {
-      return null;
-    }
-
-    const region = document.createElement('div');
-    region.setAttribute('role', 'status');
-    region.setAttribute('aria-live', 'polite');
-    region.setAttribute('aria-atomic', 'true');
-    region.setAttribute('data-ol-live-region', 'bridge');
-    region.style.position = 'absolute';
-    region.style.width = '1px';
-    region.style.height = '1px';
-    region.style.overflow = 'hidden';
-    region.style.clip = 'rect(0, 0, 0, 0)';
-    region.style.whiteSpace = 'nowrap';
-    region.style.border = '0';
-
-    const host = container.parentElement ?? container;
-    host.appendChild(region);
-
-    if (binding) {
-      binding.fallbackLiveRegion = region;
-    }
-    return region;
-  }
-
-  private ensureOverlaySource(map: OLMap): VectorSource | null {
-    if (typeof map.addLayer !== 'function') {
-      return null;
-    }
-    const binding = this.ensureMapBinding(map);
-    if (binding.overlaySource) {
-      return binding.overlaySource;
-    }
-
-    const overlaySource = new VectorSource();
-    const overlayLayer = new VectorLayer({
-      source: overlaySource,
-      zIndex: 9999,
-    });
-    overlayLayer.set('__ol_accessible_bridge_overlay__', true);
-
-    this.zoneHelper.runOutsideAngular(() => {
-      map.addLayer(overlayLayer);
-    });
-
-    binding.overlaySource = overlaySource;
-    binding.overlayLayer = overlayLayer;
-    return overlaySource;
+    entry.unregister();
   }
 
   private clearOverlay(map: OLMap): void {
-    const binding = this.mapBindings.get(map);
-    binding?.overlaySource?.clear();
+    this.coordinator.clearOverlay(map);
   }
 
-  private handleKeyDown(map: OLMap, container: HTMLElement, event: KeyboardEvent): void {
-    if (typeof document !== 'undefined') {
-      const activeEl = document.activeElement;
-      if (activeEl !== container && !container.contains(activeEl)) {
-        return;
-      }
+  private dispatchModeKeyDown(mode: ActiveModeState, event: KeyboardEvent): boolean {
+    if (mode.kind === 'select') {
+      return this.handleSelectKeyDown(mode, event);
     }
-
-    const modes = this.getModesForMap(map);
-    if (modes.length === 0) return;
-
-    const activeMode = modes[modes.length - 1];
-    let handled = false;
-
-    if (activeMode.kind === 'select') {
-      handled = this.handleSelectKeyDown(activeMode, event);
-    } else if (activeMode.kind === 'draw') {
-      handled = this.handleDrawKeyDown(activeMode, event);
-    } else if (activeMode.kind === 'modify') {
-      handled = this.handleModifyKeyDown(activeMode, event);
+    if (mode.kind === 'draw') {
+      return this.handleDrawKeyDown(mode, event);
     }
-
-    if (handled) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
+    return this.handleModifyKeyDown(mode, event);
   }
 
   // =========================================================================
@@ -769,7 +548,7 @@ export class OlAccessibleInteractionBridge {
     const features: OLFeature[] = [];
 
     for (const layer of layers) {
-      if (layer.get('__ol_accessible_bridge_overlay__')) continue;
+      if (layer.get(OL_ACCESSIBILITY_OVERLAY_FLAG)) continue;
       if (filterIds && filterIds.length > 0) {
         const layerId = layer.get('id') as string | undefined;
         if (!layerId || !filterIds.includes(layerId)) continue;
@@ -788,22 +567,22 @@ export class OlAccessibleInteractionBridge {
     const messages: AccessibleInteractionMessages | undefined = mode.config.accessibility?.messages;
     const key = event.key;
 
-    if (matchesKey(key, keybindings?.next, DEFAULT_SELECT_NEXT_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.next, DEFAULT_SELECT_NEXT_KEYS)) {
       this.cycleSelectFeature(mode, 1, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.previous, DEFAULT_SELECT_PREV_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.previous, DEFAULT_SELECT_PREV_KEYS)) {
       this.cycleSelectFeature(mode, -1, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
       this.toggleSelectFeature(mode, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
       this.clearSelectFeatures(mode, messages);
       return true;
     }
@@ -933,15 +712,14 @@ export class OlAccessibleInteractionBridge {
   }
 
   private renderSelectFocusOverlay(map: OLMap, feature: OLFeature): void {
-    const overlaySource = this.ensureOverlaySource(map);
-    if (!overlaySource) return;
-    overlaySource.clear();
-
     const geom = feature.getGeometry();
-    if (!geom) return;
+    if (!geom) {
+      this.clearOverlay(map);
+      return;
+    }
     const highlight = new Feature({ geometry: geom.clone() });
-    highlight.setStyle(OVERLAY_FOCUS_STYLE);
-    overlaySource.addFeature(highlight);
+    highlight.setStyle(OL_A11Y_FOCUS_STYLE);
+    this.coordinator.setOverlayFeatures(map, [highlight], this.zoneHelper);
   }
 
   // =========================================================================
@@ -961,7 +739,7 @@ export class OlAccessibleInteractionBridge {
       const stepPx = event.shiftKey
         ? (a11y?.largeStepPixels ?? DEFAULT_LARGE_STEP_PIXELS)
         : (a11y?.stepPixels ?? DEFAULT_STEP_PIXELS);
-      const delta = getDeltaFromArrowKey(key, stepPx, resolution, rotation);
+      const delta = getArrowKeyDelta(key, stepPx, resolution, rotation);
       if (!delta) return false;
 
       if (!mode.cursor) {
@@ -980,22 +758,22 @@ export class OlAccessibleInteractionBridge {
       return true;
     }
 
-    if (matchesKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
       this.handleDrawPlaceVertex(mode, key === 'Enter', messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.undo, DEFAULT_UNDO_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.undo, DEFAULT_UNDO_KEYS)) {
       this.handleDrawUndo(mode, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.finish, DEFAULT_FINISH_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.finish, DEFAULT_FINISH_KEYS)) {
       this.finishDrawGeometry(mode, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
       this.cancelDrawGeometry(mode, messages);
       return true;
     }
@@ -1204,24 +982,24 @@ export class OlAccessibleInteractionBridge {
   }
 
   private renderDrawOverlay(mode: DrawModeState): void {
-    const overlaySource = this.ensureOverlaySource(mode.map);
-    if (!overlaySource) return;
-    overlaySource.clear();
+    const overlayFeatures: Feature[] = [];
 
     if (mode.cursor) {
       const crosshair = new Feature({ geometry: new Point(mode.cursor) });
-      crosshair.setStyle(OVERLAY_CROSSHAIR_STYLE);
-      overlaySource.addFeature(crosshair);
+      crosshair.setStyle(OL_A11Y_CROSSHAIR_STYLE);
+      overlayFeatures.push(crosshair);
     }
 
     if (mode.vertices.length > 0 && mode.cursor) {
       const previewGeom = this.buildPreviewGeometry(mode, true);
       if (previewGeom) {
         const previewFeature = new Feature({ geometry: previewGeom });
-        previewFeature.setStyle(OVERLAY_CROSSHAIR_STYLE);
-        overlaySource.addFeature(previewFeature);
+        previewFeature.setStyle(OL_A11Y_CROSSHAIR_STYLE);
+        overlayFeatures.push(previewFeature);
       }
     }
+
+    this.coordinator.setOverlayFeatures(mode.map, overlayFeatures, this.zoneHelper);
   }
 
   // =========================================================================
@@ -1317,12 +1095,12 @@ export class OlAccessibleInteractionBridge {
     const messages = a11y?.messages;
     const key = event.key;
 
-    if (matchesKey(key, keybindings?.next, DEFAULT_MODIFY_NEXT_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.next, DEFAULT_MODIFY_NEXT_KEYS)) {
       this.cycleModifyVertex(mode, 1, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.previous, DEFAULT_MODIFY_PREV_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.previous, DEFAULT_MODIFY_PREV_KEYS)) {
       this.cycleModifyVertex(mode, -1, messages);
       return true;
     }
@@ -1332,12 +1110,12 @@ export class OlAccessibleInteractionBridge {
       return true;
     }
 
-    if (matchesKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
       this.activateModifyVertex(mode, messages);
       return true;
     }
 
-    if (matchesKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
+    if (matchesAccessibilityKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
       this.cancelModifyVertex(mode, messages);
       return true;
     }
@@ -1435,7 +1213,7 @@ export class OlAccessibleInteractionBridge {
     const stepPx = shiftKey
       ? (a11y?.largeStepPixels ?? DEFAULT_LARGE_STEP_PIXELS)
       : (a11y?.stepPixels ?? DEFAULT_STEP_PIXELS);
-    const delta = getDeltaFromArrowKey(key, stepPx, resolution, rotation);
+    const delta = getArrowKeyDelta(key, stepPx, resolution, rotation);
     if (!delta) return;
 
     const nextCoord: [number, number] = [
@@ -1522,12 +1300,8 @@ export class OlAccessibleInteractionBridge {
   }
 
   private renderVertexOverlay(map: OLMap, coordinate: [number, number], picked: boolean): void {
-    const overlaySource = this.ensureOverlaySource(map);
-    if (!overlaySource) return;
-    overlaySource.clear();
-
     const marker = new Feature({ geometry: new Point(coordinate) });
-    marker.setStyle(picked ? OVERLAY_PICKED_STYLE : OVERLAY_FOCUS_STYLE);
-    overlaySource.addFeature(marker);
+    marker.setStyle(picked ? OL_A11Y_PICKED_STYLE : OL_A11Y_FOCUS_STYLE);
+    this.coordinator.setOverlayFeatures(map, [marker], this.zoneHelper);
   }
 }

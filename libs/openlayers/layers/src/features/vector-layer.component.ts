@@ -17,25 +17,37 @@ import {
 import {
   type Coordinate,
   type Feature,
+  getArrowKeyDelta,
+  getDefaultMapAccessibilityCoordinator,
+  matchesAccessibilityKey,
+  OL_A11Y_FOCUS_STYLE,
+  OL_A11Y_PICKED_STYLE,
+  OL_A11Y_PRIORITY_DECLARATIVE_LAYER,
+  OL_A11Y_PRIORITY_DECLARATIVE_MOVE,
   type OlFeatureEvent,
-  type Pixel,
   olFeatureToFeature,
+  OlMapAccessibilityCoordinator,
   OlMapService,
   OlZoneHelper,
+  type Pixel,
   resolveVectorSourceConfig,
 } from '@angular-helpers/openlayers/core';
-import type OLFeature from 'ol/Feature';
+import OLFeature from 'ol/Feature';
 import type OLMap from 'ol/Map';
 import type MapBrowserEvent from 'ol/MapBrowserEvent';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
+import { getCenter } from 'ol/extent';
 import FeatureFormat from 'ol/format/Feature';
+import { Circle as CircleGeom, type Geometry as OLGeometry, Point } from 'ol/geom';
 import Translate, { type TranslateEvent } from 'ol/interaction/Translate';
-import { transform } from 'ol/proj';
+import { get as getProjection, transform } from 'ol/proj';
+import type VectorSource from 'ol/source/Vector';
 import { OlLayerService } from '../services/layer.service';
 import type {
   AutoFitOptions,
   ClusterConfig,
+  VectorLayerAccessibilityConfig,
   VectorLayerConfig,
   VectorSourceConfig,
 } from '../models/layer.types';
@@ -46,6 +58,47 @@ import {
   OL_VECTOR_LAYER_PROJECTION,
   type OlVectorFeatureProvider,
 } from './vector-feature.token';
+
+const DEFAULT_STEP_PIXELS = 10;
+const DEFAULT_LARGE_STEP_PIXELS = 40;
+const TRANSLATE_CLICK_GUARD_MS = 100;
+
+const DEFAULT_NEXT_KEYS = [']', 'ArrowRight', 'ArrowDown'] as const;
+const DEFAULT_PREV_KEYS = ['[', 'ArrowLeft', 'ArrowUp'] as const;
+const DEFAULT_ACTIVATE_KEYS = ['Enter', ' '] as const;
+const DEFAULT_MOVE_KEYS = ['m', 'M'] as const;
+const DEFAULT_CANCEL_KEYS = ['Escape'] as const;
+const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+interface PickedFeatureMoveState {
+  featureId: string;
+  provider: OlVectorFeatureProvider;
+  olFeature: OLFeature;
+  originalGeometry: OLGeometry | null;
+  hadKeyboardFocus: boolean;
+}
+
+function getGeometryViewCenter(geom: OLGeometry): [number, number] | null {
+  if (geom instanceof Point) {
+    const c = geom.getCoordinates();
+    return c.length >= 2 ? [c[0], c[1]] : null;
+  }
+  if (geom instanceof CircleGeom) {
+    const c = geom.getCenter();
+    return c.length >= 2 ? [c[0], c[1]] : null;
+  }
+  const extent = geom.getExtent();
+  const center = getCenter(extent);
+  return Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : null;
+}
+
+function formatAnnouncementCoordinate(coord: Coordinate, projectionCode: string): string {
+  const units = getProjection(projectionCode)?.getUnits();
+  if (units === 'degrees') {
+    return `${coord[0].toFixed(4)}, ${coord[1].toFixed(4)}`;
+  }
+  return `${Math.round(coord[0])}, ${Math.round(coord[1])}`;
+}
 
 function unwrapDeclarativeOlFeature(olFeature: OLFeature, layerId: string): OLFeature | null {
   let current: OLFeature = olFeature;
@@ -87,6 +140,9 @@ export class OlVectorLayerComponent {
   private layerService = inject(OlLayerService);
   private mapService = inject(OlMapService);
   private zoneHelper = inject(OlZoneHelper);
+  private accessibilityCoordinator =
+    inject(OlMapAccessibilityCoordinator, { optional: true }) ??
+    getDefaultMapAccessibilityCoordinator();
   private destroyRef = inject(DestroyRef);
   id = input.required<string>();
   source = input<VectorSourceConfig | string | Feature[] | undefined>(undefined);
@@ -103,8 +159,17 @@ export class OlVectorLayerComponent {
   featureComponents = contentChildren(OL_VECTOR_FEATURE);
   coordinateProjection = input<string>('EPSG:4326');
   autoFit = input<boolean | AutoFitOptions>(false);
+  /**
+   * Keyboard navigation, activation, and single-pointer relocation config for declarative features.
+   * Enabled by default whenever child features observe click/dblclick or set `[draggable]="true"`.
+   * Set to `false` or `{ enabled: false }` to opt out.
+   */
+  accessibility = input<boolean | VectorLayerAccessibilityConfig>(true);
 
   private readonly readyMap = signal<OLMap | null>(null);
+  private focusedFeatureId: string | null = null;
+  private pickedMoveState: PickedFeatureMoveState | null = null;
+  private lastTranslateEndAt = 0;
 
   readonly resolvedSourceConfig = computed<VectorSourceConfig>(() =>
     resolveVectorSourceConfig(this.source(), {
@@ -165,6 +230,36 @@ export class OlVectorLayerComponent {
 
   private readonly hasDraggableFeatures = computed<boolean>(() =>
     this.featureComponents().some((cmp) => cmp.draggable()),
+  );
+
+  private readonly resolvedAccessibilityConfig = computed<VectorLayerAccessibilityConfig | null>(
+    () => {
+      const cfg = this.accessibility();
+      if (cfg === false) return null;
+      if (cfg === true) return { enabled: true };
+      return cfg.enabled === false ? null : cfg;
+    },
+  );
+
+  private readonly interactiveFeatureEntries = computed<
+    Array<{ id: string; provider: OlVectorFeatureProvider }>
+  >(() => {
+    const entries: Array<{ id: string; provider: OlVectorFeatureProvider }> = [];
+    for (const cmp of this.featureComponents()) {
+      const feat = cmp.feature();
+      if (!feat?.id) continue;
+      const events = cmp.observedEvents();
+      if (events.has('click') || events.has('dblclick') || cmp.draggable()) {
+        entries.push({ id: feat.id, provider: cmp });
+      }
+    }
+    return entries;
+  });
+
+  private readonly hasAccessibleDeclarativeFeatures = computed<boolean>(
+    () =>
+      this.resolvedAccessibilityConfig() !== null &&
+      (this.hasClickObservers() || this.hasDblClickObservers() || this.hasDraggableFeatures()),
   );
 
   private readonly sourceConfigKey = computed(
@@ -328,22 +423,58 @@ export class OlVectorLayerComponent {
       }
     });
 
-    // Delegated click listener (at most one per vector layer, only when observed)
+    // Delegated click listener (at most one per vector layer, active for click observers or single-pointer draggable relocation)
     effect((onCleanup) => {
       const map = this.readyMap();
-      const active = this.hasClickObservers();
+      const active =
+        this.hasClickObservers() ||
+        (this.hasDraggableFeatures() && this.resolvedAccessibilityConfig() !== null);
       if (!map || !active || typeof map.on !== 'function') return;
 
       let key: EventsKey | null = null;
       this.zoneHelper.runOutsideAngular(() => {
         key = map.on('click', (event: MapBrowserEvent) => {
+          const a11yEnabled = this.resolvedAccessibilityConfig() !== null;
+          const canUseSinglePointerPick =
+            a11yEnabled &&
+            !this.accessibilityCoordinator.hasHigherPriorityMode(
+              map,
+              OL_A11Y_PRIORITY_DECLARATIVE_MOVE,
+            );
+
+          if (canUseSinglePointerPick && this.pickedMoveState) {
+            this.placePickedFeatureAtCoordinate(map, event.coordinate);
+            return;
+          }
+
           const hit = this.resolveDeclarativeHit(map, event.pixel);
-          if (!hit || !hit.provider.hasObserver('click')) return;
+          if (!hit) return;
+
+          const shouldDispatchClick = hit.provider.hasObserver('click');
+          const shouldPickDraggable =
+            canUseSinglePointerPick &&
+            hit.provider.draggable() &&
+            Date.now() - this.lastTranslateEndAt > TRANSLATE_CLICK_GUARD_MS;
+
+          if (!shouldDispatchClick && !shouldPickDraggable) return;
+
           const feature = this.convertDeclarativeHit(hit.olFeature, map);
-          const payload = this.buildFeatureEvent(feature, map, event);
-          this.zoneHelper.runInsideAngular(() =>
-            hit.provider.dispatchFeatureEvent('click', payload),
-          );
+          if (shouldDispatchClick) {
+            const payload = this.buildFeatureEvent(feature, map, event);
+            this.zoneHelper.runInsideAngular(() =>
+              hit.provider.dispatchFeatureEvent('click', payload),
+            );
+          }
+
+          if (shouldPickDraggable && feature.id) {
+            this.beginMoveMode(
+              map,
+              feature.id,
+              hit.provider,
+              hit.olFeature,
+              this.focusedFeatureId === feature.id,
+            );
+          }
         });
       });
 
@@ -351,6 +482,36 @@ export class OlVectorLayerComponent {
         if (key) {
           this.zoneHelper.runOutsideAngular(() => unByKey(key!));
         }
+      });
+    });
+
+    // Shared map accessibility coordinator mode for keyboard navigation, activation, and move mode
+    effect((onCleanup) => {
+      const map = this.readyMap();
+      const active = this.hasAccessibleDeclarativeFeatures();
+      const layerId = this.id();
+      if (!map || !active) {
+        this.pickedMoveState = null;
+        this.focusedFeatureId = null;
+        return;
+      }
+
+      const unregister = this.accessibilityCoordinator.registerMode({
+        id: `declarative-layer:${layerId}`,
+        map,
+        priority: () =>
+          this.pickedMoveState
+            ? OL_A11Y_PRIORITY_DECLARATIVE_MOVE
+            : OL_A11Y_PRIORITY_DECLARATIVE_LAYER,
+        zoneHelper: this.zoneHelper,
+        onKeyDown: (event) => this.handleAccessibleKeyDown(map, event),
+        onRestoreOverlay: () => this.restoreAccessibleOverlay(map),
+      });
+
+      onCleanup(() => {
+        this.pickedMoveState = null;
+        this.focusedFeatureId = null;
+        unregister();
       });
     });
 
@@ -639,6 +800,14 @@ export class OlVectorLayerComponent {
     event: TranslateEvent,
     map: OLMap,
   ): void {
+    if (this.pickedMoveState) {
+      this.pickedMoveState = null;
+      this.accessibilityCoordinator.clearOverlay(map);
+    }
+    if (type === 'dragend') {
+      this.lastTranslateEndAt = Date.now();
+    }
+
     const features = event.features?.getArray?.() ?? [];
     if (features.length === 0) return;
 
@@ -685,6 +854,446 @@ export class OlVectorLayerComponent {
           provider.setDragAnchorCoordinate(coordinate);
         }
       }
+    }
+  }
+
+  // =========================================================================
+  // ACCESSIBLE KEYBOARD & SINGLE-POINTER BRIDGE (WCAG 2.2 SC 2.1.1 / 2.5.7 / 4.1.3)
+  // =========================================================================
+
+  private getUnderlyingVectorSource(): VectorSource | null {
+    const layer = this.layerService.getLayer(this.id());
+    if (!layer || !('getSource' in layer) || typeof layer.getSource !== 'function') {
+      return null;
+    }
+    type SourceLike = {
+      getSource?: () => VectorSource | null | undefined;
+      getFeatureById?: (id: string | number) => OLFeature | null;
+    };
+    const source = (layer as { getSource: () => SourceLike | null }).getSource();
+    if (!source) return null;
+    if (typeof source.getSource === 'function') {
+      return source.getSource() ?? null;
+    }
+    return source as unknown as VectorSource;
+  }
+
+  private getLiveOlFeature(featureId: string): OLFeature | null {
+    const source = this.getUnderlyingVectorSource();
+    if (!source || typeof source.getFeatureById !== 'function') return null;
+    return source.getFeatureById(featureId) ?? null;
+  }
+
+  private renderFeatureOverlay(map: OLMap, olFeature: OLFeature, picked: boolean): void {
+    const geom = olFeature.getGeometry();
+    if (!geom) {
+      this.accessibilityCoordinator.clearOverlay(map);
+      return;
+    }
+    const highlight = new OLFeature({ geometry: geom.clone() });
+    highlight.setStyle(picked ? OL_A11Y_PICKED_STYLE : OL_A11Y_FOCUS_STYLE);
+    this.accessibilityCoordinator.setOverlayFeatures(map, [highlight], this.zoneHelper);
+  }
+
+  private restoreAccessibleOverlay(map: OLMap): void {
+    if (this.pickedMoveState) {
+      this.renderFeatureOverlay(map, this.pickedMoveState.olFeature, true);
+      return;
+    }
+    if (this.focusedFeatureId) {
+      const olFeature = this.getLiveOlFeature(this.focusedFeatureId);
+      if (olFeature) {
+        this.renderFeatureOverlay(map, olFeature, false);
+      }
+    }
+  }
+
+  private handleAccessibleKeyDown(map: OLMap, event: KeyboardEvent): boolean {
+    const a11y = this.resolvedAccessibilityConfig();
+    if (!a11y) return false;
+
+    const keybindings = a11y.keybindings;
+    const key = event.key;
+
+    // Active move mode handles arrows, Enter/Space commit, and Escape cancel
+    if (this.pickedMoveState) {
+      if (ARROW_KEYS.has(key)) {
+        this.nudgePickedFeature(map, key, event.shiftKey, a11y);
+        return true;
+      }
+
+      if (matchesAccessibilityKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
+        this.commitPickedFeature(map);
+        return true;
+      }
+
+      if (matchesAccessibilityKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
+        this.cancelPickedFeature(map);
+        return true;
+      }
+
+      return false;
+    }
+
+    // Passive focus & activation mode
+    if (matchesAccessibilityKey(key, keybindings?.next, DEFAULT_NEXT_KEYS)) {
+      this.cycleDeclarativeFeature(map, 1);
+      return true;
+    }
+
+    if (matchesAccessibilityKey(key, keybindings?.previous, DEFAULT_PREV_KEYS)) {
+      this.cycleDeclarativeFeature(map, -1);
+      return true;
+    }
+
+    if (event.shiftKey && key === 'Enter') {
+      this.activateFocusedFeature(map, 'dblclick', event);
+      return true;
+    }
+
+    if (matchesAccessibilityKey(key, keybindings?.activate, DEFAULT_ACTIVATE_KEYS)) {
+      this.activateFocusedFeature(map, 'click', event);
+      return true;
+    }
+
+    if (matchesAccessibilityKey(key, keybindings?.move, DEFAULT_MOVE_KEYS)) {
+      this.startKeyboardMoveMode(map);
+      return true;
+    }
+
+    if (matchesAccessibilityKey(key, keybindings?.cancel, DEFAULT_CANCEL_KEYS)) {
+      if (this.focusedFeatureId) {
+        this.focusedFeatureId = null;
+        this.accessibilityCoordinator.clearOverlay(map);
+        this.accessibilityCoordinator.announce(map, 'Feature focus cleared.');
+        return true;
+      }
+      return false;
+    }
+
+    return false;
+  }
+
+  private cycleDeclarativeFeature(map: OLMap, delta: 1 | -1): void {
+    const entries = this.interactiveFeatureEntries();
+    if (entries.length === 0) {
+      this.focusedFeatureId = null;
+      this.accessibilityCoordinator.clearOverlay(map);
+      this.accessibilityCoordinator.announce(map, 'No interactive features available.');
+      return;
+    }
+
+    const currentIndex = this.focusedFeatureId
+      ? entries.findIndex((entry) => entry.id === this.focusedFeatureId)
+      : -1;
+
+    const nextIndex =
+      currentIndex < 0
+        ? delta > 0
+          ? 0
+          : entries.length - 1
+        : (currentIndex + delta + entries.length) % entries.length;
+
+    const target = entries[nextIndex];
+    this.focusedFeatureId = target.id;
+
+    const olFeature = this.getLiveOlFeature(target.id);
+    if (olFeature) {
+      this.renderFeatureOverlay(map, olFeature, false);
+    }
+
+    const label = target.provider.accessibleLabel();
+    const dragHint = target.provider.draggable()
+      ? ', draggable. Press Enter to activate or M to move.'
+      : '. Press Enter to activate.';
+    this.accessibilityCoordinator.announce(
+      map,
+      `${label}, feature ${nextIndex + 1} of ${entries.length}${dragHint}`,
+    );
+  }
+
+  private resolveFocusedEntry(
+    preferDraggable = false,
+  ): { id: string; provider: OlVectorFeatureProvider } | null {
+    const entries = this.interactiveFeatureEntries();
+    if (entries.length === 0) return null;
+
+    if (this.focusedFeatureId) {
+      const existing = entries.find((entry) => entry.id === this.focusedFeatureId);
+      if (existing) return existing;
+    }
+
+    const fallback = preferDraggable
+      ? (entries.find((entry) => entry.provider.draggable()) ?? entries[0])
+      : entries[0];
+    this.focusedFeatureId = fallback.id;
+    return fallback;
+  }
+
+  private activateFocusedFeature(
+    map: OLMap,
+    type: 'click' | 'dblclick',
+    originalEvent: KeyboardEvent,
+  ): void {
+    const entry = this.resolveFocusedEntry();
+    if (!entry) {
+      this.accessibilityCoordinator.announce(map, 'No interactive features available.');
+      return;
+    }
+
+    const olFeature = this.getLiveOlFeature(entry.id);
+    if (olFeature) {
+      this.renderFeatureOverlay(map, olFeature, false);
+    }
+
+    if (!entry.provider.hasObserver(type)) {
+      return;
+    }
+
+    const feature = olFeature
+      ? this.convertDeclarativeHit(olFeature, map)
+      : entry.provider.feature();
+    if (!feature) return;
+
+    const externalCoord =
+      computeGeometryAnchorCoordinate(feature.geometry) ?? ([0, 0] as Coordinate);
+    const geomCenter = olFeature?.getGeometry()
+      ? getGeometryViewCenter(olFeature.getGeometry()!)
+      : null;
+    const rawPixel =
+      geomCenter && typeof map.getPixelFromCoordinate === 'function'
+        ? map.getPixelFromCoordinate(geomCenter)
+        : null;
+    const pixel: Pixel =
+      rawPixel && Number.isFinite(rawPixel[0]) && Number.isFinite(rawPixel[1])
+        ? [rawPixel[0], rawPixel[1]]
+        : [0, 0];
+
+    const payload: OlFeatureEvent = {
+      feature,
+      coordinate: externalCoord,
+      pixel,
+      originalEvent,
+    };
+
+    this.zoneHelper.runInsideAngular(() => {
+      entry.provider.dispatchFeatureEvent(type, payload);
+    });
+
+    const label = entry.provider.accessibleLabel();
+    this.accessibilityCoordinator.announce(
+      map,
+      type === 'dblclick' ? `Double-clicked ${label}.` : `Activated ${label}.`,
+    );
+  }
+
+  private startKeyboardMoveMode(map: OLMap): void {
+    const entry = this.resolveFocusedEntry(true);
+    if (!entry) {
+      this.accessibilityCoordinator.announce(map, 'No interactive features available.');
+      return;
+    }
+
+    const label = entry.provider.accessibleLabel();
+    if (!entry.provider.draggable()) {
+      this.accessibilityCoordinator.announce(map, `${label} is not draggable.`);
+      return;
+    }
+
+    const olFeature = this.getLiveOlFeature(entry.id);
+    if (!olFeature) return;
+
+    this.beginMoveMode(map, entry.id, entry.provider, olFeature, true);
+  }
+
+  private beginMoveMode(
+    map: OLMap,
+    featureId: string,
+    provider: OlVectorFeatureProvider,
+    olFeature: OLFeature,
+    hadKeyboardFocus: boolean,
+  ): void {
+    const geom = olFeature.getGeometry();
+    this.pickedMoveState = {
+      featureId,
+      provider,
+      olFeature,
+      originalGeometry: geom ? geom.clone() : null,
+      hadKeyboardFocus,
+    };
+
+    this.renderFeatureOverlay(map, olFeature, true);
+
+    const feature = this.convertDeclarativeHit(olFeature, map);
+    const coordinate = computeGeometryAnchorCoordinate(feature.geometry) ?? ([0, 0] as Coordinate);
+    this.emitMoveProgress('dragstart', provider, feature, coordinate);
+
+    const label = provider.accessibleLabel();
+    this.accessibilityCoordinator.announce(
+      map,
+      `Move mode active for ${label}. Use arrow keys to nudge, Shift with arrows for larger steps, click a destination or press Enter to place, or press Escape to cancel.`,
+    );
+  }
+
+  private nudgePickedFeature(
+    map: OLMap,
+    key: string,
+    shiftKey: boolean,
+    a11y: VectorLayerAccessibilityConfig,
+  ): void {
+    const picked = this.validatePickedMoveState(map);
+    if (!picked) return;
+
+    const geom = picked.olFeature.getGeometry();
+    if (!geom) return;
+
+    const view = typeof map.getView === 'function' ? map.getView() : null;
+    const resolution = view?.getResolution?.() ?? 1;
+    const rotation = view?.getRotation?.() ?? 0;
+    const stepPx = shiftKey
+      ? (a11y.largeStepPixels ?? DEFAULT_LARGE_STEP_PIXELS)
+      : (a11y.stepPixels ?? DEFAULT_STEP_PIXELS);
+    const delta = getArrowKeyDelta(key, stepPx, resolution, rotation);
+    if (!delta) return;
+
+    this.zoneHelper.runOutsideAngular(() => {
+      geom.translate(delta[0], delta[1]);
+    });
+    this.renderFeatureOverlay(map, picked.olFeature, true);
+
+    const feature = this.convertDeclarativeHit(picked.olFeature, map);
+    const coordinate = computeGeometryAnchorCoordinate(feature.geometry) ?? ([0, 0] as Coordinate);
+    this.emitMoveProgress('drag', picked.provider, feature, coordinate);
+
+    const label = picked.provider.accessibleLabel();
+    this.accessibilityCoordinator.announce(
+      map,
+      `Moved ${label} to ${formatAnnouncementCoordinate(coordinate, this.layerProjection())}.`,
+    );
+  }
+
+  private placePickedFeatureAtCoordinate(map: OLMap, targetViewCoord: number[]): void {
+    const picked = this.validatePickedMoveState(map);
+    if (!picked || !targetViewCoord || targetViewCoord.length < 2) return;
+
+    const geom = picked.olFeature.getGeometry();
+    if (!geom) return;
+
+    const currentCenter = getGeometryViewCenter(geom);
+    if (currentCenter) {
+      const dx = targetViewCoord[0] - currentCenter[0];
+      const dy = targetViewCoord[1] - currentCenter[1];
+      this.zoneHelper.runOutsideAngular(() => {
+        geom.translate(dx, dy);
+      });
+    }
+
+    const feature = this.convertDeclarativeHit(picked.olFeature, map);
+    const coordinate =
+      computeGeometryAnchorCoordinate(feature.geometry) ??
+      this.toExternalCoordinate(targetViewCoord, map);
+
+    this.emitMoveProgress('drag', picked.provider, feature, coordinate);
+    this.finalizePickedFeature(map, picked, feature, coordinate);
+  }
+
+  private commitPickedFeature(map: OLMap): void {
+    const picked = this.validatePickedMoveState(map);
+    if (!picked) return;
+
+    const feature = this.convertDeclarativeHit(picked.olFeature, map);
+    const coordinate = computeGeometryAnchorCoordinate(feature.geometry) ?? ([0, 0] as Coordinate);
+    this.finalizePickedFeature(map, picked, feature, coordinate);
+  }
+
+  private finalizePickedFeature(
+    map: OLMap,
+    picked: PickedFeatureMoveState,
+    feature: Feature,
+    coordinate: Coordinate,
+  ): void {
+    this.pickedMoveState = null;
+
+    this.zoneHelper.runInsideAngular(() => {
+      picked.provider.commitDraggedGeometry(feature.geometry, coordinate);
+      if (picked.provider.hasObserver('dragend')) {
+        picked.provider.dispatchDragEvent('dragend', { feature, coordinate });
+      }
+    });
+
+    if (picked.hadKeyboardFocus && this.focusedFeatureId === picked.featureId) {
+      this.renderFeatureOverlay(map, picked.olFeature, false);
+    } else {
+      this.accessibilityCoordinator.clearOverlay(map);
+    }
+
+    const label = picked.provider.accessibleLabel();
+    this.accessibilityCoordinator.announce(
+      map,
+      `Placed ${label} at ${formatAnnouncementCoordinate(coordinate, this.layerProjection())}.`,
+    );
+  }
+
+  private cancelPickedFeature(map: OLMap): void {
+    const picked = this.pickedMoveState;
+    if (!picked) return;
+
+    this.pickedMoveState = null;
+
+    if (picked.originalGeometry) {
+      this.zoneHelper.runOutsideAngular(() => {
+        picked.olFeature.setGeometry(picked.originalGeometry!.clone());
+      });
+    }
+
+    if (picked.provider.hasActiveAnchor()) {
+      this.zoneHelper.runInsideAngular(() => {
+        picked.provider.setDragAnchorCoordinate(null);
+      });
+    } else {
+      picked.provider.setDragAnchorCoordinate(null);
+    }
+
+    if (picked.hadKeyboardFocus && this.focusedFeatureId === picked.featureId) {
+      this.renderFeatureOverlay(map, picked.olFeature, false);
+    } else {
+      this.accessibilityCoordinator.clearOverlay(map);
+    }
+
+    const label = picked.provider.accessibleLabel();
+    this.accessibilityCoordinator.announce(map, `Cancelled moving ${label}.`);
+  }
+
+  private validatePickedMoveState(map: OLMap): PickedFeatureMoveState | null {
+    const picked = this.pickedMoveState;
+    if (!picked) return null;
+
+    const currentProvider = this.declarativeFeatureMap().get(picked.featureId);
+    if (!currentProvider || !currentProvider.draggable()) {
+      this.pickedMoveState = null;
+      this.accessibilityCoordinator.clearOverlay(map);
+      return null;
+    }
+
+    return picked;
+  }
+
+  private emitMoveProgress(
+    type: 'dragstart' | 'drag',
+    provider: OlVectorFeatureProvider,
+    feature: Feature,
+    coordinate: Coordinate,
+  ): void {
+    const shouldEnterAngular = provider.hasObserver(type) || provider.hasActiveAnchor();
+    if (shouldEnterAngular) {
+      this.zoneHelper.runInsideAngular(() => {
+        provider.setDragAnchorCoordinate(coordinate);
+        if (provider.hasObserver(type)) {
+          provider.dispatchDragEvent(type, { feature, coordinate });
+        }
+      });
+    } else {
+      provider.setDragAnchorCoordinate(coordinate);
     }
   }
 }

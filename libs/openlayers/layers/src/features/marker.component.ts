@@ -88,4 +88,12 @@ export class OlMarkerComponent extends OlInteractiveFeatureBase {
   protected override applyDraggedGeometry(geometry: Geometry, anchorCoordinate: Coordinate): void {
     this.positionDrag.applyDraggedGeometry(geometry, anchorCoordinate);
   }
+
+  protected override getAccessibleLabelFallback(): string | undefined {
+    const labelInput = this.label();
+    if (typeof labelInput === 'string') {
+      return labelInput;
+    }
+    return labelInput?.text;
+  }
 }
