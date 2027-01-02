@@ -20,14 +20,25 @@ export function createStudioTools(
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Semantic search query over workspace documents.' },
+        q: { type: 'string', description: 'Optional alias for query.' },
+        topic: { type: 'string', description: 'Optional alias for query.' },
         topK: { type: 'number', description: 'Maximum number of matching chunks to return.' },
       },
-      required: ['query'],
     } as const,
-    execute: async ({ query, topK }) => {
-      const hits = await workspace.searchDocs(query, typeof topK === 'number' ? topK : 4);
+    execute: async ({ query, q, topic, topK }) => {
+      const resolvedQuery =
+        [query, q, topic].find((v) => typeof v === 'string' && v.trim().length > 0)?.trim() ?? '';
+      if (!resolvedQuery) {
+        const docs = workspace.docs().map((doc) => ({ id: doc.id, title: doc.title }));
+        return { query: '', count: docs.length, docs, hits: [] };
+      }
+      const hits = await workspace.searchDocs(
+        resolvedQuery,
+        typeof topK === 'number' ? topK : 4,
+        'workspace',
+      );
       return {
-        query,
+        query: resolvedQuery,
         count: hits.length,
         hits,
       };
@@ -103,12 +114,20 @@ export function createStudioTools(
       properties: {
         query: { type: 'string', description: 'Task ID or partial title to toggle.' },
       },
-      required: ['query'],
     } as const,
     execute: ({ query }) => {
-      const result = workspace.toggleTaskByQuery(query);
+      const resolvedQuery = typeof query === 'string' ? query.trim() : '';
+      if (!resolvedQuery) {
+        const availableTasks = workspace.lists().flatMap((l) => l.items.map((i) => i.title));
+        return {
+          toggled: false,
+          error: 'No task query provided.',
+          availableTasks,
+        };
+      }
+      const result = workspace.toggleTaskByQuery(resolvedQuery);
       if (!result) {
-        return { toggled: false, error: `No task matched "${query}".` };
+        return { toggled: false, error: `No task matched "${resolvedQuery}".` };
       }
       return { toggled: true, ...result };
     },
@@ -163,15 +182,50 @@ export function createStudioTools(
     },
   });
 
+  const searchAngularHelpersDocs = defineAiTool({
+    name: 'search_angular_helpers_docs',
+    description:
+      'Search official Angular Helpers package documentation and return grounded /docs/* route citations.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Question or API keywords (e.g. RAG, injectChatThreads, OpenLayers).',
+        },
+        q: { type: 'string', description: 'Optional alias for query.' },
+        topic: { type: 'string', description: 'Optional alias for query.' },
+        topK: { type: 'number', description: 'Maximum number of matching doc chunks to return.' },
+      },
+    } as const,
+    execute: async ({ query, q, topic, topK }) => {
+      const resolvedQuery =
+        [query, q, topic].find((v) => typeof v === 'string' && v.trim().length > 0)?.trim() ||
+        'angular helpers';
+      const hits = await workspace.searchDocs(
+        resolvedQuery,
+        typeof topK === 'number' ? topK : 4,
+        'angular-helpers-docs',
+      );
+      return {
+        query: resolvedQuery,
+        count: hits.length,
+        matches: hits.map((hit) => `${hit.title} (${hit.route ?? '/docs'}): ${hit.snippet}`),
+        hits,
+      };
+    },
+  });
+
   const addMapPin = defineAiTool({
     name: 'add_map_pin',
-    description: 'Add a pin to the OpenLayers Field Map and focus the map pane on it.',
+    description:
+      'Add a pin to the OpenLayers Field Map using explicit EPSG:4326 lon/lat coordinates. Note: no geocoder is available, so city names alone cannot be resolved.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'Pin label.' },
-        lon: { type: 'number', description: 'Longitude in EPSG:4326.' },
-        lat: { type: 'number', description: 'Latitude in EPSG:4326.' },
+        lon: { type: 'number', description: 'Explicit longitude in EPSG:4326.' },
+        lat: { type: 'number', description: 'Explicit latitude in EPSG:4326.' },
         category: {
           type: 'string',
           enum: ['site', 'incident', 'note'],
@@ -179,9 +233,23 @@ export function createStudioTools(
         },
         notes: { type: 'string', description: 'Optional context notes.' },
       },
-      required: ['title', 'lon', 'lat'],
+      required: ['title'],
     } as const,
     execute: ({ title, lon, lat, category, notes }) => {
+      const hasValidCoords =
+        typeof lon === 'number' &&
+        typeof lat === 'number' &&
+        Number.isFinite(lon) &&
+        Number.isFinite(lat);
+      const isDummyFallback = (lon === 0 && lat === 0) || (lon === 3 && lat === 3);
+      if (!hasValidCoords || isDummyFallback) {
+        return {
+          added: false,
+          limitation:
+            'No geocoder is configured in this browser-only workspace, so I cannot resolve city names to exact coordinates. Click directly on the Field Map to prefill coordinates or provide explicit lon/lat values.',
+        };
+      }
+
       const normalizedCategory: StudioMapPinCategory =
         category === 'site' || category === 'incident' ? category : 'note';
       const pin = workspace.addMapPin({
@@ -204,12 +272,19 @@ export function createStudioTools(
       properties: {
         query: { type: 'string', description: 'Pin ID or partial title.' },
       },
-      required: ['query'],
     } as const,
     execute: ({ query }) => {
-      const pin = workspace.focusMapPin(query);
+      const resolvedQuery = typeof query === 'string' ? query.trim() : '';
+      if (!resolvedQuery) {
+        return {
+          focused: false,
+          error: 'No pin query provided.',
+          availablePins: workspace.pins().map((p) => p.title),
+        };
+      }
+      const pin = workspace.focusMapPin(resolvedQuery);
       if (!pin) {
-        return { focused: false, error: `No map pin matched "${query}".` };
+        return { focused: false, error: `No map pin matched "${resolvedQuery}".` };
       }
       workspace.openItem('map', STUDIO_MAP_ITEM_ID);
       return { focused: true, pin };
@@ -232,6 +307,7 @@ export function createStudioTools(
   });
 
   return [
+    searchAngularHelpersDocs,
     searchWorkspaceDocs,
     createDocument,
     addTaskItem,

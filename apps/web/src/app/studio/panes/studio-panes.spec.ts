@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideAiDemo } from '../../demo/ai/ai-demo-fallback.provider';
 import { STUDIO_STORAGE_KEY, StudioWorkspaceService } from '../studio-workspace.service';
 import { StudioAiPaneComponent } from './studio-ai-pane.component';
+import { StudioAiThreadComponent } from './studio-ai-thread.component';
 import { StudioDocPaneComponent } from './studio-doc-pane.component';
 import { StudioFormPaneComponent } from './studio-form-pane.component';
 import { StudioListPaneComponent } from './studio-list-pane.component';
@@ -181,8 +182,24 @@ describe('AI Studio panes', () => {
     expect(cmp.savedNotice()).toContain('Saved');
   });
 
-  it('StudioAiPaneComponent submits drafts, clears conversation, and formats errors', async () => {
+  it('StudioAiPaneComponent creates, switches, and deletes chat threads', () => {
     const fixture = TestBed.createComponent(StudioAiPaneComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.workspace.chatThreads().length).toBe(1);
+    cmp.createThread();
+    fixture.detectChanges();
+    expect(cmp.workspace.chatThreads().length).toBe(2);
+
+    const createdId = cmp.workspace.activeChatThreadId();
+    cmp.deleteThread(createdId);
+    fixture.detectChanges();
+    expect(cmp.workspace.chatThreads().length).toBe(1);
+  });
+
+  it('StudioAiThreadComponent submits drafts, clears conversation, and shows simulated-mode banner', async () => {
+    const fixture = TestBed.createComponent(StudioAiThreadComponent);
     fixture.detectChanges();
     const cmp = fixture.componentInstance;
 
@@ -202,17 +219,52 @@ describe('AI Studio panes', () => {
     ).not.toBeNull();
   });
 
-  it('StudioAiPaneComponent returns a simulated reply in non-Chrome browsers via provideAiDemo', async () => {
-    const fixture = TestBed.createComponent(StudioAiPaneComponent);
+  it('StudioAiThreadComponent returns a simulated reply in non-Chrome browsers via provideAiDemo', async () => {
+    const fixture = TestBed.createComponent(StudioAiThreadComponent);
     fixture.detectChanges();
     const cmp = fixture.componentInstance;
 
-    await cmp.runPrompt('Search workspace docs for architecture');
+    await cmp.runPrompt('Search Angular Helpers docs for RAG');
     fixture.detectChanges();
 
     const assistantMessages = cmp.agent
       .messages()
       .filter((m) => m.role === 'assistant' && m.content.trim().length > 0);
     expect(assistantMessages.length).toBeGreaterThan(0);
+  });
+
+  it('StudioAiThreadComponent unpins sticky scroll when scrolled up and re-pins via scrollToBottom', () => {
+    const fixture = TestBed.createComponent(StudioAiThreadComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    const feed = fixture.nativeElement.querySelector('[aria-live="polite"]') as HTMLElement;
+    Object.defineProperty(feed, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 300 });
+    Object.defineProperty(feed, 'scrollTop', { configurable: true, writable: true, value: 200 });
+
+    cmp.onFeedScroll();
+    expect(cmp.isPinnedToBottom()).toBe(false);
+
+    feed.scrollTop = 690;
+    cmp.onFeedScroll();
+    expect(cmp.isPinnedToBottom()).toBe(true);
+
+    feed.scrollTop = 100;
+    cmp.onFeedScroll();
+    expect(cmp.isPinnedToBottom()).toBe(false);
+    cmp.scrollToBottom();
+    expect(cmp.isPinnedToBottom()).toBe(true);
+  });
+
+  it('StudioAiThreadComponent renders formatted Markdown and strips script tags', () => {
+    const fixture = TestBed.createComponent(StudioAiThreadComponent);
+    fixture.detectChanges();
+    const html = fixture.componentInstance.renderMarkdown(
+      '**Bold** and `code` <script>alert(1)</script>',
+    );
+    expect(html).toContain('<strong>Bold</strong>');
+    expect(html).toContain('<code>code</code>');
+    expect(html).not.toContain('<script');
   });
 });
