@@ -108,4 +108,100 @@ describe('AiPersistenceChatWidgetComponent', () => {
 
     fixture.destroy();
   });
+
+  it('toggles tabindex, role="region", and aria-label on scrollable containers based on overflow', () => {
+    const observedCallbacks = new Map<Element, ResizeObserverCallback>();
+    const originalResizeObserver = globalThis.ResizeObserver;
+
+    class MockResizeObserver {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        observedCallbacks.set(target, this.cb);
+      }
+      unobserve(target: Element): void {
+        observedCallbacks.delete(target);
+      }
+      disconnect(): void {
+        observedCallbacks.clear();
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+
+    try {
+      TestBed.configureTestingModule({
+        imports: [AiPersistenceChatWidgetComponent],
+        providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+      });
+
+      const fixture = TestBed.createComponent(AiPersistenceChatWidgetComponent);
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const containers = [
+        {
+          el: host.querySelector<HTMLElement>('[data-testid="ai-persist-messages"]')!,
+          expectedLabel: 'Persisted conversation messages',
+        },
+        {
+          el: host.querySelector<HTMLElement>('[data-testid="ai-persist-thread-list"]')!,
+          expectedLabel: 'Persisted chat thread directory',
+        },
+      ];
+
+      const controllers = containers.map(({ el, expectedLabel }) => {
+        expect(el).toBeTruthy();
+        let scrollHeight = 120;
+        Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 });
+        Object.defineProperty(el, 'scrollHeight', {
+          configurable: true,
+          get: () => scrollHeight,
+        });
+        Object.defineProperty(el, 'clientWidth', { configurable: true, value: 400 });
+        Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 400 });
+        el.style.overflowY = 'auto';
+        el.style.overflowX = 'hidden';
+
+        return {
+          el,
+          expectedLabel,
+          setOverflow(overflowing: boolean): void {
+            scrollHeight = overflowing ? 600 : 120;
+            const cb = observedCallbacks.get(el);
+            expect(cb).toBeDefined();
+            cb?.([{ target: el } as ResizeObserverEntry], {} as ResizeObserver);
+            fixture.detectChanges();
+          },
+        };
+      });
+
+      // Non-overflowing containers must omit tabindex, role, and aria-label (never label a roleless div)
+      for (const ctrl of controllers) {
+        ctrl.setOverflow(false);
+        expect(ctrl.el.getAttribute('tabindex')).toBeNull();
+        expect(ctrl.el.getAttribute('role')).toBeNull();
+        expect(ctrl.el.getAttribute('aria-label')).toBeNull();
+      }
+
+      // Overflowing containers receive tabindex="0", role="region", and expected aria-label
+      for (const ctrl of controllers) {
+        ctrl.setOverflow(true);
+        expect(ctrl.el.getAttribute('tabindex')).toBe('0');
+        expect(ctrl.el.getAttribute('role')).toBe('region');
+        expect(ctrl.el.getAttribute('aria-label')).toBe(ctrl.expectedLabel);
+      }
+
+      // Returning below overflow threshold removes region attributes
+      for (const ctrl of controllers) {
+        ctrl.setOverflow(false);
+        expect(ctrl.el.getAttribute('tabindex')).toBeNull();
+        expect(ctrl.el.getAttribute('role')).toBeNull();
+        expect(ctrl.el.getAttribute('aria-label')).toBeNull();
+      }
+
+      fixture.destroy();
+    } finally {
+      vi.stubGlobal('ResizeObserver', originalResizeObserver);
+    }
+  });
 });
