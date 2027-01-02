@@ -274,7 +274,7 @@ describe('CI change-detection classification', () => {
       run_full: false,
       run_packages: true,
       run_web: false,
-      run_docs: false,
+      run_docs: true,
     });
 
     const fallbackOutputs = await detectCiChanges({
