@@ -124,6 +124,9 @@ node scripts/verify-angular-lts.mjs --angular 22
 # 3. Snippet compilation and strict npm latest parity (snippets-and-npm-parity)
 pnpm run verify:snippets
 pnpm run verify:npm-parity -- --strict-network
+
+# 4. Verify live npm-release GitHub Environment deployment branch policy (verify-release-env)
+GITHUB_TOKEN="$(gh auth token)" node scripts/verify-npm-release-env.mjs
 ```
 
 Prerequisites and notes:
@@ -173,6 +176,9 @@ gh api repos/Gaspar1992/angular-helpers/environments/npm-release \
   --jq '{name, protection_rules, deployment_branch_policy}'
 gh api repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
   --jq '{total_count, branch_policies: [.branch_policies[] | {name, type}]}'
+
+# Automated fail-closed verification (same script run by verify-release-env in release.yml and exhaustive-checks.yml)
+GITHUB_TOKEN="$(gh auth token)" node scripts/verify-npm-release-env.mjs
 ```
 
 <!-- nx configuration start-->
