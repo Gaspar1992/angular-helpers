@@ -6,23 +6,48 @@ export const TESTING_SERVICES: ServiceDoc[] = [
     name: 'render',
     symbolKind: 'function',
     description:
-      'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',
+      'Lightweight, intuitive component and template rendering utility for modern Angular unit tests. Supports standalone components, standalone template strings (`render(template, options)`), signals, inputs, outputs, `@defer` block controls, and custom providers without verbose TestBed boilerplate.',
     scope: 'provided',
     importPath: '@angular-helpers/testing',
     requiresSecureContext: false,
     browserSupport: 'Test environment (Vitest / Jest / Playwright)',
     category: 'testing',
     notes: [
-      'Automatically mounts standalone components into a managed test host.',
+      'Automatically mounts standalone components into a managed test host, or compiles a standalone template string via render(template, options) for testing directives, pipes, and host bindings.',
       'Supports setting input signals directly and intercepting output events.',
       'Supports componentProviders, importOverrides (for swapping standalone child imports with MockComponent), and childComponentOverrides across both direct and dynamic host template rendering paths.',
+      'Supports Angular @defer block testing via deferBlockBehavior (Manual or Playthrough), initial deferBlockStates, and result.renderDeferBlock(state, deferBlockIndex?).',
       'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), PlaceholderText, DisplayValue, AltText, and Title, with Matcher functions, MatcherOptions/SelectorMatcherOptions, strict single-element assertions, within(container) for scoped queries, and screen for lazy document.body queries.',
       'Supports global query configuration via configure() and getConfig() (testIdAttribute, defaultIgnore, getElementError) and customizable text normalization via getDefaultNormalizer().',
       'Exposes debug(element?, maxLength?) and prettyDOM() for formatted DOM inspection, and appends container snapshots to failing getBy*/getAllBy* errors.',
-      'Includes a pre-bound user helper (and standalone createUserEvent()) for realistic click, dblClick, tripleClick, pointer, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
+      'Includes a pre-bound user helper (and standalone createUserEvent() / userEventOptions) for realistic click, dblClick, tripleClick, pointer, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
       'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 20–22).',
     ],
     methods: [
+      {
+        name: 'render',
+        signature:
+          'render<T>(componentType: Type<T>, options?: { imports?: (Type<unknown> | readonly unknown[])[]; providers?: (Provider | EnvironmentProviders)[]; componentProviders?: Provider[]; childComponentOverrides?: ComponentOverride[]; importOverrides?: ImportOverride | ImportOverride[]; inputs?: ComponentInputs<T>; outputs?: ComponentOutputs<T>; hostProperties?: Record<string, unknown>; detectInitialChanges?: boolean; template?: string; deferBlockBehavior?: DeferBlockBehavior; deferBlockStates?: DeferBlockState | DeferBlockState[]; userEventOptions?: UserEventOptions }): Promise<RenderResult<T>>',
+        description:
+          'Renders a standalone Angular component with RenderOptions (inputs, outputs, providers, overrides, host template, @defer controls, and userEventOptions).',
+        returns: 'Promise<RenderResult<T>>',
+      },
+      {
+        name: 'render (template)',
+        signature:
+          'render<T = Record<string, unknown>>(template: string, options?: { imports?: (Type<unknown> | readonly unknown[])[]; providers?: (Provider | EnvironmentProviders)[]; childComponentOverrides?: ComponentOverride[]; hostProperties?: Partial<T>; detectInitialChanges?: boolean; deferBlockBehavior?: DeferBlockBehavior; deferBlockStates?: DeferBlockState | DeferBlockState[]; userEventOptions?: UserEventOptions }): Promise<RenderResult<T>>',
+        description:
+          'Renders a standalone template string inside a dynamically generated host component with RenderTemplateOptions (ideal for testing directives, pipes, and @defer blocks).',
+        returns: 'Promise<RenderResult<T>>',
+      },
+      {
+        name: 'renderDeferBlock',
+        signature:
+          'renderDeferBlock(state: DeferBlockState, deferBlockIndex?: number): Promise<void>',
+        description:
+          'Transitions the @defer block at deferBlockIndex (default 0) to the requested DeferBlockState, triggers change detection, and awaits stability.',
+        returns: 'Promise<void>',
+      },
       {
         name: 'screen',
         signature: 'screen: Screen',
@@ -89,26 +114,29 @@ export const TESTING_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import type { Type } from '@angular/core';
+import { DeferBlockBehavior, DeferBlockState } from '@angular/core/testing';
 import { expect, it } from 'vitest';
 import { render, waitFor } from '@angular-helpers/testing';
 
 // Component under test (e.g. imported from './user-card.component')
 declare const UserCardComponent: Type<unknown>;
 
-it('renders user name, handles element events, and awaits async updates', async () => {
-  const { getByText, getByRole, queryByTestId, findByText, click } = await render(
-    UserCardComponent,
+it('renders a template string and controls @defer blocks', async () => {
+  const { getByText, renderDeferBlock } = await render(
+    '<app-user-card [name]="userName" />',
     {
-      inputs: { name: 'Alice', role: 'Admin' },
+      imports: [UserCardComponent],
+      hostProperties: { userName: 'Alice' },
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      deferBlockStates: DeferBlockState.Placeholder,
     },
   );
 
   expect(getByText('Alice')).toBeDefined();
-  expect(queryByTestId('error-banner')).toBeNull();
+  expect(getByText('Loading details...')).toBeDefined();
 
-  click(getByRole('button', { name: 'Refresh' }));
-  await waitFor(() => expect(queryByTestId('status')).toBeTruthy());
-  expect(await findByText('Up to date')).toBeDefined();
+  await renderDeferBlock(DeferBlockState.Complete);
+  await waitFor(() => expect(getByText('Details loaded')).toBeDefined());
 });`,
   },
   {

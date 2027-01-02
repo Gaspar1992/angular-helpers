@@ -7,7 +7,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/testing/render',
     description:
-      'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',
+      'Lightweight, intuitive component and template rendering utility for modern Angular unit tests. Supports standalone components, standalone template strings (render(template, options)), signals, inputs, outputs, @defer block controls, and custom providers without verbose TestBed boilerplate.',
     fnName: null,
     apiName: null,
     ssrSupport: null,

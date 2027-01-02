@@ -150,7 +150,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/history-signal',
     description:
-      'Wraps a WritableSignal<T> with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
+      'Wraps a WritableSignal<T> with bounded local undo and redo history stacks without external CRDT dependencies. Supports snapshot cloning, pause/resume tracking, manual commits, and nested atomic batches.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -324,9 +324,31 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/form-error-summary-signal',
+    description:
+      'Collects structured, WCAG 2.2-ready validation error summaries from an Angular Reactive Forms AbstractControl, FormGroup, or FormArray into a FormErrorSummarySignal bundle with SSR-safe focus helpers.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/unsaved-changes-guard',
+    description:
+      'Tracks unsaved changes from an AbstractControl, Signal<boolean>, or predicate function, wires an SSR-safe beforeunload listener, and pairs with createUnsavedChangesCanDeactivateGuard for Angular Router route protection.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/inject-params',
     description:
-      'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, synchronous transform, and defaultValue fallback.',
+      'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, RouteScope hierarchy traversal (scope), synchronous transform, and defaultValue fallback.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -348,7 +370,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/inject-route-data',
     description:
-      'Reads resolved and static route data from ActivatedRoute.data as a readonly Angular Signal, with optional key lookup, transform, and defaultValue.',
+      'Reads resolved and static route data from ActivatedRoute.data as a readonly Angular Signal, with optional key lookup, RouteScope hierarchy traversal (scope), transform, and defaultValue.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -371,6 +393,50 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/core/inject-navigation-end',
     description:
       'Exposes the latest NavigationEnd event from Angular Router.events as a readonly Signal<NavigationEnd | null>.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-navigation-state',
+    description:
+      'Tracks Angular Router.events across NavigationStart, NavigationEnd, NavigationCancel, NavigationError, and NavigationSkipped as a structured NavigationState of readonly signals.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-route-title',
+    description:
+      'Reads the resolved route title from ActivatedRoute.title as a readonly Angular Signal, with optional synchronous transform and defaultValue fallback.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-is-active-route',
+    description:
+      'Reactively tracks whether a static or signal-driven route target (URL string, command array, or UrlTree) matches the active Angular Router URL as a readonly Signal<boolean>.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-breadcrumbs',
+    description:
+      'Derives an ordered readonly Signal<readonly BreadcrumbItem[]> trail from the active Angular Router primary route chain using route data, title fallback, or a custom labelResolver.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',

@@ -165,7 +165,8 @@ function isExcludedInternalOrFixture(
     symbolName !== 'provideMockRouter' &&
     symbolName !== 'provideMockActivatedRoute' &&
     symbolName !== 'provideMockHttp' &&
-    symbolName !== 'providePermissionGuardConfig'
+    symbolName !== 'providePermissionGuardConfig' &&
+    symbolName !== 'withProjections'
   ) {
     return true;
   }
@@ -1219,9 +1220,9 @@ function getAstInputOutputNames(classSym: ts.Symbol): {
             : null;
         if (!memberName) continue;
         const initText = member.initializer.getText();
-        if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
+        if (/^(?:input|model)(?:\.required)?\s*(?:<|\()/.test(initText)) {
           inputs.add(memberName);
-        } else if (/^output\s*(?:<|\()/.test(initText)) {
+        } else if (/^output(?:FromObservable)?\s*(?:<|\()/.test(initText)) {
           outputs.add(memberName);
         }
       }
@@ -1554,6 +1555,12 @@ const componentInputChecks: Array<{
   },
   {
     pkg: 'openlayers',
+    docId: 'map',
+    className: 'OlMapComponent',
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+  },
+  {
+    pkg: 'openlayers',
     docId: 'marker',
     className: 'OlMarkerComponent',
     file: 'apps/web/src/app/docs/data/openlayers.data.ts',
@@ -1680,6 +1687,13 @@ const TRACKED_TYPE_MEMBERS: readonly TrackedTypeMemberSpec[] = [
   { pkg: 'storage', typeName: 'StorageTransport', docId: 'storage-transport' },
   { pkg: 'yjs', typeName: 'YjsUndoRef', docId: 'inject-yjs-undo-manager' },
   { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'session-idle' },
+  { pkg: 'core', typeName: 'HistorySignal', docId: 'history-signal' },
+  { pkg: 'core', typeName: 'HistorySignalOptions', docId: 'history-signal' },
+  { pkg: 'core', typeName: 'NavigationState', docId: 'inject-navigation-state' },
+  { pkg: 'core', typeName: 'RouteScopeOptions', docId: 'inject-params' },
+  { pkg: 'core', typeName: 'RouteScopeOptions', docId: 'inject-route-data' },
+  { pkg: 'testing', typeName: 'RenderOptions', docId: 'render' },
+  { pkg: 'testing', typeName: 'RenderTemplateOptions', docId: 'render' },
 ];
 
 const memberCoverage = checkTypeMemberCoverage({

@@ -1,4 +1,42 @@
-import type { ServiceDoc } from '../models/doc-meta.model';
+import type { OutputDoc, ServiceDoc } from '../models/doc-meta.model';
+
+const DECLARATIVE_FEATURE_OUTPUTS: OutputDoc[] = [
+  {
+    name: 'featureClick',
+    type: 'OlFeatureEvent',
+    description: 'Emitted when the declarative feature is clicked on the map',
+  },
+  {
+    name: 'featureDblClick',
+    type: 'OlFeatureEvent',
+    description: 'Emitted when the declarative feature is double-clicked on the map',
+  },
+  {
+    name: 'pointerEnter',
+    type: 'OlFeatureEvent',
+    description: 'Emitted when the pointer enters the declarative feature',
+  },
+  {
+    name: 'pointerLeave',
+    type: 'OlFeatureEvent',
+    description: 'Emitted when the pointer leaves the declarative feature',
+  },
+  {
+    name: 'dragStart',
+    type: 'OlFeatureDragEvent',
+    description: 'Emitted when dragging starts on a draggable feature',
+  },
+  {
+    name: 'drag',
+    type: 'OlFeatureDragEvent',
+    description: 'Emitted while a draggable feature is being dragged',
+  },
+  {
+    name: 'dragEnd',
+    type: 'OlFeatureDragEvent',
+    description: 'Emitted when dragging finishes on a draggable feature',
+  },
+];
 
 export const OPENLAYERS_SERVICES: ServiceDoc[] = [
   {
@@ -43,12 +81,96 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
         defaultValue: 'EPSG:3857',
         description: 'Projection code for the map view',
       },
+      {
+        name: 'coordinateProjection',
+        type: 'string',
+        defaultValue: 'EPSG:4326',
+        description: 'Coordinate projection used for inputs, outputs, and bounds',
+      },
+      {
+        name: 'minZoom',
+        type: 'number | undefined',
+        defaultValue: 'undefined',
+        description: 'Minimum allowed zoom level for the map view',
+      },
+      {
+        name: 'maxZoom',
+        type: 'number | undefined',
+        defaultValue: 'undefined',
+        description: 'Maximum allowed zoom level for the map view',
+      },
+      {
+        name: 'extent',
+        type: 'Extent | undefined',
+        defaultValue: 'undefined',
+        description: 'Constraining extent for panning the map view',
+      },
+      {
+        name: 'bounds',
+        type: 'Extent | undefined',
+        defaultValue: 'undefined',
+        description:
+          'Reactive viewport bounding box [minX, minY, maxX, maxY] in coordinateProjection',
+      },
+      {
+        name: 'boundsOptions',
+        type: 'FitOptions | undefined',
+        defaultValue: 'undefined',
+        description: 'FitOptions (padding, maxZoom, duration) applied when fitting reactive bounds',
+      },
+      {
+        name: 'enableRotation',
+        type: 'boolean',
+        defaultValue: 'true',
+        description: 'Whether map view rotation is enabled',
+      },
+      {
+        name: 'useRootService',
+        type: "boolean | 'auto'",
+        defaultValue: "'auto'",
+        description: 'Controls whether the map synchronizes with an ancestor OlMapService instance',
+      },
+      {
+        name: 'ariaLabel',
+        type: 'string',
+        defaultValue: "'Interactive map'",
+        description: 'Accessible label for the map region when ariaLabelledBy is not provided',
+      },
+      {
+        name: 'ariaLabelledBy',
+        type: 'string | null',
+        defaultValue: 'null',
+        description: 'Optional element id that labels the map region',
+      },
+      {
+        name: 'keyboardHint',
+        type: 'string',
+        defaultValue:
+          "'Use arrow or bracket keys to navigate active map interactions, Enter or Space to activate, and Escape to cancel.'",
+        description: 'Screen-reader keyboard navigation instructions associated with the map',
+      },
     ],
     outputs: [
+      {
+        name: 'mapReady',
+        type: 'OLMap',
+        description: 'Emitted once the OpenLayers Map instance has initialized',
+      },
       {
         name: 'viewChange',
         type: 'ViewState',
         description: 'Emitted when the view changes (center, zoom, or rotation)',
+      },
+      {
+        name: 'moveEnd',
+        type: 'ViewState',
+        description: 'Emitted when map movement completes',
+      },
+      {
+        name: 'boundsChange',
+        type: 'Extent',
+        description:
+          'Emitted with the visible viewport extent in coordinateProjection after movement',
       },
       {
         name: 'mapClick',
@@ -60,8 +182,32 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
         type: 'MapClickEvent',
         description: 'Emitted when the map is double-clicked',
       },
+      {
+        name: 'pointerMove',
+        type: 'MapPointerEvent',
+        description: 'Emitted when the pointer moves across the map viewport',
+      },
+      {
+        name: 'contextMenu',
+        type: 'MapPointerEvent',
+        description: 'Emitted on right-click / contextmenu events over the map viewport',
+      },
     ],
-    methods: [],
+    methods: [
+      {
+        name: 'fitBounds',
+        signature: 'fitBounds(bounds: Extent, options?: FitOptions): void',
+        description: 'Fits the map view to the given bounding box in coordinateProjection.',
+        returns: 'void',
+      },
+      {
+        name: 'getBounds',
+        signature: 'getBounds(): Extent | null',
+        description:
+          'Returns the currently visible viewport extent in coordinateProjection, or null if unavailable.',
+        returns: 'Extent | null',
+      },
+    ],
     example: `import { Component } from '@angular/core';
 import { OlMapComponent } from '@angular-helpers/openlayers/core';
 import { OlTileLayerComponent } from '@angular-helpers/openlayers/layers';
@@ -425,7 +571,7 @@ export class MapComponent {
           "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
-    outputs: [],
+    outputs: DECLARATIVE_FEATURE_OUTPUTS,
     methods: [],
     example: `import { Component } from '@angular/core';
 import { OlMapComponent } from '@angular-helpers/openlayers/core';
@@ -502,7 +648,7 @@ export class MarkerMapComponent {}`,
           "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
-    outputs: [],
+    outputs: DECLARATIVE_FEATURE_OUTPUTS,
     methods: [],
     example: `import { Component } from '@angular/core';
 import { OlMapComponent, type Coordinate, type Style } from '@angular-helpers/openlayers/core';
@@ -586,7 +732,7 @@ export class RouteMapComponent {
           "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
-    outputs: [],
+    outputs: DECLARATIVE_FEATURE_OUTPUTS,
     methods: [],
     example: `import { Component } from '@angular/core';
 import { OlMapComponent, type Coordinate, type Style } from '@angular-helpers/openlayers/core';
@@ -680,7 +826,7 @@ export class ZoneMapComponent {
           "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
-    outputs: [],
+    outputs: DECLARATIVE_FEATURE_OUTPUTS,
     methods: [],
     example: `import { Component } from '@angular/core';
 import { OlMapComponent, type Style } from '@angular-helpers/openlayers/core';
@@ -2037,5 +2183,51 @@ export class CustomMapPluginComponent {
     );
   }
 }`,
+  },
+  {
+    id: 'with-projections',
+    name: 'withProjections',
+    symbolKind: 'function',
+    description:
+      'Composable OpenLayers feature factory from `@angular-helpers/openlayers/core` that registers custom `proj4` coordinate projections and optional projection extents during Angular environment initialization.',
+    scope: 'provided',
+    importPath: '@angular-helpers/openlayers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR',
+    category: 'ol-core',
+    ssrSupport: 'ssr-safe',
+    related: ['map', 'geometry', 'on-map-ready'],
+    notes: [
+      'Pass to provideOpenLayers(withProjections(proj4, definitions)) in your application providers.',
+      'Accepts the proj4 instance explicitly to avoid bundling proj4 unless custom projections are used.',
+      'Registers each Proj4Definition via proj4.defs(code, def), calls ol/proj/proj4 register(proj4), and applies optional projection extents.',
+    ],
+    methods: [
+      {
+        name: 'withProjections',
+        signature:
+          "withProjections(proj4: unknown, definitions: Proj4Definition[]): OlFeature<'projections'>",
+        description:
+          'Creates an OlFeature that registers custom proj4 projection definitions and optional extents at environment initialization.',
+        returns: "OlFeature<'projections'>",
+      },
+    ],
+    example: `import type { ApplicationConfig } from '@angular/core';
+import proj4 from 'proj4';
+import { provideOpenLayers, withProjections } from '@angular-helpers/openlayers/core';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideOpenLayers(
+      withProjections(proj4, [
+        {
+          code: 'EPSG:25830',
+          def: '+proj=utm +zone=30 +ellps=GRS80 +units=m +no_defs',
+          extent: [-729785.76, 3715125.82, 940928.05, 9518470.32],
+        },
+      ]),
+    ),
+  ],
+};`,
   },
 ];

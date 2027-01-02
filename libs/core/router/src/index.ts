@@ -41,7 +41,7 @@ export {
   type InjectRouteTitleTransformDefaultOptions,
   type InjectRouteTitleTransformOptions,
 } from './inject-route-title';
-export type { RouteScope } from './router-signal.internal';
+export type { RouteScope, RouteScopeOptions } from './router-signal.internal';
 export {
   injectIsActiveRoute,
   type ActiveRouteTarget,

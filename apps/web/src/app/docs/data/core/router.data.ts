@@ -6,7 +6,7 @@ export const CORE_ROUTER_SERVICES: ServiceDoc[] = [
     name: 'injectParams',
     symbolKind: 'function',
     description:
-      'Reads route parameters from `ActivatedRoute.params` as a readonly Angular `Signal`, with optional single-key extraction, synchronous `transform`, and `defaultValue` fallback.',
+      'Reads route parameters from `ActivatedRoute.params` as a readonly Angular `Signal`, with optional single-key extraction, `RouteScope` hierarchy traversal (`scope`), synchronous `transform`, and `defaultValue` fallback.',
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -17,6 +17,7 @@ export const CORE_ROUTER_SERVICES: ServiceDoc[] = [
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously from ActivatedRoute.snapshot.params and updates reactively on ActivatedRoute.params emissions.',
+      'Supports scope: RouteScope ("self" | "ancestors" | "descendants" | "all") via RouteScopeOptions to merge parameters across parent or child routes.',
       'SSR safe: falls back to defaultValue (or undefined / empty Params) when ActivatedRoute is absent.',
       'Automatically unsubscribes via DestroyRef on teardown.',
     ],
@@ -24,9 +25,9 @@ export const CORE_ROUTER_SERVICES: ServiceDoc[] = [
       {
         name: 'injectParams',
         signature:
-          'injectParams<T>(key?: string, options?: { transform?: (value: string) => T; defaultValue?: T; injector?: Injector }): Signal<T | string | Params | undefined>',
+          'injectParams<T>(key?: string, options?: { scope?: RouteScope; transform?: (value: string) => T; defaultValue?: T; injector?: Injector }): Signal<T | string | Params | undefined>',
         description:
-          'Returns a readonly Signal for all route params or a single keyed parameter with optional transform and defaultValue.',
+          'Returns a readonly Signal for all route params or a single keyed parameter with optional RouteScope, transform, and defaultValue.',
         returns: 'Signal<T | string | Params | undefined>',
       },
     ],
@@ -86,7 +87,7 @@ export class CatalogComponent {
     name: 'injectRouteData',
     symbolKind: 'function',
     description:
-      'Reads resolved and static route `data` from `ActivatedRoute.data` as a readonly Angular `Signal`, with optional key lookup, `transform`, and `defaultValue`.',
+      'Reads resolved and static route `data` from `ActivatedRoute.data` as a readonly Angular `Signal`, with optional key lookup, `RouteScope` hierarchy traversal (`scope`), `transform`, and `defaultValue`.',
     scope: 'provided',
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
@@ -97,15 +98,16 @@ export class CatalogComponent {
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes from ActivatedRoute.snapshot.data and stays synchronized with route resolvers.',
+      'Supports scope: RouteScope ("self" | "ancestors" | "descendants" | "all") via RouteScopeOptions to read merged route data across parent or child routes.',
       'SSR safe: gracefully falls back to defaultValue when ActivatedRoute is absent.',
     ],
     methods: [
       {
         name: 'injectRouteData',
         signature:
-          'injectRouteData<T>(key?: string, options?: { transform?: (value: unknown) => T; defaultValue?: T; injector?: Injector }): Signal<T | Data | undefined>',
+          'injectRouteData<T>(key?: string, options?: { scope?: RouteScope; transform?: (value: unknown) => T; defaultValue?: T; injector?: Injector }): Signal<T | Data | undefined>',
         description:
-          'Returns a readonly Signal for the entire route data object or a single keyed entry.',
+          'Returns a readonly Signal for the entire route data object or a single keyed entry with optional RouteScope.',
         returns: 'Signal<T | Data | undefined>',
       },
     ],
@@ -197,6 +199,233 @@ import { injectNavigationEnd } from '@angular-helpers/core/router';
 export class BreadcrumbComponent {
   readonly lastNav = injectNavigationEnd();
   readonly currentUrl = computed(() => this.lastNav()?.urlAfterRedirects ?? '/');
+}`,
+  },
+  {
+    id: 'inject-navigation-state',
+    name: 'injectNavigationState',
+    symbolKind: 'function',
+    description:
+      'Tracks Angular `Router.events` across `NavigationStart`, `NavigationEnd`, `NavigationCancel`, `NavigationError`, and `NavigationSkipped` as a structured `NavigationState` of readonly signals.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-navigation-end', 'inject-route-title', 'inject-is-active-route'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Designed for zoneless components and WCAG 2.2 accessibility bindings such as [attr.aria-busy]="nav.isNavigating()" and aria-live error announcements.',
+      'SSR safe: returns stable readonly signals in the "idle" state when Router or Router.events is absent.',
+      'Automatically unsubscribes via DestroyRef on teardown.',
+    ],
+    methods: [
+      {
+        name: 'injectNavigationState',
+        signature: 'injectNavigationState(options?: InjectNavigationStateOptions): NavigationState',
+        description:
+          'Returns a NavigationState object exposing readonly signals for the active and latest Angular Router navigation lifecycle.',
+        returns: 'NavigationState',
+      },
+      {
+        name: 'status',
+        signature: 'readonly status: Signal<NavigationStatus>',
+        description:
+          'Current navigation lifecycle status ("idle" | "navigating" | "succeeded" | "cancelled" | "errored" | "skipped").',
+        returns: 'Signal<NavigationStatus>',
+      },
+      {
+        name: 'isNavigating',
+        signature: 'readonly isNavigating: Signal<boolean>',
+        description: 'Whether a navigation is currently in flight (status() === "navigating").',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'url',
+        signature: 'readonly url: Signal<string | null>',
+        description: 'Last settled active router URL, or null when unavailable.',
+        returns: 'Signal<string | null>',
+      },
+      {
+        name: 'targetUrl',
+        signature: 'readonly targetUrl: Signal<string | null>',
+        description: 'Destination URL of the in-flight navigation, or null when not navigating.',
+        returns: 'Signal<string | null>',
+      },
+      {
+        name: 'error',
+        signature: 'readonly error: Signal<unknown>',
+        description: 'Error payload from the latest NavigationError, or null when none is active.',
+        returns: 'Signal<unknown>',
+      },
+      {
+        name: 'event',
+        signature: 'readonly event: Signal<NavigationStateEvent | null>',
+        description:
+          'Latest tracked router lifecycle event (NavigationStart | NavigationEnd | NavigationCancel | NavigationError | NavigationSkipped), or null before any event fires.',
+        returns: 'Signal<NavigationStateEvent | null>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectNavigationState } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-nav-progress',
+  template: \`
+    <div [attr.aria-busy]="nav.isNavigating()">
+      @if (nav.isNavigating()) {
+        <span>Loading {{ nav.targetUrl() }}...</span>
+      }
+      @if (nav.status() === 'errored') {
+        <p role="alert">Navigation failed</p>
+      }
+    </div>
+  \`,
+})
+export class NavProgressComponent {
+  readonly nav = injectNavigationState();
+}`,
+  },
+  {
+    id: 'inject-route-title',
+    name: 'injectRouteTitle',
+    symbolKind: 'function',
+    description:
+      'Reads the resolved route title from `ActivatedRoute.title` as a readonly Angular `Signal`, with optional synchronous `transform` and `defaultValue` fallback.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-route-data', 'inject-navigation-state', 'inject-breadcrumbs'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Initializes synchronously from ActivatedRoute.snapshot.title and updates reactively on ActivatedRoute.title emissions.',
+      'Overloaded return types narrow to Signal<string> or Signal<T> when defaultValue is supplied.',
+      'SSR safe: falls back to defaultValue (or undefined) when ActivatedRoute is absent.',
+    ],
+    methods: [
+      {
+        name: 'injectRouteTitle',
+        signature:
+          'injectRouteTitle<T>(options: InjectRouteTitleTransformDefaultOptions<T>): Signal<T>',
+        description:
+          'Reads ActivatedRoute.title, applies transform when present, and falls back to defaultValue when absent.',
+        returns: 'Signal<T>',
+      },
+      {
+        name: 'injectRouteTitle (transform)',
+        signature:
+          'injectRouteTitle<T>(options: InjectRouteTitleTransformOptions<T>): Signal<T | undefined>',
+        description: 'Reads ActivatedRoute.title and applies transform when present.',
+        returns: 'Signal<T | undefined>',
+      },
+      {
+        name: 'injectRouteTitle (default)',
+        signature:
+          'injectRouteTitle(options?: InjectRouteTitleDefaultOptions<string> | InjectRouteTitleOptions): Signal<string | undefined>',
+        description:
+          'Reads ActivatedRoute.title as a readonly Signal<string | undefined>, or Signal<string> when defaultValue is provided.',
+        returns: 'Signal<string | undefined>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectRouteTitle } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-page-title',
+  template: \`<h1>{{ title() }}</h1>\`,
+})
+export class PageTitleComponent {
+  readonly title = injectRouteTitle({ defaultValue: 'Overview' });
+}`,
+  },
+  {
+    id: 'inject-is-active-route',
+    name: 'injectIsActiveRoute',
+    symbolKind: 'function',
+    description:
+      'Reactively tracks whether a static or signal-driven route target (URL string, command array, or `UrlTree`) matches the active Angular Router URL as a readonly `Signal<boolean>`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-navigation-state', 'inject-breadcrumbs', 'inject-navigation-end'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Accepts static targets or a reactive getter/Signal (ActiveRouteTargetInput) and updates on NavigationEnd and signal changes.',
+      'Supports exact shorthand (default false for subset matching), granular IsActiveMatchOptions, and relativeTo resolution.',
+      'SSR safe: returns a stable Signal holding false when Router is not provided.',
+    ],
+    methods: [
+      {
+        name: 'injectIsActiveRoute',
+        signature:
+          'injectIsActiveRoute(target: ActiveRouteTargetInput, options?: InjectIsActiveRouteOptions): Signal<boolean>',
+        description:
+          'Returns a readonly Signal<boolean> indicating whether target matches the active Router URL.',
+        returns: 'Signal<boolean>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectIsActiveRoute } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-nav-link',
+  template: \`<a [attr.aria-current]="isSettingsActive() ? 'page' : null">Settings</a>\`,
+})
+export class NavLinkComponent {
+  readonly isSettingsActive = injectIsActiveRoute('/settings', { exact: true });
+}`,
+  },
+  {
+    id: 'inject-breadcrumbs',
+    name: 'injectBreadcrumbs',
+    symbolKind: 'function',
+    description:
+      'Derives an ordered readonly `Signal<readonly BreadcrumbItem[]>` trail from the active Angular Router primary route chain using route `data`, `title` fallback, or a custom `labelResolver`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/router',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'router',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-route-title', 'inject-route-data', 'inject-is-active-route'],
+    notes: [
+      'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
+      'Reads route.data[dataKey] (default "breadcrumb"), optionally falls back to route.title (fallbackToTitle), or delegates to labelResolver.',
+      'Marks the final item with isCurrent: true for WCAG 2.2 aria-current="page" bindings and supports root prepending and URL deduplication.',
+      'SSR safe: returns an empty array when Router is absent.',
+    ],
+    methods: [
+      {
+        name: 'injectBreadcrumbs',
+        signature:
+          'injectBreadcrumbs(options?: InjectBreadcrumbsOptions): Signal<readonly BreadcrumbItem[]>',
+        description:
+          'Returns a readonly Signal containing the ordered BreadcrumbItem trail for the active primary route chain.',
+        returns: 'Signal<readonly BreadcrumbItem[]>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectBreadcrumbs } from '@angular-helpers/core/router';
+
+@Component({
+  selector: 'app-breadcrumbs',
+  template: \`
+    <nav aria-label="Breadcrumb">
+      @for (crumb of breadcrumbs(); track crumb.url) {
+        <span [attr.aria-current]="crumb.isCurrent ? 'page' : null">{{ crumb.label }}</span>
+      }
+    </nav>
+  \`,
+})
+export class BreadcrumbsComponent {
+  readonly breadcrumbs = injectBreadcrumbs({ root: 'Home', fallbackToTitle: true });
 }`,
   },
   {

@@ -687,7 +687,7 @@ export class SaveProfileComponent {
     id: 'history-signal',
     name: 'historySignal',
     symbolKind: 'function',
-    description: `Wraps a \`WritableSignal<T>\` with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.`,
+    description: `Wraps a \`WritableSignal<T>\` with bounded local undo and redo history stacks without external CRDT dependencies. Supports snapshot cloning, pause/resume tracking, manual commits, and nested atomic batches.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
     requiresSecureContext: false,
@@ -697,11 +697,57 @@ export class SaveProfileComponent {
     related: ['previous-signal', 'signal-state', 'yjs/inject-yjs-undo-manager'],
     notes: [
       'Default maxSize is 100 entries for both undo and redo stacks.',
-      'Exposes readonly value, canUndo, canRedo, undoSize, and redoSize signals.',
+      'Exposes readonly value, canUndo, canRedo, undoSize, redoSize, and isTracking signals.',
       'Tracks direct set()/update() calls everywhere and also tracks external writes to source via effect() in browser environments.',
-      'Supports custom { equal, maxSize, injector } options.',
+      'Supports pause(), resume(commit?), commit(), and nestable batch((cancel) => void) to coalesce multi-step mutations into a single undo entry.',
+      'Supports { maxSize, equal, clone, injector } via HistorySignalOptions (clone: true uses structuredClone or pass a custom clone function).',
     ],
     methods: [
+      {
+        name: 'historySignal',
+        signature:
+          'historySignal<T>(source: WritableSignal<T>, options?: { maxSize?: number; equal?: ValueEqualityFn<T>; clone?: boolean | ((value: T) => T); injector?: Injector }): HistorySignal<T>',
+        description:
+          'Wraps a WritableSignal<T> with bounded undo/redo history stacks and returns a HistorySignal<T> handle.',
+        returns: 'HistorySignal<T>',
+      },
+      {
+        name: 'value',
+        signature: 'readonly value: Signal<T>',
+        description: 'Readonly view of the underlying signal value.',
+        returns: 'Signal<T>',
+      },
+      {
+        name: 'canUndo',
+        signature: 'readonly canUndo: Signal<boolean>',
+        description: 'Whether at least one undo step is available.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'canRedo',
+        signature: 'readonly canRedo: Signal<boolean>',
+        description: 'Whether at least one redo step is available.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'undoSize',
+        signature: 'readonly undoSize: Signal<number>',
+        description: 'Current number of entries in the undo stack.',
+        returns: 'Signal<number>',
+      },
+      {
+        name: 'redoSize',
+        signature: 'readonly redoSize: Signal<number>',
+        description: 'Current number of entries in the redo stack.',
+        returns: 'Signal<number>',
+      },
+      {
+        name: 'isTracking',
+        signature: 'readonly isTracking: Signal<boolean>',
+        description:
+          'Whether history changes are currently being tracked (false while paused or inside batch).',
+        returns: 'Signal<boolean>',
+      },
       {
         name: 'set',
         signature: 'set(value: T): void',
@@ -734,6 +780,34 @@ export class SaveProfileComponent {
         description: 'Clears both undo and redo stacks without altering the current signal value.',
         returns: 'void',
       },
+      {
+        name: 'pause',
+        signature: 'pause(): void',
+        description:
+          'Pauses history tracking while still allowing writes to update the underlying signal.',
+        returns: 'void',
+      },
+      {
+        name: 'resume',
+        signature: 'resume(commit?: boolean): void',
+        description:
+          'Resumes history tracking. When commit is true, records accumulated changes since pausing as a single undo entry; otherwise syncs the tracked baseline without recording.',
+        returns: 'void',
+      },
+      {
+        name: 'commit',
+        signature: 'commit(): void',
+        description:
+          'Manually records a single history transition if the current value differs from the last tracked value.',
+        returns: 'void',
+      },
+      {
+        name: 'batch',
+        signature: 'batch(fn: (cancel: () => void) => void): void',
+        description:
+          'Pauses tracking while executing fn, then commits all mutations as a single history entry on outer exit unless cancel() is called or fn throws. Supports nesting.',
+        returns: 'void',
+      },
     ],
     example: `import { Component, signal } from '@angular/core';
 import { historySignal } from '@angular-helpers/core';
@@ -741,14 +815,27 @@ import { historySignal } from '@angular-helpers/core';
 @Component({
   selector: 'app-draft-editor',
   template: \`
-    <input [value]="history.value()" (input)="history.set($any($event.target).value)" />
-    <button [disabled]="!history.canUndo()" (click)="history.undo()">Undo</button>
-    <button [disabled]="!history.canRedo()" (click)="history.redo()">Redo</button>
+    <input [value]="history.value().title" (input)="setTitle($any($event.target).value)" />
+    <button type="button" [disabled]="!history.canUndo()" (click)="history.undo()">Undo</button>
+    <button type="button" [disabled]="!history.canRedo()" (click)="history.redo()">Redo</button>
+    <button type="button" (click)="applyTemplate()">Apply Template</button>
+    <span>Tracking: {{ history.isTracking() }}</span>
   \`,
 })
 export class DraftEditorComponent {
-  private readonly draft = signal('Initial draft');
-  readonly history = historySignal(this.draft, { maxSize: 50 });
+  private readonly draft = signal({ title: 'Initial draft', body: '' });
+  readonly history = historySignal(this.draft, { maxSize: 50, clone: true });
+
+  setTitle(title: string): void {
+    this.history.update((doc) => ({ ...doc, title }));
+  }
+
+  applyTemplate(): void {
+    this.history.batch(() => {
+      this.history.update((doc) => ({ ...doc, title: 'Release Notes' }));
+      this.history.update((doc) => ({ ...doc, body: 'Summary of changes...' }));
+    });
+  }
 }`,
   },
   {
