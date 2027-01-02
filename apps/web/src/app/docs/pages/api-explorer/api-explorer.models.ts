@@ -110,7 +110,8 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
       for (const item of section.items) {
         const meta = DOC_META_BY_ROUTE.get(item.route);
         const description = meta?.description || `${lib.label} — ${section.title}`;
-        const fnName = meta?.fnName ?? null;
+        const hasFn = Boolean(item.hasFn);
+        const fnName = hasFn ? (meta?.fnName ?? null) : null;
         const apiName = meta?.apiName ?? null;
         const ssrSupport = meta?.ssrSupport ?? null;
         const deprecated = Boolean(meta?.deprecated);
