@@ -370,7 +370,7 @@ function toPackageConstName(packageId: string): string {
   return `${packageId.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_DOCS_SOURCE_MAP`;
 }
 
-export function buildDocsSourceMapByPackage(): Record<string, Record<string, DocsSourceEntry>> {
+function buildDocsSourceMapByPackage(): Record<string, Record<string, DocsSourceEntry>> {
   const compilerOptions = getCompilerOptions();
   const discoveredPackages = discoverPublishablePackages(ROOT_DIR);
   const pkgById = new Map(discoveredPackages.map((pkg) => [pkg.id, pkg]));
@@ -444,15 +444,6 @@ export function buildDocsSourceMapByPackage(): Record<string, Record<string, Doc
   }
 
   return byPackage;
-}
-
-export function buildDocsSourceMap(): Record<string, DocsSourceEntry> {
-  const byPackage = buildDocsSourceMapByPackage();
-  const merged: Record<string, DocsSourceEntry> = {};
-  for (const packageMap of Object.values(byPackage)) {
-    Object.assign(merged, packageMap);
-  }
-  return sortSourceMapEntries(merged);
 }
 
 function renderDocsSourceMapShardModule(
