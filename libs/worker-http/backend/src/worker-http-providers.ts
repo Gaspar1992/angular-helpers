@@ -349,9 +349,12 @@ export function withWorkerContextSerializers(
 }
 
 /**
- * Configures application-wide default options for `workerHttpResource`.
+ * Configures application-wide default options for `workerHttpResource` and
+ * `workerHttpInfiniteResource` (including `keepPreviousData` and refetch triggers).
  *
- * Individual `workerHttpResource` calls can override any option explicitly.
+ * Individual `workerHttpResource` and `workerHttpInfiniteResource` calls can
+ * override any option explicitly (including `placeholderData: undefined` to opt
+ * out of `keepPreviousData`).
  *
  * @example
  * ```typescript
