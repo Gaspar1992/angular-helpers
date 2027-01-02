@@ -258,5 +258,17 @@ describe('StudioComponent', () => {
     cmp.openDemo('browser-web-apis/clipboard', 'Clipboard');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-studio-demo-pane')).not.toBeNull();
+
+    // Quick Open shortcut (Ctrl+Shift+P) and crisp SVG Activity Bar icons
+    expect(
+      fixture.nativeElement.querySelectorAll('nav[aria-label="Activity bar"] button svg').length,
+    ).toBe(3);
+    expect(cmp.quickOpenVisible()).toBe(false);
+    cmp.onGlobalKeydown(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true }));
+    fixture.detectChanges();
+    expect(cmp.quickOpenVisible()).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="studio-quick-open-dialog"]'),
+    ).not.toBeNull();
   });
 });

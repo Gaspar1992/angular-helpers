@@ -43,6 +43,12 @@ describe('AI Studio panes', () => {
     cmp.viewMode.set('preview');
     fixture.detectChanges();
     expect(cmp.previewBlocks().map((b) => b.kind)).toEqual(['h1', 'h2', 'bullet', 'paragraph']);
+    const mdPreview = fixture.nativeElement.querySelector(
+      '[data-testid="studio-doc-markdown"]',
+    ) as HTMLElement | null;
+    expect(mdPreview?.querySelector('h1')?.textContent).toBe('Heading');
+    expect(mdPreview?.querySelector('h2')?.textContent).toBe('Sub');
+    expect(mdPreview?.querySelector('ul li')?.textContent).toContain('Bullet');
 
     await cmp.copyDocument('Sample copy');
 
@@ -219,6 +225,28 @@ describe('AI Studio panes', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="ai-simulated-mode-banner"]'),
     ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="studio-ai-welcome"]')).not.toBeNull();
+
+    // Composer Enter submits, Shift+Enter does not
+    runSpy.mockClear();
+    cmp.draft.set('Hello Enter');
+    cmp.onComposerKeydown(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
+    expect(runSpy).not.toHaveBeenCalled();
+
+    cmp.onComposerKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(runSpy).toHaveBeenCalledWith('Hello Enter');
+
+    const origClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    await cmp.copyMessage('msg-1', 'Copied reply');
+    expect(cmp.copiedMessageId()).toBe('msg-1');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: origClipboard,
+    });
   });
 
   it('StudioAiThreadComponent returns a simulated reply in non-Chrome browsers via provideAiDemo', async () => {

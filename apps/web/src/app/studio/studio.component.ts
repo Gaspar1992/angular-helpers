@@ -13,6 +13,7 @@ import {
 import { injectLiveAnnouncer } from '@angular-helpers/browser-web-apis/a11y';
 import { DOCS_NAV_LIBRARIES } from '../docs/config/docs-nav.data';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../docs/services/docs-demo-registry';
+import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
 import { ScrollableRegionDirective } from '../shared/directives/scrollable-region.directive';
 import { TruncatedTitleDirective } from '../shared/directives/truncated-title.directive';
 import { StudioAiPaneComponent } from './panes/studio-ai-pane.component';
@@ -22,6 +23,8 @@ import { StudioDocsViewerPaneComponent } from './panes/studio-docs-viewer-pane.c
 import { StudioFormPaneComponent } from './panes/studio-form-pane.component';
 import { StudioListPaneComponent } from './panes/studio-list-pane.component';
 import { StudioMapPaneComponent } from './panes/studio-map-pane.component';
+import { StudioIconComponent } from './studio-icon.component';
+import { StudioQuickOpenComponent } from './studio-quick-open.component';
 import {
   STUDIO_AI_ITEM_ID,
   STUDIO_FORM_ITEM_ID,
@@ -64,57 +67,77 @@ interface DropPreviewState {
     StudioAiPaneComponent,
     StudioMapPaneComponent,
     StudioFormPaneComponent,
+    StudioIconComponent,
+    PackageIconComponent,
+    StudioQuickOpenComponent,
   ],
+  host: {
+    '(window:keydown)': 'onGlobalKeydown($event)',
+  },
   template: `
     <main
       id="main-content"
-      class="flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col bg-base-100 text-base-content"
+      class="font-sans antialiased flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col bg-base-100 text-base-content"
       aria-label="AI Studio workbench"
     >
       <header
         class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <span class="badge badge-sm badge-primary font-mono">AI Studio</span>
-          <h1 class="text-sm font-semibold m-0 truncate">
+          <span class="badge badge-sm badge-primary font-mono tracking-tight">AI Studio</span>
+          <h1 class="text-[13px] font-medium tracking-tight m-0 truncate text-base-content">
             Multi-pane workspace · @angular-helpers/ai RC
           </h1>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1">
           <button
             type="button"
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            data-testid="studio-quick-open-trigger"
+            class="btn btn-xs btn-outline gap-1.5 font-normal focus-visible:outline-2 focus-visible:outline-primary"
+            (click)="quickOpenVisible.set(true)"
+          >
+            <app-studio-icon name="search" [size]="13" />
+            <span>Quick Open</span>
+            <kbd class="kbd kbd-xs font-mono text-base-content/75">Ctrl+Shift+P</kbd>
+          </button>
+          <button
+            type="button"
+            class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
             [attr.aria-expanded]="workspace.sidebarOpen()"
             aria-controls="studio-explorer-sidebar"
             (click)="toggleSidebar()"
           >
-            {{ workspace.sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar' }}
+            <app-studio-icon name="sidebar" [size]="13" />
+            <span>{{ workspace.sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar' }}</span>
           </button>
           <button
             type="button"
-            class="btn btn-xs btn-outline focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
             [disabled]="workspace.panes().length >= maxPanes"
             (click)="splitActivePane()"
           >
-            Split Pane
+            <app-studio-icon name="split" [size]="13" />
+            <span>Split Pane</span>
           </button>
           <button
             type="button"
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
             (click)="toggleSplitDirection()"
           >
-            Layout: {{ workspace.splitDirection() === 'horizontal' ? 'Columns' : 'Rows' }}
+            <app-studio-icon name="layout" [size]="13" />
+            <span>{{ workspace.splitDirection() === 'horizontal' ? 'Columns' : 'Rows' }}</span>
           </button>
           <button
             type="button"
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
             (click)="resetSizes()"
           >
-            Reset Sizes
+            <app-studio-icon name="reset" [size]="13" />
+            <span>Reset Sizes</span>
           </button>
           <button
             type="button"
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost font-normal focus-visible:outline-2 focus-visible:outline-primary"
             (click)="resetLayout()"
           >
             Reset Layout
@@ -124,47 +147,66 @@ interface DropPreviewState {
 
       <div class="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
         <nav
-          class="flex shrink-0 flex-row lg:flex-col items-center gap-1 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 p-1.5 lg:w-16"
+          class="flex shrink-0 flex-row lg:flex-col items-center gap-1 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 p-1 lg:w-16"
           aria-label="Activity bar"
         >
           <button
             type="button"
             data-testid="activity-chats"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
-            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.border-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            [class.bg-primary/15]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            [class.text-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            [class.border-transparent]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')
+            "
             [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')"
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('chats')"
           >
-            <span aria-hidden="true">✨</span>
-            <span class="text-[10px] leading-none">Chats</span>
+            <app-studio-icon name="chats" [size]="17" />
+            <span class="text-[10px] font-medium leading-none">Chats</span>
           </button>
           <button
             type="button"
             data-testid="activity-docs"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
-            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.border-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            [class.bg-primary/15]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            [class.text-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
+            [class.border-transparent]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')
+            "
             [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'docs')"
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'docs'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('docs')"
           >
-            <span aria-hidden="true">📚</span>
-            <span class="text-[10px] leading-none">Docs</span>
+            <app-studio-icon name="docs" [size]="17" />
+            <span class="text-[10px] font-medium leading-none">Docs</span>
           </button>
           <button
             type="button"
             data-testid="activity-explorer"
-            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
-            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-2 px-2 gap-1 rounded-md border-b-2 lg:border-b-0 lg:border-l-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.border-primary]="
+              workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'
+            "
+            [class.bg-primary/15]="
+              workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'
+            "
+            [class.text-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            [class.border-transparent]="
+              !(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')
+            "
             [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')"
             [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
             aria-controls="studio-explorer-sidebar"
             (click)="activateView('explorer')"
           >
-            <span aria-hidden="true">📁</span>
-            <span class="text-[10px] leading-none">Items</span>
+            <app-studio-icon name="items" [size]="17" />
+            <span class="text-[10px] font-medium leading-none">Items</span>
           </button>
         </nav>
 
@@ -181,25 +223,29 @@ interface DropPreviewState {
                   <section class="p-2.5 border-b border-base-300">
                     <div class="flex items-center justify-between mb-1.5">
                       <h2
-                        class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                        class="text-[11px] font-semibold uppercase tracking-wider text-base-content/75 m-0"
                       >
                         Documents
                       </h2>
                       <button
                         type="button"
-                        class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                        class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
                         aria-label="Create new document"
                         (click)="createNewDoc()"
                       >
-                        + Doc
+                        <app-studio-icon name="plus" [size]="12" />
+                        <span>Doc</span>
                       </button>
                     </div>
                     <ul class="m-0 p-0 list-none space-y-0.5">
                       @for (doc of workspace.docs(); track doc.id) {
-                        <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                        <li
+                          class="flex items-center gap-1.5 rounded-md hover:bg-base-300 px-1.5 py-0.5 transition-colors"
+                        >
+                          <app-studio-icon name="doc" [size]="13" class="text-base-content/75" />
                           <button
                             type="button"
-                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-[12.5px] font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
                             [appTruncatedTitle]="doc.title"
                             (click)="workspace.openItem('doc', doc.id)"
                           >
@@ -212,7 +258,7 @@ interface DropPreviewState {
                             title="Open in split pane"
                             (click)="openInSplit('doc', doc.id, doc.title)"
                           >
-                            ◫
+                            <app-studio-icon name="split" [size]="12" />
                           </button>
                         </li>
                       }
@@ -222,25 +268,29 @@ interface DropPreviewState {
                   <section class="p-2.5 border-b border-base-300">
                     <div class="flex items-center justify-between mb-1.5">
                       <h2
-                        class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                        class="text-[11px] font-semibold uppercase tracking-wider text-base-content/75 m-0"
                       >
                         Lists
                       </h2>
                       <button
                         type="button"
-                        class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                        class="btn btn-xs btn-ghost gap-1 font-normal focus-visible:outline-2 focus-visible:outline-primary"
                         aria-label="Create new task list"
                         (click)="createNewList()"
                       >
-                        + List
+                        <app-studio-icon name="plus" [size]="12" />
+                        <span>List</span>
                       </button>
                     </div>
                     <ul class="m-0 p-0 list-none space-y-0.5">
                       @for (list of workspace.lists(); track list.id) {
-                        <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                        <li
+                          class="flex items-center gap-1.5 rounded-md hover:bg-base-300 px-1.5 py-0.5 transition-colors"
+                        >
+                          <app-studio-icon name="list" [size]="13" class="text-base-content/75" />
                           <button
                             type="button"
-                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-[12.5px] font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
                             [appTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
                             (click)="workspace.openItem('list', list.id)"
                           >
@@ -253,7 +303,7 @@ interface DropPreviewState {
                             title="Open in split pane"
                             (click)="openInSplit('list', list.id, list.title)"
                           >
-                            ◫
+                            <app-studio-icon name="split" [size]="12" />
                           </button>
                         </li>
                       }
@@ -262,15 +312,18 @@ interface DropPreviewState {
 
                   <section class="p-2.5">
                     <h2
-                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
+                      class="text-[11px] font-semibold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
                     >
                       Views
                     </h2>
                     <ul class="m-0 p-0 list-none space-y-0.5">
-                      <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                      <li
+                        class="flex items-center gap-1.5 rounded-md hover:bg-base-300 px-1.5 py-0.5 transition-colors"
+                      >
+                        <app-studio-icon name="map" [size]="13" class="text-base-content/75" />
                         <button
                           type="button"
-                          class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          class="block min-w-0 flex-1 truncate justify-start text-left text-[12.5px] font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
                           [appTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
                           (click)="workspace.openItem('map', mapItemId)"
                         >
@@ -283,13 +336,16 @@ interface DropPreviewState {
                           title="Open in split pane"
                           (click)="openInSplit('map', mapItemId, 'Field Map')"
                         >
-                          ◫
+                          <app-studio-icon name="split" [size]="12" />
                         </button>
                       </li>
-                      <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                      <li
+                        class="flex items-center gap-1.5 rounded-md hover:bg-base-300 px-1.5 py-0.5 transition-colors"
+                      >
+                        <app-studio-icon name="form" [size]="13" class="text-base-content/75" />
                         <button
                           type="button"
-                          class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          class="block min-w-0 flex-1 truncate justify-start text-left text-[12.5px] font-normal py-1 focus-visible:outline-2 focus-visible:outline-primary"
                           [appTruncatedTitle]="
                             'AI Field Report (' + workspace.reports().length + ')'
                           "
@@ -304,7 +360,7 @@ interface DropPreviewState {
                           title="Open in split pane"
                           (click)="openInSplit('form', formItemId, 'AI Field Report')"
                         >
-                          ◫
+                          <app-studio-icon name="split" [size]="12" />
                         </button>
                       </li>
                     </ul>
@@ -328,26 +384,32 @@ interface DropPreviewState {
                     (input)="docsFilter.set($any($event.target).value)"
                   />
                 </div>
-                <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
+                <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5">
                   @for (lib of filteredDocsLibs(); track lib.id) {
                     <details
-                      class="rounded border border-base-300 bg-base-100"
+                      class="rounded-md"
                       [open]="hasDocsFilter()"
                       [attr.data-doc-lib]="lib.id"
                     >
                       <summary
-                        class="flex cursor-pointer items-center justify-between gap-1 px-2 py-1.5 text-xs font-semibold"
+                        class="flex cursor-pointer items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-medium hover:bg-base-300 transition-colors"
                       >
-                        <span class="truncate">{{ lib.label }}</span>
-                        <span class="text-[10px] text-base-content/70 font-mono shrink-0">{{
+                        <span class="flex items-center gap-1.5 min-w-0">
+                          <app-package-icon [pkg]="lib.id" [size]="16" />
+                          <span class="truncate">{{ lib.label }}</span>
+                        </span>
+                        <span class="text-[10.5px] text-base-content/70 font-mono shrink-0">{{
                           lib.totalItems
                         }}</span>
                       </summary>
-                      <div class="border-t border-base-300 px-1.5 py-1 space-y-1">
-                        <div class="flex items-center gap-1 rounded hover:bg-base-200 px-1 py-0.5">
+                      <div class="ml-2.5 border-l border-base-300 pl-1.5 py-0.5 space-y-0.5">
+                        <div
+                          class="flex items-center gap-1 rounded-md hover:bg-base-300 px-1.5 py-0.5 transition-colors"
+                        >
+                          <app-studio-icon name="docs" [size]="12" class="text-base-content/75" />
                           <button
                             type="button"
-                            class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-medium py-0.5 focus-visible:outline-2 focus-visible:outline-primary"
+                            class="block min-w-0 flex-1 truncate justify-start text-left text-[12px] font-medium py-0.5 focus-visible:outline-2 focus-visible:outline-primary"
                             (click)="workspace.openItem('docs', lib.overviewRoute)"
                           >
                             Overview
@@ -358,31 +420,43 @@ interface DropPreviewState {
                             [attr.aria-label]="'Open ' + lib.label + ' overview in split pane'"
                             (click)="openInSplit('docs', lib.overviewRoute, lib.label)"
                           >
-                            ◫
+                            <app-studio-icon name="split" [size]="12" />
                           </button>
                         </div>
                         @for (section of lib.sections; track section.title) {
                           <details
-                            class="ml-1.5 border-l border-base-300 pl-1.5"
+                            class="ml-1 border-l border-base-300 pl-1.5"
                             [open]="hasDocsFilter()"
                             [attr.data-doc-section]="section.title"
                           >
                             <summary
-                              class="flex cursor-pointer items-center justify-between gap-1 rounded px-1 py-0.5 text-[11px] font-semibold text-base-content/85 hover:bg-base-200"
+                              class="flex cursor-pointer items-center justify-between gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-medium text-base-content/85 hover:bg-base-300 transition-colors"
                             >
-                              <span class="truncate">{{ section.title }}</span>
+                              <span class="flex items-center gap-1.5 min-w-0">
+                                <app-studio-icon
+                                  name="folder"
+                                  [size]="12"
+                                  class="text-base-content/75"
+                                />
+                                <span class="truncate">{{ section.title }}</span>
+                              </span>
                               <span class="text-[10px] text-base-content/70 font-mono shrink-0">{{
                                 section.items.length
                               }}</span>
                             </summary>
-                            <div class="ml-1.5 border-l border-base-300 pl-1.5 space-y-0.5 pt-0.5">
+                            <div class="ml-1 border-l border-base-300 pl-1.5 space-y-0.5 pt-0.5">
                               @for (item of section.items; track item.route) {
                                 <div
-                                  class="flex items-center gap-1 rounded hover:bg-base-200 px-1 py-0.5"
+                                  class="flex items-center gap-1 rounded-md hover:bg-base-300 px-1 py-0.5 transition-colors"
                                 >
+                                  <app-studio-icon
+                                    name="doc"
+                                    [size]="12"
+                                    class="text-base-content/70"
+                                  />
                                   <button
                                     type="button"
-                                    class="block min-w-0 flex-1 truncate justify-start text-left text-xs font-normal py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-primary"
+                                    class="block min-w-0 flex-1 truncate justify-start text-left text-[11.5px] font-normal py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-primary"
                                     [appTruncatedTitle]="item.label"
                                     (click)="workspace.openItem('docs', item.route)"
                                   >
@@ -391,12 +465,12 @@ interface DropPreviewState {
                                   @if (demoKeyForItem(lib.id, item.route); as demoKey) {
                                     <button
                                       type="button"
-                                      class="btn btn-xs btn-ghost px-1 shrink-0"
+                                      class="btn btn-xs btn-ghost px-1 shrink-0 text-primary"
                                       [attr.aria-label]="'Run ' + item.label + ' live demo'"
                                       title="Run live demo"
                                       (click)="openDemo(demoKey, item.label)"
                                     >
-                                      ▶
+                                      <app-studio-icon name="play" [size]="11" />
                                     </button>
                                   }
                                   <button
@@ -405,7 +479,7 @@ interface DropPreviewState {
                                     [attr.aria-label]="'Open ' + item.label + ' in split pane'"
                                     (click)="openInSplit('docs', item.route, item.label)"
                                   >
-                                    ◫
+                                    <app-studio-icon name="split" [size]="11" />
                                   </button>
                                 </div>
                               }
@@ -489,11 +563,15 @@ interface DropPreviewState {
                   @if (getTab(tabId); as tab) {
                     <div
                       draggable="true"
-                      class="flex shrink-0 items-center rounded border text-xs cursor-grab active:cursor-grabbing"
+                      class="flex shrink-0 items-center rounded-t border border-t-2 text-xs cursor-grab active:cursor-grabbing transition-colors"
                       [class.bg-base-100]="pane.activeTabId === tab.id"
-                      [class.border-primary]="pane.activeTabId === tab.id"
+                      [class.text-base-content]="pane.activeTabId === tab.id"
+                      [class.font-semibold]="pane.activeTabId === tab.id"
+                      [class.border-t-primary]="pane.activeTabId === tab.id"
+                      [class.border-base-300]="true"
                       [class.bg-base-200]="pane.activeTabId !== tab.id"
-                      [class.border-base-300]="pane.activeTabId !== tab.id"
+                      [class.text-base-content/75]="pane.activeTabId !== tab.id"
+                      [class.border-t-transparent]="pane.activeTabId !== tab.id"
                       [class.border-l-4]="
                         dropPreview()?.beforeTabId === tab.id && dropPreview()?.paneId === pane.id
                       "
@@ -511,16 +589,18 @@ interface DropPreviewState {
                       <button
                         type="button"
                         role="tab"
-                        class="flex items-center gap-1.5 px-2.5 py-1 max-w-44 truncate focus-visible:outline-2 focus-visible:outline-primary"
+                        class="flex items-center gap-1.5 px-2.5 py-1.5 max-w-48 truncate text-[12.5px] focus-visible:outline-2 focus-visible:outline-primary"
                         [attr.aria-selected]="pane.activeTabId === tab.id"
                         [attr.data-tab-id]="tab.id"
                         [appTruncatedTitle]="tab.title"
                         (click)="selectTab($event, pane, tab.id)"
                         (keydown)="onTabKeydown($event, pane.id, tab.id)"
                       >
-                        <span class="badge badge-xs badge-ghost uppercase">{{
-                          tabKindBadge(tab.kind)
-                        }}</span>
+                        <app-studio-icon
+                          [name]="tab.kind"
+                          [size]="13"
+                          class="text-base-content/75"
+                        />
                         <span class="truncate">{{ tab.title }}</span>
                       </button>
                       <button
@@ -529,7 +609,7 @@ interface DropPreviewState {
                         [attr.aria-label]="'Close tab ' + tab.title"
                         (click)="closeTab($event, pane.id, tab.id, tab.title)"
                       >
-                        ✕
+                        <app-studio-icon name="close" [size]="12" />
                       </button>
                     </div>
                   }
@@ -641,6 +721,7 @@ interface DropPreviewState {
           </span>
         </div>
       </footer>
+      <app-studio-quick-open [open]="quickOpenVisible()" (closed)="quickOpenVisible.set(false)" />
     </main>
   `,
 })
@@ -663,6 +744,14 @@ export class StudioComponent {
   readonly draggedTab = signal<DraggedTabState | null>(null);
   readonly dropPreview = signal<DropPreviewState | null>(null);
   readonly docsFilter = signal('');
+  readonly quickOpenVisible = signal(false);
+
+  onGlobalKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+      event.preventDefault();
+      this.quickOpenVisible.update((visible) => !visible);
+    }
+  }
 
   readonly sidebarAriaLabel = computed(() => {
     const view = this.workspace.sidebarView();

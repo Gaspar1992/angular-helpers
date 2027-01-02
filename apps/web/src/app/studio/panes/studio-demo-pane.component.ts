@@ -1,19 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../../docs/services/docs-demo-registry';
 import { DemoHostComponent } from '../../shared/components/demo-host/demo-host.component';
+import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
+import { StudioIconComponent } from '../studio-icon.component';
 import { StudioWorkspaceService } from '../studio-workspace.service';
 
 @Component({
   selector: 'app-studio-demo-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollableRegionDirective, DemoHostComponent],
+  imports: [
+    ScrollableRegionDirective,
+    DemoHostComponent,
+    PackageIconComponent,
+    StudioIconComponent,
+  ],
   template: `
     <div class="flex h-full flex-col bg-base-100 text-base-content">
       <div
         class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
       >
         <div class="flex items-center gap-2 min-w-0">
+          <app-package-icon [pkg]="parsed().section" [size]="16" />
           <span class="badge badge-xs badge-secondary font-mono">DEMO</span>
           <h2 class="text-sm font-semibold m-0 truncate">
             {{ parsed().section }} / {{ parsed().serviceId }}
@@ -29,12 +37,13 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
             Open Docs
           </button>
           <a
-            class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+            class="btn btn-xs btn-ghost gap-1 focus-visible:outline-2 focus-visible:outline-primary"
             [href]="entry()?.demoRoute || '/demo'"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open full page ↗
+            <span>Open full page</span>
+            <app-studio-icon name="external" [size]="12" />
           </a>
         </div>
       </div>

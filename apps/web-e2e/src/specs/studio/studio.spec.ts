@@ -50,5 +50,17 @@ test.describe('AI Studio (/studio)', () => {
       .first()
       .click();
     await expect(page.locator('app-studio-form-pane')).toBeVisible();
+
+    // Quick Open command palette
+    await page.getByTestId('studio-quick-open-trigger').click();
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeVisible();
+    await page.getByTestId('studio-quick-open-input').fill('openlayers overview');
+    await page.getByTestId('studio-quick-open-input').press('Enter');
+    await expect(page.getByTestId('studio-quick-open-dialog')).toBeHidden();
+    await expect(
+      page
+        .locator('app-studio-docs-viewer-pane')
+        .filter({ hasText: '@angular-helpers/openlayers' }),
+    ).toBeVisible();
   });
 });
