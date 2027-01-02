@@ -1406,4 +1406,69 @@ describe('BlogComponent', () => {
     expect(fixture.componentInstance.isUnfiltered()).toBe(false);
     expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
   });
+
+  it('locks intrinsic width on the language filter and wraps toolbar controls across mobile and tablet widths', async () => {
+    const queryParamMap = convertToParamMap({});
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap, data: { defaultLang: 'es' } },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigate(['/es/blog']);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const langGroup = el.querySelector<HTMLElement>('[data-testid="language-segmented-control"]');
+    expect(langGroup).not.toBeNull();
+    const langGroupClasses = langGroup!.className.split(/\s+/);
+    expect(langGroupClasses).toContain('inline-flex');
+    expect(langGroupClasses).toContain('shrink-0');
+
+    const langButtons = Array.from(langGroup!.querySelectorAll<HTMLButtonElement>('button'));
+    expect(langButtons.map((btn) => btn.textContent?.trim())).toEqual([
+      'Todos los idiomas',
+      'EN',
+      'ES',
+    ]);
+    for (const btn of langButtons) {
+      expect(btn.className.split(/\s+/)).toContain('shrink-0');
+    }
+
+    const controlsWrapper = langGroup!.parentElement;
+    expect(controlsWrapper).not.toBeNull();
+    const controlsClasses = controlsWrapper!.className.split(/\s+/);
+    expect(controlsClasses).toContain('flex');
+    expect(controlsClasses).toContain('flex-wrap');
+    expect(controlsClasses).toContain('items-center');
+    expect(controlsClasses).toContain('justify-between');
+    expect(controlsClasses).toContain('lg:justify-end');
+    expect(controlsClasses).toContain('gap-y-2');
+    expect(controlsClasses).not.toContain('sm:justify-end');
+
+    const status = controlsWrapper!.querySelector<HTMLElement>('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status!.className.split(/\s+/)).toContain('shrink-0');
+    expect(status!.className.split(/\s+/)).toContain('whitespace-nowrap');
+
+    const toolbarRow = controlsWrapper!.parentElement;
+    expect(toolbarRow).not.toBeNull();
+    const toolbarClasses = toolbarRow!.className.split(/\s+/);
+    expect(toolbarClasses).toContain('flex-col');
+    expect(toolbarClasses).toContain('lg:flex-row');
+    expect(toolbarClasses).toContain('lg:items-center');
+    expect(toolbarClasses).not.toContain('sm:flex-row');
+    expect(toolbarClasses).not.toContain('sm:items-center');
+
+    const searchWrapper = el.querySelector<HTMLInputElement>('#blog-article-search')?.parentElement;
+    expect(searchWrapper).not.toBeNull();
+    const searchWrapperClasses = searchWrapper!.className.split(/\s+/);
+    expect(searchWrapperClasses).toContain('w-full');
+    expect(searchWrapperClasses).toContain('lg:max-w-md');
+    expect(searchWrapperClasses).not.toContain('sm:max-w-md');
+  });
 });

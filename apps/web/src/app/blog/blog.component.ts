@@ -424,8 +424,8 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
           [attr.aria-label]="copy().filterSectionAriaLabel"
           class="mb-6 sm:mb-8 space-y-3 sm:space-y-4"
         >
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="relative w-full sm:max-w-md">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="relative w-full lg:max-w-md">
               <label for="blog-article-search" class="sr-only">
                 {{ copy().searchLabel }}
               </label>
@@ -453,7 +453,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
               />
             </div>
 
-            <div class="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+            <div class="flex flex-wrap items-center justify-between lg:justify-end gap-x-3 gap-y-2">
               <div
                 role="group"
                 [attr.aria-label]="copy().languageGroupAriaLabel"
@@ -462,7 +462,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                 itemSelector="button"
                 [manageTabindex]="true"
                 (activeIndexChange)="selectLanguage(languages()[$event].value)"
-                class="inline-flex items-center p-0.5 rounded-full bg-base-300/70 border border-border-control"
+                class="inline-flex shrink-0 items-center p-0.5 rounded-full bg-base-300/70 border border-border-control"
               >
                 @for (lang of languages(); track lang.value) {
                   <button
