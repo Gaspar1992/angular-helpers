@@ -17,6 +17,11 @@ export const OPENLAYERS_NAV: LibraryNav = {
           route: '/docs/openlayers/on-map-ready',
           since: AngularVersion.v22,
         },
+        {
+          label: 'withProjections',
+          route: '/docs/openlayers/with-projections',
+          since: AngularVersion.v22,
+        },
       ],
     },
     {

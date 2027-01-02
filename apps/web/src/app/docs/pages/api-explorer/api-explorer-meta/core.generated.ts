@@ -150,7 +150,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/history-signal',
     description:
-      'Wraps a WritableSignal<T> with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
+      'Wraps a WritableSignal<T> with bounded local undo and redo history stacks without external CRDT dependencies. Supports snapshot cloning, pause/resume tracking, manual commits, and nested atomic batches.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -348,7 +348,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/inject-params',
     description:
-      'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, synchronous transform, and defaultValue fallback.',
+      'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, RouteScope hierarchy traversal (scope), synchronous transform, and defaultValue fallback.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -370,7 +370,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/core/inject-route-data',
     description:
-      'Reads resolved and static route data from ActivatedRoute.data as a readonly Angular Signal, with optional key lookup, transform, and defaultValue.',
+      'Reads resolved and static route data from ActivatedRoute.data as a readonly Angular Signal, with optional key lookup, RouteScope hierarchy traversal (scope), transform, and defaultValue.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
@@ -393,6 +393,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/core/inject-navigation-end',
     description:
       'Exposes the latest NavigationEnd event from Angular Router.events as a readonly Signal<NavigationEnd | null>.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-navigation-state',
+    description:
+      'Tracks Angular Router.events across NavigationStart, NavigationEnd, NavigationCancel, NavigationError, and NavigationSkipped as a structured NavigationState of readonly signals.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/inject-route-title',
+    description:
+      'Reads the resolved route title from ActivatedRoute.title as a readonly Angular Signal, with optional synchronous transform and defaultValue fallback.',
     fnName: null,
     apiName: null,
     ssrSupport: 'ssr-safe',
