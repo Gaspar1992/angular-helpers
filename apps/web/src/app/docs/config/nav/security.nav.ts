@@ -34,6 +34,11 @@ export const SECURITY_NAV: LibraryNav = {
           hasFn: true,
           since: AngularVersion.v22,
         },
+        {
+          label: 'Router Auth & Role Guards',
+          route: '/docs/security/router-guards',
+          since: AngularVersion.v22,
+        },
         { label: 'RateLimiterService', route: '/docs/security/rate-limiter' },
         {
           label: 'SessionIdleService',
