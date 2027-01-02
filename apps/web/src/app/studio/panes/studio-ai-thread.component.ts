@@ -299,6 +299,7 @@ export class StudioAiThreadComponent {
       label: 'Angular Helpers Docs',
       prompt: 'Search Angular Helpers docs for @angular-helpers/ai RAG and chat threads.',
     },
+    { label: 'Clipboard live demo', prompt: 'Open Clipboard live demo' },
     { label: 'Search notes (RAG)', prompt: 'Search workspace docs for architecture and RAG.' },
     { label: 'Release status', prompt: 'Summarize the release checklist status.' },
     { label: 'Add task', prompt: 'Add a task to test multi-pane layout persistence.' },
@@ -309,7 +310,7 @@ export class StudioAiThreadComponent {
   readonly agent = injectAiAgent({
     threadId: this.threadId,
     systemPrompt:
-      'You are the AI Studio workspace & Angular Helpers docs copilot. Use search_angular_helpers_docs for library documentation questions, and workspace tools for notes, tasks, map pins, and split panes.',
+      'You are the AI Studio workspace & Angular Helpers docs copilot. Use search_angular_helpers_docs and open_angular_helpers_doc for library documentation, open_angular_helpers_demo to launch interactive library demos in a pane, and workspace tools for notes, tasks, map pins, and split panes.',
     tools: createStudioTools(this.workspace),
     maxSteps: 4,
   });

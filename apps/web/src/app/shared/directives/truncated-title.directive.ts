@@ -21,7 +21,7 @@ let nextTooltipId = 0;
  * - Avoids forced auto-scrolling marquee motion (safe under `prefers-reduced-motion`).
  */
 @Directive({
-  selector: '[appStudioTruncatedTitle]',
+  selector: '[appTruncatedTitle]',
   host: {
     '(mouseenter)': 'onTriggerEnter()',
     '(mouseleave)': 'onTriggerLeave()',
@@ -30,16 +30,16 @@ let nextTooltipId = 0;
     '(keydown.escape)': 'hideImmediately()',
   },
 })
-export class StudioTruncatedTitleDirective {
+export class TruncatedTitleDirective {
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  readonly appStudioTruncatedTitle = input<string>('');
+  readonly appTruncatedTitle = input<string>('');
   readonly revealDelayMs = input<number>(350);
 
-  private readonly tooltipId = `studio-truncated-tip-${++nextTooltipId}`;
+  private readonly tooltipId = `ah-truncated-tip-${++nextTooltipId}`;
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private tooltipEl: HTMLElement | null = null;
@@ -112,8 +112,7 @@ export class StudioTruncatedTitleDirective {
 
   private showTooltip(): void {
     if (this.tooltipEl || !this.isBrowser) return;
-    const text =
-      this.appStudioTruncatedTitle().trim() || this.hostRef.nativeElement.textContent?.trim();
+    const text = this.appTruncatedTitle().trim() || this.hostRef.nativeElement.textContent?.trim();
     if (!text) return;
 
     const tip = this.document.createElement('div');

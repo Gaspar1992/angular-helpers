@@ -9,6 +9,7 @@ import { provideAiDemo } from '../../demo/ai/ai-demo-fallback.provider';
 import { STUDIO_STORAGE_KEY, StudioWorkspaceService } from '../studio-workspace.service';
 import { StudioAiPaneComponent } from './studio-ai-pane.component';
 import { StudioAiThreadComponent } from './studio-ai-thread.component';
+import { StudioDemoPaneComponent } from './studio-demo-pane.component';
 import { StudioDocPaneComponent } from './studio-doc-pane.component';
 import { StudioDocsViewerPaneComponent } from './studio-docs-viewer-pane.component';
 import { StudioFormPaneComponent } from './studio-form-pane.component';
@@ -318,5 +319,28 @@ describe('AI Studio panes', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     fixture.detectChanges();
     expect(tsCode?.innerHTML).toContain('hljs-keyword');
+  });
+
+  it('StudioDemoPaneComponent renders app-demo-host and opens linked docs', () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const fixture = TestBed.createComponent(StudioDemoPaneComponent);
+    fixture.componentRef.setInput('demoKey', 'browser-web-apis/clipboard');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-demo-host')).not.toBeNull();
+    fixture.componentInstance.openDocs();
+    expect(workspace.resolvedTabs().has('docs:/docs/browser-web-apis/clipboard')).toBe(true);
+  });
+
+  it('StudioDocsViewerPaneComponent links registered demos and opens them in split pane', () => {
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const fixture = TestBed.createComponent(StudioDocsViewerPaneComponent);
+    fixture.componentRef.setInput('docRoute', '/docs/browser-web-apis/clipboard');
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    expect(cmp.linkedDemo()?.id).toBe('clipboard');
+    cmp.openLinkedDemo();
+    expect(workspace.resolvedTabs().has('demo:browser-web-apis/clipboard')).toBe(true);
   });
 });

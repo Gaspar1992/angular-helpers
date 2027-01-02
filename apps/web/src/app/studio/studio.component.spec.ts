@@ -248,5 +248,15 @@ describe('StudioComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-studio-docs-viewer-pane')).not.toBeNull();
     expect(cmp.tabKindBadge('docs')).toBe('DOCS');
+
+    // Demo pane integration
+    expect(cmp.tabKindBadge('demo')).toBe('DEMO');
+    expect(cmp.demoKeyForItem('browser-web-apis', '/docs/browser-web-apis/clipboard')).toBe(
+      'browser-web-apis/clipboard',
+    );
+    expect(cmp.demoKeyForItem('browser-web-apis', '/docs/browser-web-apis')).toBeNull();
+    cmp.openDemo('browser-web-apis/clipboard', 'Clipboard');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-studio-demo-pane')).not.toBeNull();
   });
 });

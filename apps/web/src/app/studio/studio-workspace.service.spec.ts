@@ -325,4 +325,42 @@ describe('StudioWorkspaceService', () => {
     expect(openedViaPane.opened).toBe(true);
     expect(openedViaPane.kind).toBe('docs');
   });
+
+  it('resolves interactive demo targets and opens demo panes via AI tools', async () => {
+    const service = TestBed.inject(StudioWorkspaceService);
+    expect(service.resolveDemoTarget('clipboard')?.key).toBe('browser-web-apis/clipboard');
+    expect(service.resolveDemoTarget('browser-web-apis/clipboard')?.section).toBe(
+      'browser-web-apis',
+    );
+    expect(service.resolveDemoTarget('injectChat')?.key).toBe('ai/inject-chat');
+    expect(service.resolveDemoTarget('   ')).toBeNull();
+    expect(service.resolveDemoTarget('nonexistent-xyz-demo')).toBeNull();
+
+    service.openItem('demo', 'browser-web-apis/clipboard');
+    expect(service.resolvedTabs().get('demo:browser-web-apis/clipboard')?.title).toBe(
+      'Demo: clipboard',
+    );
+
+    const tools = createStudioTools(service);
+    const openDemoTool = tools.find((t) => t.name === 'open_angular_helpers_demo')!;
+    const openedDefault = (await openDemoTool.execute({})) as {
+      opened: boolean;
+      key: string;
+    };
+    expect(openedDefault.opened).toBe(true);
+    expect(openedDefault.key).toBe('browser-web-apis/clipboard');
+
+    const missing = (await openDemoTool.execute({ query: 'nonexistent-xyz-demo' })) as {
+      opened: boolean;
+    };
+    expect(missing.opened).toBe(false);
+
+    const openPaneTool = tools.find((t) => t.name === 'open_workspace_pane')!;
+    const openedViaPane = (await openPaneTool.execute({ kind: 'demo', query: 'clipboard' })) as {
+      opened: boolean;
+      kind: string;
+    };
+    expect(openedViaPane.opened).toBe(true);
+    expect(openedViaPane.kind).toBe('demo');
+  });
 });

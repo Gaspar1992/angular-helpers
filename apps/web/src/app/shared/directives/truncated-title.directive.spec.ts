@@ -1,12 +1,12 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StudioTruncatedTitleDirective } from './studio-truncated-title.directive';
+import { TruncatedTitleDirective } from './truncated-title.directive';
 
 @Component({
-  imports: [StudioTruncatedTitleDirective],
+  imports: [TruncatedTitleDirective],
   template: `
-    <button type="button" class="trigger" [appStudioTruncatedTitle]="title" [revealDelayMs]="0">
+    <button type="button" class="trigger" [appTruncatedTitle]="title" [revealDelayMs]="0">
       {{ title }}
     </button>
   `,
@@ -15,7 +15,7 @@ class TestHostComponent {
   title = 'Very long document title that overflows the explorer sidebar width';
 }
 
-describe('StudioTruncatedTitleDirective', () => {
+describe('TruncatedTitleDirective', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.querySelectorAll('[role="tooltip"]').forEach((node) => node.remove());

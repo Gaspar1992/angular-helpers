@@ -10,6 +10,7 @@ import {
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { PACKAGES } from '../../core/config/packages.data';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
+import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../../docs/services/docs-demo-registry';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
@@ -70,6 +71,15 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
 
         <div class="flex items-center gap-1.5">
           @if (detailDoc(); as doc) {
+            @if (linkedDemo()) {
+              <button
+                type="button"
+                class="btn btn-xs btn-primary focus-visible:outline-2 focus-visible:outline-primary"
+                (click)="openLinkedDemo()"
+              >
+                ▶ Live Demo
+              </button>
+            }
             <button
               type="button"
               class="btn btn-xs btn-outline focus-visible:outline-2 focus-visible:outline-primary"
@@ -218,6 +228,7 @@ async function loadLibraryDocs(section: string): Promise<ServiceDoc[]> {
 export class StudioDocsViewerPaneComponent {
   readonly workspace = inject(StudioWorkspaceService);
   readonly clipboard = injectClipboard();
+  private readonly demoResolver = inject(DOCS_DEMO_RESOLVER);
   readonly docRoute = input.required<string>();
 
   readonly isLoading = signal(false);
@@ -239,6 +250,12 @@ export class StudioDocsViewerPaneComponent {
   );
 
   readonly pkg = computed(() => PACKAGES.find((p) => p.name === this.parsed().section));
+
+  readonly linkedDemo = computed(() => {
+    const { section, slug } = this.parsed();
+    if (!slug) return null;
+    return this.demoResolver(section as DocsDemoSection, slug);
+  });
 
   constructor() {
     effect(() => {
@@ -279,6 +296,12 @@ export class StudioDocsViewerPaneComponent {
   openOverview(): void {
     const route = this.navLib()?.overviewRoute ?? `/docs/${this.parsed().section}`;
     this.workspace.openItem('docs', route);
+  }
+
+  openLinkedDemo(): void {
+    const { section, slug } = this.parsed();
+    if (!slug) return;
+    this.workspace.openItem('demo', `${section}/${slug}`, { split: true });
   }
 
   async copyText(value: string): Promise<void> {

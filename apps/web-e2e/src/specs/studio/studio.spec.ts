@@ -29,10 +29,12 @@ test.describe('AI Studio (/studio)', () => {
 
     await page.getByTestId('activity-docs').click();
     await expect(page.locator('#studio-docs-filter')).toBeVisible();
-    await page.locator('#studio-docs-filter').fill('ai');
+    await page.locator('#studio-docs-filter').fill('clipboard');
     await expect(page.locator('#studio-explorer-sidebar [data-doc-section]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Overview', exact: true }).first().click();
     await expect(page.locator('app-studio-docs-viewer-pane')).toBeVisible();
+    await page.locator('#studio-explorer-sidebar button[title="Run live demo"]').first().click();
+    await expect(page.locator('app-studio-demo-pane')).toBeVisible();
 
     await page.getByTestId('activity-explorer').click();
     await expect(page.getByRole('button', { name: /Field Map/i }).first()).toBeVisible();
