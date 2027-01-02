@@ -43,11 +43,11 @@ export function createStudioTools(
         title: { type: 'string', description: 'Document title.' },
         content: { type: 'string', description: 'Initial Markdown body content.' },
       },
-      required: ['title'],
     } as const,
     execute: ({ title, content }) => {
+      const safeTitle = typeof title === 'string' && title.trim() ? title : 'AI Studio Note';
       const doc = workspace.createDocument(
-        title,
+        safeTitle,
         typeof content === 'string' ? content : undefined,
       );
       return { id: doc.id, title: doc.title, opened: true };

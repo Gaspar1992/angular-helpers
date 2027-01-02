@@ -197,5 +197,22 @@ describe('AI Studio panes', () => {
 
     cmp.clearConversation();
     expect(cmp.errorMessage()).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="ai-simulated-mode-banner"]'),
+    ).not.toBeNull();
+  });
+
+  it('StudioAiPaneComponent returns a simulated reply in non-Chrome browsers via provideAiDemo', async () => {
+    const fixture = TestBed.createComponent(StudioAiPaneComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    await cmp.runPrompt('Search workspace docs for architecture');
+    fixture.detectChanges();
+
+    const assistantMessages = cmp.agent
+      .messages()
+      .filter((m) => m.role === 'assistant' && m.content.trim().length > 0);
+    expect(assistantMessages.length).toBeGreaterThan(0);
   });
 });

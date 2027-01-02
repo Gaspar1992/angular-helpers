@@ -31,6 +31,17 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         </div>
       </div>
 
+      @if (isSimulatedMode()) {
+        <div
+          role="status"
+          data-testid="ai-simulated-mode-banner"
+          class="border-b border-base-300 bg-warning/10 px-3 py-1.5 text-[11px] leading-snug text-base-content"
+        >
+          <strong>Limited mode:</strong> Browser Prompt API is unavailable in this browser.
+          Responses and workspace tools run with a deterministic simulated fallback.
+        </div>
+      }
+
       <div class="flex flex-wrap gap-1.5 border-b border-base-300 bg-base-200 px-4 py-2">
         @for (preset of quickPrompts; track preset.label) {
           <button
@@ -68,18 +79,20 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
         }
 
         @for (msg of agent.messages(); track msg.id) {
-          <article
-            class="rounded-lg border border-base-300 px-3 py-2 text-sm"
-            [class.bg-base-200]="msg.role !== 'user'"
-            [class.bg-primary/10]="msg.role === 'user'"
-          >
-            <header
-              class="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-base-content/75"
+          @if (msg.content.trim().length > 0 || msg.role === 'user') {
+            <article
+              class="rounded-lg border border-base-300 px-3 py-2 text-sm"
+              [class.bg-base-200]="msg.role !== 'user'"
+              [class.bg-primary/10]="msg.role === 'user'"
             >
-              <span>{{ msg.role }}</span>
-            </header>
-            <p class="m-0 whitespace-pre-wrap break-words">{{ msg.content }}</p>
-          </article>
+              <header
+                class="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-base-content/75"
+              >
+                <span>{{ msg.role }}</span>
+              </header>
+              <p class="m-0 whitespace-pre-wrap break-words">{{ msg.content }}</p>
+            </article>
+          }
         }
 
         @if (agent.streamingReasoning()) {
@@ -109,6 +122,35 @@ import { StudioWorkspaceService } from '../studio-workspace.service';
               }
             </ol>
           </details>
+        }
+
+        @if (isBusy()) {
+          <div
+            role="status"
+            data-testid="ai-thinking-indicator"
+            class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-2 text-xs text-base-content/85"
+          >
+            <span class="loading loading-dots loading-xs text-primary" aria-hidden="true"></span>
+            @if (agent.activeToolCall(); as toolCall) {
+              <span
+                >Running tool: <strong>{{ toolCall.name }}</strong
+                >…</span
+              >
+            } @else if (isSimulatedMode()) {
+              <span>Thinking… (simulated fallback)</span>
+            } @else {
+              <span>Thinking…</span>
+            }
+          </div>
+        }
+
+        @if (fallbackNotice(); as notice) {
+          <div
+            role="status"
+            class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-base-content"
+          >
+            {{ notice }}
+          </div>
         }
 
         @if (errorMessage(); as message) {
@@ -149,6 +191,7 @@ export class StudioAiPaneComponent {
   private readonly workspace = inject(StudioWorkspaceService);
 
   readonly draft = signal('');
+  readonly fallbackNotice = signal<string | null>(null);
 
   readonly quickPrompts: readonly { label: string; prompt: string }[] = [
     { label: 'Search docs (RAG)', prompt: 'Search workspace docs for architecture and RAG.' },
@@ -171,6 +214,8 @@ export class StudioAiPaneComponent {
     return status !== 'ready' && status !== 'error';
   });
 
+  readonly isSimulatedMode = computed(() => this.agent.providerKind() !== 'built-in');
+
   readonly errorMessage = computed(() => {
     const err = this.agent.error();
     if (!err) return null;
@@ -186,10 +231,23 @@ export class StudioAiPaneComponent {
   }
 
   async runPrompt(prompt: string): Promise<void> {
-    await this.agent.run(prompt);
+    this.fallbackNotice.set(null);
+    try {
+      const reply = await this.agent.run(prompt);
+      if (!reply && this.agent.status() !== 'error') {
+        this.fallbackNotice.set(
+          'Simulated assistant did not produce a reply for this prompt. Try one of the quick prompts above or switch to a browser with Built-in Prompt API.',
+        );
+      }
+    } catch {
+      this.fallbackNotice.set(
+        'Assistant request failed in this browser environment. Try a quick prompt or check the console for details.',
+      );
+    }
   }
 
   clearConversation(): void {
+    this.fallbackNotice.set(null);
     this.agent.clear();
   }
 }
