@@ -617,4 +617,29 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
       /if:\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/,
     );
   });
+
+  it('gates stitch/* pull requests behind the ci:run label to prevent runner saturation', () => {
+    assert.match(workflowYaml, /types:\s*[\s\S]*-\s*labeled/);
+
+    for (const gatedJob of [
+      'changes',
+      'static-and-packages',
+      'unit-tests',
+      'unit-tests-merge',
+      'browser-tests',
+    ]) {
+      const yaml = jobs.get(gatedJob);
+      assert.ok(yaml, `Expected job "${gatedJob}" to exist.`);
+      assert.match(
+        yaml,
+        /!startsWith\(github\.head_ref,\s*'stitch\/'\)/,
+        `Expected "${gatedJob}" to skip stitch/* branches unless labeled.`,
+      );
+      assert.match(
+        yaml,
+        /contains\(github\.event\.pull_request\.labels\.\*\.name,\s*'ci:run'\)/,
+        `Expected "${gatedJob}" to allow stitch/* branches when labeled ci:run.`,
+      );
+    }
+  });
 });

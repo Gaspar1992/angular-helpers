@@ -9,6 +9,12 @@ on:
   pull_request:
     branches:
       - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - labeled
   push:
     branches:
       - main
@@ -26,6 +32,7 @@ permissions: {}
 jobs:
   changes:
     name: Detect changed scopes
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'stitch/') || contains(github.event.pull_request.labels.*.name, 'ci:run') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -130,6 +137,7 @@ jobs:
 
   static-and-packages:
     name: Static checks and schematics
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'stitch/') || contains(github.event.pull_request.labels.*.name, 'ci:run') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -213,6 +221,7 @@ jobs:
 
   unit-tests:
     name: Unit tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'stitch/') || contains(github.event.pull_request.labels.*.name, 'ci:run') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -249,7 +258,7 @@ jobs:
   unit-tests-merge:
     name: Lint, format and unit tests
     needs: [changes, static-and-packages, build-packages, unit-tests]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'stitch/') || contains(github.event.pull_request.labels.*.name, 'ci:run')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -478,7 +487,7 @@ jobs:
   browser-tests:
     name: Browser tests (chromium)
     needs: [changes, build-web, browser-tests-shard]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'stitch/') || contains(github.event.pull_request.labels.*.name, 'ci:run')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
