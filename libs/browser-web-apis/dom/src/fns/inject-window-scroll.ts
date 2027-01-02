@@ -17,8 +17,8 @@ export type WindowScrollRef = SharedWindowEventRef<ScrollPosition>;
 
 function readScrollPosition(win: Window): ScrollPosition {
   return {
-    x: win.scrollX !== undefined ? win.scrollX : (win.pageXOffset ?? 0),
-    y: win.scrollY !== undefined ? win.scrollY : (win.pageYOffset ?? 0),
+    x: win.scrollX ?? 0,
+    y: win.scrollY ?? 0,
   };
 }
 
@@ -52,8 +52,8 @@ export function injectWindowScroll(
           // Scroll offsets are read once per flushed animation frame in resolveIfChanged.
         },
         resolveIfChanged: (previous: ScrollPosition): ScrollPosition | null => {
-          const x = win.scrollX !== undefined ? win.scrollX : (win.pageXOffset ?? 0);
-          const y = win.scrollY !== undefined ? win.scrollY : (win.pageYOffset ?? 0);
+          const x = win.scrollX ?? 0;
+          const y = win.scrollY ?? 0;
           if (x === previous.x && y === previous.y) {
             return null;
           }
