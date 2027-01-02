@@ -1,6 +1,7 @@
 import type { SearchResult } from '../../../core/services/search.service';
 
 const ROUTE_NOISE_TOKENS = new Set([
+  'es',
   'docs',
   'demo',
   'blog',
@@ -105,8 +106,26 @@ export function buildSuggestionQueries(rawUrl: string): string[] {
   return queries;
 }
 
+export interface SuggestionBadgeLabels {
+  readonly docs: string;
+  readonly demo: string;
+  readonly blog: string;
+}
+
+const DEFAULT_SUGGESTION_BADGE_LABELS: SuggestionBadgeLabels = {
+  docs: 'Docs',
+  demo: 'Demo',
+  blog: 'Blog',
+};
+
 export function getFallbackSuggestionQuery(rawUrl: string): string {
-  const cleanPath = normalizeDisplayPath(rawUrl).toLowerCase();
+  const normalizedPath = normalizeDisplayPath(rawUrl).toLowerCase();
+  const cleanPath =
+    normalizedPath === '/es'
+      ? '/'
+      : normalizedPath.startsWith('/es/')
+        ? normalizedPath.slice('/es'.length)
+        : normalizedPath;
   if (cleanPath.startsWith('/demo')) {
     return 'browser';
   }
@@ -119,17 +138,20 @@ export function getFallbackSuggestionQuery(rawUrl: string): string {
   return 'inject';
 }
 
-export function formatSuggestionBadge(result: SearchResult): string {
+export function formatSuggestionBadge(
+  result: SearchResult,
+  labels: SuggestionBadgeLabels = DEFAULT_SUGGESTION_BADGE_LABELS,
+): string {
   if (result.type === 'docs') {
     const parts = result.url.split('/').filter(Boolean);
     const pkgSlug = parts[1];
     if (pkgSlug && PACKAGE_DISPLAY_LABELS[pkgSlug]) {
-      return `Docs · ${PACKAGE_DISPLAY_LABELS[pkgSlug]}`;
+      return `${labels.docs} · ${PACKAGE_DISPLAY_LABELS[pkgSlug]}`;
     }
-    return 'Docs';
+    return labels.docs;
   }
   if (result.type === 'demo') {
-    return 'Demo';
+    return labels.demo;
   }
-  return 'Blog';
+  return labels.blog;
 }

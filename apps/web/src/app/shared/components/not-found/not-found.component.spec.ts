@@ -67,6 +67,11 @@ describe('not-found.utils', () => {
       'boundary',
     ]);
     expect(extractUrlTokens('/demo/unknown-page/404')).toEqual([]);
+    expect(extractUrlTokens('/es')).toEqual([]);
+    expect(extractUrlTokens('/es/unknown')).toEqual([]);
+    expect(extractUrlTokens('/es/blog/missing')).toEqual([]);
+    expect(extractUrlTokens('/es/pagina-inexistente')).toEqual(['pagina', 'inexistente']);
+    expect(extractUrlTokens('/escape/blog')).toEqual(['escape']);
     expect(extractUrlTokens('/docs/browser-web-apis/injectClipboard')).toEqual([
       'browser',
       'web',
@@ -81,10 +86,19 @@ describe('not-found.utils', () => {
     expect(queries[0]).toBe('core inject error boundary');
     expect(queries).toContain('inject error boundary');
     expect(queries).toContain('boundary');
+    expect(buildSuggestionQueries('/es')).toEqual([]);
+    expect(buildSuggestionQueries('/es/unknown')).toEqual([]);
+    expect(buildSuggestionQueries('/es/blog/missing')).toEqual([]);
 
     expect(getFallbackSuggestionQuery('/docs/invalid-pkg')).toBe('core');
     expect(getFallbackSuggestionQuery('/demo/unknown-demo')).toBe('browser');
     expect(getFallbackSuggestionQuery('/blog/missing-post')).toBe('angular');
+    expect(getFallbackSuggestionQuery('/es/blog/missing-post')).toBe('angular');
+    expect(getFallbackSuggestionQuery('/es/demo/unknown-demo')).toBe('browser');
+    expect(getFallbackSuggestionQuery('/es/docs/invalid-pkg')).toBe('core');
+    expect(getFallbackSuggestionQuery('/es')).toBe('inject');
+    expect(getFallbackSuggestionQuery('/es/unknown')).toBe('inject');
+    expect(getFallbackSuggestionQuery('/escape/blog')).toBe('inject');
     expect(getFallbackSuggestionQuery('/random-path')).toBe('inject');
   });
 
@@ -101,6 +115,27 @@ describe('not-found.utils', () => {
         icon: '',
       }),
     ).toBe('Docs');
+
+    const spanishLabels = {
+      docs: 'Documentación',
+      demo: 'Demos',
+      blog: 'Blog',
+    };
+    expect(formatSuggestionBadge(MOCK_RESULTS[0], spanishLabels)).toBe('Documentación · Core');
+    expect(formatSuggestionBadge(MOCK_RESULTS[2], spanishLabels)).toBe('Demos');
+    expect(formatSuggestionBadge(MOCK_RESULTS[3], spanishLabels)).toBe('Blog');
+    expect(
+      formatSuggestionBadge(
+        {
+          type: 'docs',
+          title: 'Docs',
+          description: '',
+          url: '/docs',
+          icon: '',
+        },
+        spanishLabels,
+      ),
+    ).toBe('Documentación');
   });
 });
 
@@ -478,7 +513,7 @@ describe('NotFoundComponent', () => {
     fixture.destroy();
   });
 
-  it('renders Spanish copy, /es and /blog?lang=es links, and localized SEO metadata on Spanish 404 routes', async () => {
+  it('renders Spanish copy, /es and /es/blog links, localized badges, and localized SEO metadata on Spanish 404 routes', async () => {
     @Component({
       imports: [RouterOutlet],
       template: '<router-outlet />',
@@ -524,11 +559,24 @@ describe('NotFoundComponent', () => {
     expect(el.querySelector('[data-testid="not-found-home-link"]')?.textContent?.trim()).toBe(
       'Volver al inicio',
     );
-    expect(el.querySelector('a[href="/blog?lang=es"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/es/blog"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/blog?lang=es"]')).toBeNull();
     expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Destinos de recuperación');
     expect(el.querySelector('#suggested-matches-heading')?.textContent?.trim()).toBe(
       'Coincidencias sugeridas',
     );
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(4);
+    });
+
+    expect(searchSuggestionsMock).toHaveBeenCalledWith('pagina inexistente', 4);
+    expect(searchSuggestionsMock).not.toHaveBeenCalledWith('es', 4);
+    const rows = Array.from(el.querySelectorAll('[data-testid="suggested-match-row"]'));
+    expect(rows[0]?.textContent).toContain('Documentación · Core');
+    expect(rows[2]?.textContent).toContain('Demos');
+    expect(rows[3]?.textContent).toContain('Blog');
 
     expect(title.getTitle()).toBe('Página no encontrada — Angular Helpers');
     expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
@@ -591,10 +639,59 @@ describe('NotFoundComponent', () => {
     expect(el.querySelector('[data-testid="not-found-home-link"]')?.getAttribute('href')).toBe(
       '/es',
     );
-    expect(el.querySelector('a[href="/blog?lang=es"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/es/blog"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/blog?lang=es"]')).toBeNull();
     expect(title.getTitle()).toBe('Página no encontrada — Angular Helpers');
     expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
     expect(doc.documentElement.getAttribute('lang')).toBe('es');
+
+    fixture.destroy();
+  });
+
+  it('skips querying "es" and falls back to section suggestions on /es/blog/missing', async () => {
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class HostComponent {}
+
+    searchSuggestionsMock.mockImplementation((query: string) =>
+      Promise.resolve(query === 'angular' ? [MOCK_RESULTS[3], MOCK_RESULTS[0]] : []),
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([{ path: '**', component: NotFoundComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigateByUrl('/es/blog/missing');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(2);
+    });
+
+    expect(searchSuggestionsMock).toHaveBeenCalledTimes(1);
+    expect(searchSuggestionsMock).toHaveBeenCalledWith('angular', 4);
+    expect(searchSuggestionsMock).not.toHaveBeenCalledWith('es', 4);
+    const rows = Array.from(el.querySelectorAll('[data-testid="suggested-match-row"]'));
+    expect(rows[0]?.textContent).toContain('Blog');
+    expect(rows[1]?.textContent).toContain('Documentación · Core');
 
     fixture.destroy();
   });

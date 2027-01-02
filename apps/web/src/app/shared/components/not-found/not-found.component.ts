@@ -131,8 +131,7 @@ const MAX_SUGGESTIONS = 4;
               <!-- design-token-allow: decorative-contrast -->
               <span aria-hidden="true" class="text-base-content/20">·</span>
               <a
-                routerLink="/blog"
-                [queryParams]="blogQueryParams()"
+                [routerLink]="locale.blogIndexPath()"
                 class="text-text-muted hover:text-base-content no-underline transition-colors"
               >
                 {{ copy.blog }}
@@ -252,10 +251,6 @@ export class NotFoundComponent {
 
   protected readonly homeRoute = computed(() => (this.locale.isSpanish() ? '/es' : '/'));
 
-  protected readonly blogQueryParams = computed<Record<string, string> | null>(() =>
-    this.locale.isSpanish() ? { lang: 'es' } : null,
-  );
-
   private requestSequence = 0;
 
   constructor() {
@@ -287,7 +282,7 @@ export class NotFoundComponent {
   }
 
   protected formatBadge(result: SearchResult): string {
-    return formatSuggestionBadge(result);
+    return formatSuggestionBadge(result, this.locale.messages().notFound);
   }
 
   protected getSuggestionQueryParams(result: SearchResult): Record<string, string> | null {
