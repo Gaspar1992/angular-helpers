@@ -4,6 +4,7 @@ import type {
   StorageSerializer,
   StorageSerializerStrategy,
   StorageSignalOptions,
+  StorageTransportRuntimeContext,
   TransportStrategyOptions,
 } from '../../interfaces/storage-options.types';
 
@@ -23,6 +24,7 @@ interface AcquiredDatabase {
 export class IndexedDBTransport implements StorageTransport {
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
+  private readonly runtimeContext: StorageTransportRuntimeContext;
 
   constructor(
     private secretPassphrase?: string,
@@ -30,6 +32,7 @@ export class IndexedDBTransport implements StorageTransport {
   ) {
     this.crypto = strategies?.crypto;
     this.serializers = strategies?.serializers;
+    this.runtimeContext = strategies?.runtimeContext ?? 'main-thread';
   }
 
   setPassphrase(passphrase: string): void {
@@ -292,6 +295,11 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private missingCryptoError(): Error {
+    if (this.runtimeContext === 'worker') {
+      return new Error(
+        '[IndexedDBTransport] Encryption requested (encrypt: true), but withWorkerCrypto() was not provided in attachStorageWorker(...).',
+      );
+    }
     return new Error(
       '[IndexedDBTransport] Encryption requested (encrypt: true), but withCrypto() was not provided in provideStorage(...).',
     );
@@ -299,8 +307,18 @@ export class IndexedDBTransport implements StorageTransport {
 
   private missingSerializerError(serializerName: string): Error {
     if (serializerName === 'toon') {
+      if (this.runtimeContext === 'worker') {
+        return new Error(
+          '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withWorkerToon() was not provided in attachStorageWorker(...).',
+        );
+      }
       return new Error(
         '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withToon() was not provided in provideStorage(...).',
+      );
+    }
+    if (this.runtimeContext === 'worker') {
+      return new Error(
+        `[IndexedDBTransport] Serializer "${serializerName}" is not registered. Provide withWorkerSerializer(...) in attachStorageWorker(...).`,
       );
     }
     return new Error(
