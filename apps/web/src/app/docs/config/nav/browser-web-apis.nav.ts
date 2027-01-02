@@ -33,7 +33,12 @@ export const BROWSER_WEB_APIS_NAV: LibraryNav = {
         { label: 'Media Recorder', route: '/docs/browser-web-apis/media-recorder' },
         { label: 'Web Audio', route: '/docs/browser-web-apis/web-audio' },
         { label: 'Gamepad', route: '/docs/browser-web-apis/gamepad', hasFn: true },
-        { label: 'Vibration', route: '/docs/browser-web-apis/vibration', hasFn: true },
+        {
+          label: 'Vibration',
+          route: '/docs/browser-web-apis/vibration',
+          hasFn: true,
+          fnSince: AngularVersion.v22,
+        },
         { label: 'Speech Synthesis', route: '/docs/browser-web-apis/speech-synthesis' },
         {
           label: 'Speech Recognition',
@@ -86,17 +91,25 @@ export const BROWSER_WEB_APIS_NAV: LibraryNav = {
           label: 'File System Access',
           route: '/docs/browser-web-apis/file-system-access',
           hasFn: true,
+          fnSince: AngularVersion.v22,
         },
-        { label: 'Web Storage', route: '/docs/browser-web-apis/web-storage', hasFn: true },
+        {
+          label: 'Web Storage',
+          route: '/docs/browser-web-apis/web-storage',
+          hasFn: true,
+          fnSince: AngularVersion.v22,
+        },
         {
           label: 'Storage Manager',
           route: '/docs/browser-web-apis/storage-manager',
           hasFn: true,
+          fnSince: AngularVersion.v22,
         },
         {
           label: 'Compression Streams',
           route: '/docs/browser-web-apis/compression',
           hasFn: true,
+          fnSince: AngularVersion.v22,
         },
         { label: 'Battery', route: '/docs/browser-web-apis/battery', hasFn: true },
         {
@@ -313,7 +326,12 @@ export const BROWSER_WEB_APIS_NAV: LibraryNav = {
       title: 'Worker & Compute',
       items: [
         { label: 'Web Worker', route: '/docs/browser-web-apis/web-worker' },
-        { label: 'Web Locks', route: '/docs/browser-web-apis/web-locks', hasFn: true },
+        {
+          label: 'Web Locks',
+          route: '/docs/browser-web-apis/web-locks',
+          hasFn: true,
+          fnSince: AngularVersion.v22,
+        },
       ],
     },
     {

@@ -209,4 +209,33 @@ describe('api-explorer.models metadata index', () => {
     ]);
     expect(v21Statuses.reduce((sum, opt) => sum + opt.count, 0)).toBe(v21Catalog.length);
   });
+
+  it('omits fnName and fn search tokens for the 6 v22-only composables in v21 while preserving them in v22', () => {
+    const v22OnlyComposables: ReadonlyArray<{ route: string; fnName: string }> = [
+      { route: '/docs/browser-web-apis/vibration', fnName: 'injectVibration' },
+      { route: '/docs/browser-web-apis/file-system-access', fnName: 'injectFileSystemAccess' },
+      { route: '/docs/browser-web-apis/web-storage', fnName: 'injectWebStorage' },
+      { route: '/docs/browser-web-apis/storage-manager', fnName: 'injectStorageManager' },
+      { route: '/docs/browser-web-apis/compression', fnName: 'injectCompression' },
+      { route: '/docs/browser-web-apis/web-locks', fnName: 'injectWebLocks' },
+    ];
+
+    const v21Catalog = buildApiCatalogForVersion(AngularVersion.v21);
+    const v22Catalog = buildApiCatalogForVersion(AngularVersion.v22);
+
+    for (const { route, fnName } of v22OnlyComposables) {
+      const v21Entry = v21Catalog.find((entry) => entry.route === route);
+      expect(v21Entry, `Expected ${route} in v21 catalog`).toBeDefined();
+      expect(v21Entry?.hasFn).toBe(false);
+      expect(v21Entry?.fnName).toBeNull();
+      expect(v21Entry?.searchHaystack).not.toContain(fnName.toLowerCase());
+      expect(v21Entry?.searchHaystack).not.toContain('fn function inject');
+
+      const v22Entry = v22Catalog.find((entry) => entry.route === route);
+      expect(v22Entry, `Expected ${route} in v22 catalog`).toBeDefined();
+      expect(v22Entry?.hasFn).toBe(true);
+      expect(v22Entry?.fnName).toBe(fnName);
+      expect(v22Entry?.searchHaystack).toContain(fnName.toLowerCase());
+    }
+  });
 });

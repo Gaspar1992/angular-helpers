@@ -337,4 +337,35 @@ describe('serviceDetailResolver', () => {
       expect(yjsV21.config.backRoute).toBe('/docs/yjs');
     }
   });
+
+  it('returns version-unavailable for all 9 excluded v21 routes (8 experimental browser-web-apis + injectYjsBroadcastChannel)', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    const excludedV21Routes: ReadonlyArray<{ section: string; itemId: string }> = [
+      { section: 'browser-web-apis', itemId: 'idle-detector' },
+      { section: 'browser-web-apis', itemId: 'eye-dropper' },
+      { section: 'browser-web-apis', itemId: 'barcode-detector' },
+      { section: 'browser-web-apis', itemId: 'web-bluetooth' },
+      { section: 'browser-web-apis', itemId: 'web-usb' },
+      { section: 'browser-web-apis', itemId: 'web-nfc' },
+      { section: 'browser-web-apis', itemId: 'payment-request' },
+      { section: 'browser-web-apis', itemId: 'credential-management' },
+      { section: 'yjs', itemId: 'inject-yjs-broadcast-channel' },
+    ];
+
+    for (const { section, itemId } of excludedV21Routes) {
+      const v21Res = await resolveServiceDetailData(section, itemId, 'v21', seoSpy);
+      expect(v21Res.status, `Expected ${section}/${itemId} to be version-unavailable in v21`).toBe(
+        'version-unavailable',
+      );
+      if (v21Res.status === 'version-unavailable') {
+        expect(v21Res.currentVersion).toBe('v21');
+        expect(v21Res.availableVersion).toBe('v22');
+        expect(v21Res.backRoute).toBe(`/docs/${section}`);
+      }
+
+      const v22Res = await resolveServiceDetailData(section, itemId, 'v22', seoSpy);
+      expect(v22Res.status, `Expected ${section}/${itemId} to remain found in v22`).toBe('found');
+    }
+  });
 });

@@ -510,4 +510,33 @@ describe('search-index', () => {
     expect(zeroOverlap.results).toEqual([]);
     expect(zeroOverlap.unfilteredCount).toBeGreaterThan(0);
   });
+
+  it('excludes the 6 v22-only browser-web-apis fnVersion entries under Angular v21 while preserving them in v22', () => {
+    const v22OnlyComposables: ReadonlyArray<{ fnName: string; route: string }> = [
+      { fnName: 'injectVibration', route: '/docs/browser-web-apis/vibration' },
+      { fnName: 'injectFileSystemAccess', route: '/docs/browser-web-apis/file-system-access' },
+      { fnName: 'injectWebStorage', route: '/docs/browser-web-apis/web-storage' },
+      { fnName: 'injectStorageManager', route: '/docs/browser-web-apis/storage-manager' },
+      { fnName: 'injectCompression', route: '/docs/browser-web-apis/compression' },
+      { fnName: 'injectWebLocks', route: '/docs/browser-web-apis/web-locks' },
+    ];
+
+    for (const { fnName, route } of v22OnlyComposables) {
+      const v21Results = searchIndexWithMeta(index, fnName, {
+        version: AngularVersion.v21,
+      }).results;
+      expect(
+        v21Results.filter((r) => r.queryParams?.['variant'] === 'fn' && r.url === route),
+        `Expected zero variant: fn results for ${fnName} under v21`,
+      ).toEqual([]);
+
+      const v22Results = searchIndexWithMeta(index, fnName, {
+        version: AngularVersion.v22,
+      }).results;
+      expect(
+        v22Results.some((r) => r.queryParams?.['variant'] === 'fn' && r.url === route),
+        `Expected variant: fn result for ${fnName} under v22`,
+      ).toBe(true);
+    }
+  });
 });

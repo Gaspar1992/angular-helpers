@@ -1,7 +1,11 @@
 import type { ActivatedRouteSnapshot, ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
 import { AngularVersion, resolveDocsVersion } from '../services/docs-version.service';
-import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from '../config/docs-nav.data';
+import {
+  DOCS_NAV_LIBRARIES,
+  getExcludedNavRoutesForVersion,
+  getNavLibrariesForVersion,
+} from '../config/docs-nav.data';
 import type {
   ServiceDetailConfig,
   InterfaceDoc,
@@ -254,10 +258,11 @@ export async function resolveServiceDetailData(
     };
   }
 
-  const item = sectionData.dataSource.find((s) => s.id === itemId);
+  const routePath = `${sectionData.backRoute}/${itemId}`;
+  const isExcludedRoute = getExcludedNavRoutesForVersion(normalizedVersion).has(routePath);
+  const item = isExcludedRoute ? undefined : sectionData.dataSource.find((s) => s.id === itemId);
 
   if (item) {
-    const routePath = `${sectionData.backRoute}/${itemId}`;
     const { navItem } = findNavMetadata(section, routePath);
     const relatedLinks = resolveRelatedLinks(section, routePath, item.related, normalizedVersion);
 
@@ -288,7 +293,6 @@ export async function resolveServiceDetailData(
   }
 
   // Absent from active version: check DOCS_NAV_LIBRARIES (`since`) and alternate version dataset
-  const routePath = `${sectionData.backRoute}/${itemId}`;
   const { lib, navItem } = findNavMetadata(section, routePath);
   const alternateVersion = isV21 ? AngularVersion.v22 : AngularVersion.v21;
   const alternateSectionData = await loadSectionData(
@@ -297,7 +301,7 @@ export async function resolveServiceDetailData(
   );
   const alternateItem = alternateSectionData?.dataSource.find((s) => s.id === itemId);
 
-  if (alternateItem || (navItem?.since && navItem.since !== normalizedVersion)) {
+  if (alternateItem || isExcludedRoute || (navItem?.since && navItem.since !== normalizedVersion)) {
     const availableVersion = alternateItem
       ? alternateVersion
       : (navItem?.since ?? AngularVersion.v22);

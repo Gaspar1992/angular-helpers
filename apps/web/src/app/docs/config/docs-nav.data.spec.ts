@@ -1,5 +1,6 @@
 import {
   DOCS_NAV_LIBRARIES,
+  getExcludedFnRoutesForVersion,
   getExcludedNavRoutesForVersion,
   getNavLibrariesForVersion,
 } from './docs-nav.data';
@@ -127,5 +128,35 @@ describe('docs-nav.data versioning', () => {
         }
       }
     }
+  });
+
+  it('should version-gate hasFn to false for v22-only composables in v21 and expose them via getExcludedFnRoutesForVersion', () => {
+    const v22OnlyFnRoutes = [
+      '/docs/browser-web-apis/vibration',
+      '/docs/browser-web-apis/file-system-access',
+      '/docs/browser-web-apis/web-storage',
+      '/docs/browser-web-apis/storage-manager',
+      '/docs/browser-web-apis/compression',
+      '/docs/browser-web-apis/web-locks',
+    ];
+
+    const v21Items = getNavLibrariesForVersion(AngularVersion.v21).flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items),
+    );
+    const v22Items = getNavLibrariesForVersion(AngularVersion.v22).flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items),
+    );
+
+    for (const route of v22OnlyFnRoutes) {
+      const v21Item = v21Items.find((item) => item.route === route);
+      const v22Item = v22Items.find((item) => item.route === route);
+      expect(v21Item, `Expected ${route} to remain present in v21 nav`).toBeDefined();
+      expect(v21Item?.hasFn, `Expected ${route} to have hasFn: false in v21`).toBe(false);
+      expect(v22Item?.hasFn, `Expected ${route} to keep hasFn: true in v22`).toBe(true);
+    }
+
+    const excludedFnV21 = getExcludedFnRoutesForVersion(AngularVersion.v21);
+    expect([...excludedFnV21].sort()).toEqual([...v22OnlyFnRoutes].sort());
+    expect(getExcludedFnRoutesForVersion(AngularVersion.v22).size).toBe(0);
   });
 });

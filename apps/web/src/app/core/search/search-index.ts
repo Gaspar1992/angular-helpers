@@ -1,6 +1,7 @@
 import { PACKAGES } from '../config/packages.data';
 import {
   DOCS_NAV_LIBRARIES,
+  getExcludedFnRoutesForVersion,
   getExcludedNavRoutesForVersion,
 } from '../../docs/config/docs-nav.data';
 import type { AngularVersion } from '../../docs/models/angular-version.model';
@@ -54,6 +55,7 @@ export interface SearchOptions {
 export const DEFAULT_SEARCH_LIMIT = 20;
 
 const EXCLUDED_ROUTES_BY_VERSION = new Map<AngularVersion, ReadonlySet<string>>();
+const EXCLUDED_FN_ROUTES_BY_VERSION = new Map<AngularVersion, ReadonlySet<string>>();
 
 function getExcludedRoutesForVersion(version?: AngularVersion): ReadonlySet<string> | null {
   if (!version) {
@@ -63,6 +65,18 @@ function getExcludedRoutesForVersion(version?: AngularVersion): ReadonlySet<stri
   if (!excluded) {
     excluded = getExcludedNavRoutesForVersion(version);
     EXCLUDED_ROUTES_BY_VERSION.set(version, excluded);
+  }
+  return excluded.size > 0 ? excluded : null;
+}
+
+function getExcludedFnRoutes(version?: AngularVersion): ReadonlySet<string> | null {
+  if (!version) {
+    return null;
+  }
+  let excluded = EXCLUDED_FN_ROUTES_BY_VERSION.get(version);
+  if (!excluded) {
+    excluded = getExcludedFnRoutesForVersion(version);
+    EXCLUDED_FN_ROUTES_BY_VERSION.set(version, excluded);
   }
   return excluded.size > 0 ? excluded : null;
 }
@@ -1014,6 +1028,7 @@ export function searchIndexWithMeta(
   const category = options.category ?? 'all';
   const packageId = options.packageId && options.packageId !== 'all' ? options.packageId : 'all';
   const excludedRoutes = getExcludedRoutesForVersion(options.version);
+  const excludedFnRoutes = getExcludedFnRoutes(options.version);
   const normalizedQuery = trimmed.toLowerCase().replace(/\(\)$/, '');
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
 
@@ -1026,6 +1041,13 @@ export function searchIndexWithMeta(
 
   for (const entry of entries) {
     if (excludedRoutes && excludedRoutes.has(entry.result.url)) {
+      continue;
+    }
+    if (
+      excludedFnRoutes &&
+      entry.result.queryParams?.['variant'] === 'fn' &&
+      excludedFnRoutes.has(entry.result.url)
+    ) {
       continue;
     }
 

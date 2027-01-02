@@ -14,7 +14,8 @@ import { GENERATED_METADATA } from '../../core/config/packages.generated';
 import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generated';
 import { ES_PACKAGES } from '../../es/es-packages.data';
 import { DOCS_ROUTES } from '../docs.routes';
-import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from '../config/docs-nav.data';
+import { AngularVersion } from '../models/angular-version.model';
 import { PACKAGE_COMPATIBILITY_MATRIX } from '../config/getting-started.data';
 import {
   DOCS_SOURCE_MAP,
@@ -748,5 +749,99 @@ describe('Generated docs source map integrity', () => {
     expect(invalidIssues.some((msg) => msg.includes('out-of-bounds'))).toBe(true);
     expect(invalidIssues.some((msg) => msg.includes('inverted-range'))).toBe(true);
     expect(invalidIssues.length).toBe(3);
+  });
+});
+
+describe('Angular v21 navigation and dataset parity', () => {
+  const v21DatasetsByLibrary: Readonly<Record<string, readonly ServiceDoc[]>> = {
+    core: V21_CORE_SERVICES,
+    'browser-web-apis': V21_BROWSER_WEB_APIS_SERVICES,
+    security: V21_SECURITY_SERVICES,
+    'worker-http': V21_WORKER_HTTP_ENTRIES,
+    storage: V21_STORAGE_SERVICES,
+    openlayers: V21_OPENLAYERS_SERVICES,
+    yjs: V21_YJS_SERVICES,
+    ai: V21_AI_SERVICES,
+    testing: V21_TESTING_SERVICES,
+    schematics: V21_SCHEMATICS_SERVICES,
+  };
+
+  const v22DatasetsByLibrary: Readonly<Record<string, readonly ServiceDoc[]>> = {
+    core: CORE_SERVICES,
+    'browser-web-apis': BROWSER_WEB_APIS_SERVICES,
+    security: SECURITY_SERVICES,
+    'worker-http': WORKER_HTTP_ENTRIES,
+    storage: STORAGE_SERVICES,
+    openlayers: OPENLAYERS_SERVICES,
+    yjs: YJS_SERVICES,
+    ai: AI_SERVICES,
+    testing: TESTING_SERVICES,
+    schematics: SCHEMATICS_SERVICES,
+  };
+
+  it('matches every v21 dataset ID bi-directionally with getNavLibrariesForVersion(AngularVersion.v21)', () => {
+    const v21NavLibraries = getNavLibrariesForVersion(AngularVersion.v21);
+    const mismatches: string[] = [];
+
+    for (const lib of v21NavLibraries) {
+      const navIds = lib.sections
+        .flatMap((section) => section.items)
+        .map((item) => item.route.replace(`/docs/${lib.id}/`, ''));
+      const dataIds = (v21DatasetsByLibrary[lib.id] ?? []).map((doc) => doc.id);
+
+      const navIdSet = new Set(navIds);
+      const dataIdSet = new Set(dataIds);
+
+      for (const id of dataIds) {
+        if (!navIdSet.has(id)) {
+          mismatches.push(`${lib.id}: dataset entry "${id}" is excluded from v21 nav`);
+        }
+      }
+      for (const id of navIds) {
+        if (!dataIdSet.has(id)) {
+          mismatches.push(`${lib.id}: v21 nav item "${id}" is missing from v21 dataset`);
+        }
+      }
+    }
+
+    expect(mismatches).toEqual([]);
+  });
+
+  it('ensures every v21 hasFn item with a v22 fnVersion defines fnVersion in v21 data and no non-hasFn v21 item defines fnVersion', () => {
+    const v21NavLibraries = getNavLibrariesForVersion(AngularVersion.v21);
+    const mismatches: string[] = [];
+
+    for (const lib of v21NavLibraries) {
+      const v21ById = new Map((v21DatasetsByLibrary[lib.id] ?? []).map((doc) => [doc.id, doc]));
+      const v22ById = new Map((v22DatasetsByLibrary[lib.id] ?? []).map((doc) => [doc.id, doc]));
+
+      for (const section of lib.sections) {
+        for (const item of section.items) {
+          const id = item.route.replace(`/docs/${lib.id}/`, '');
+          const v21Doc = v21ById.get(id);
+          const v22Doc = v22ById.get(id);
+
+          if (!v21Doc) {
+            continue;
+          }
+
+          if (item.hasFn && (v22Doc?.fnVersion || v21Doc.symbolKind === 'service')) {
+            if (!v21Doc.fnVersion) {
+              mismatches.push(
+                `${lib.id}/${id}: marked hasFn in v21 nav but missing fnVersion in v21 data`,
+              );
+            }
+          }
+
+          if (!item.hasFn && v21Doc.fnVersion) {
+            mismatches.push(
+              `${lib.id}/${id}: defines fnVersion "${v21Doc.fnVersion.name}" in v21 data but hasFn is false in v21 nav`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(mismatches).toEqual([]);
   });
 });
