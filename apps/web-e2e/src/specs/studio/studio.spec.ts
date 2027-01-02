@@ -8,14 +8,17 @@ test.describe('AI Studio (/studio)', () => {
 
     await expect(page.locator('main#main-content')).toBeVisible();
     await expect(page.locator('[data-pane-id]')).toHaveCount(2);
+    // Wait for Angular client hydration before sending keyboard events
+    await expect(page.locator('footer[aria-label="Workbench status bar"]')).not.toContainText(
+      'SSR',
+    );
 
     const sidebarResizer = page.getByTestId('sidebar-resizer');
     await expect(sidebarResizer).toBeVisible();
     const before = Number(await sidebarResizer.getAttribute('aria-valuenow'));
     await sidebarResizer.focus();
-    await page.keyboard.press('ArrowRight');
-    const after = Number(await sidebarResizer.getAttribute('aria-valuenow'));
-    expect(after).toBeGreaterThan(before);
+    await sidebarResizer.press('ArrowRight');
+    await expect(sidebarResizer).toHaveAttribute('aria-valuenow', String(before + 16));
 
     await page
       .getByRole('button', { name: /Field Map/i })
