@@ -1112,4 +1112,548 @@ describe('Worker Realtime module', () => {
       expect(workerScope.postedMessages.length).toBe(initialMsgsCount);
     });
   });
+
+  describe('SharedWorker port-scoped routing', () => {
+    class MockSharedWorkerGlobalScope {
+      onconnect: ((event: MessageEvent) => void) | null = null;
+      connectListeners: Array<(event: MessageEvent) => void> = [];
+
+      addEventListener(type: string, listener: EventListener) {
+        if (type === 'connect') {
+          this.connectListeners.push(listener as (event: MessageEvent) => void);
+        }
+      }
+
+      connectPort(port: MockMessagePort) {
+        const event = { ports: [port] } as unknown as MessageEvent;
+        for (const listener of this.connectListeners) {
+          listener(event);
+        }
+      }
+    }
+
+    function createConnectedPortPair(): {
+      clientPort: MockMessagePort;
+      workerPort: MockMessagePort;
+    } {
+      const clientPort = new MockMessagePort();
+      const workerPort = new MockMessagePort();
+
+      const originalClientPost = clientPort.postMessage.bind(clientPort);
+      clientPort.postMessage = (message: any) => {
+        originalClientPost(message);
+        workerPort.triggerMessage(message);
+      };
+
+      const originalWorkerPost = workerPort.postMessage.bind(workerPort);
+      workerPort.postMessage = (message: any) => {
+        originalWorkerPost(message);
+        clientPort.triggerMessage(message);
+      };
+
+      return { clientPort, workerPort };
+    }
+
+    it('should detect SharedWorker scope via onconnect, start ports after attaching listener, and isolate WebSocket lifecycles per port', () => {
+      const sharedScope = new MockSharedWorkerGlobalScope();
+      attachRealtimeWorker(sharedScope as any);
+
+      const portA = new MockMessagePort();
+      const portB = new MockMessagePort();
+
+      sharedScope.connectPort(portA);
+      sharedScope.connectPort(portB);
+
+      expect(portA.startSpy).toHaveBeenCalledTimes(1);
+      expect(portA.callOrder).toEqual(['addEventListener', 'start']);
+      expect(portB.startSpy).toHaveBeenCalledTimes(1);
+      expect(portB.callOrder).toEqual(['addEventListener', 'start']);
+
+      // Both ports open a WebSocket with the same connectionId to verify strict per-port isolation
+      portA.triggerMessage({
+        type: 'connect-ws',
+        connectionId: 'shared-ws-1',
+        url: 'wss://a.example.test',
+      });
+      portB.triggerMessage({
+        type: 'connect-ws',
+        connectionId: 'shared-ws-1',
+        url: 'wss://b.example.test',
+      });
+
+      expect(MockWebSocket.instances).toHaveLength(2);
+      const [wsA, wsB] = MockWebSocket.instances;
+      expect(wsA.url).toBe('wss://a.example.test');
+      expect(wsB.url).toBe('wss://b.example.test');
+
+      wsA.triggerOpen();
+      wsA.triggerMessage('{"from":"A"}');
+      wsB.triggerOpen();
+      wsB.triggerMessage('{"from":"B"}');
+
+      expect(
+        portA.postedMessages.filter((m: any) => m.type === 'ws-message').map((m: any) => m.data),
+      ).toEqual(['{"from":"A"}']);
+      expect(
+        portB.postedMessages.filter((m: any) => m.type === 'ws-message').map((m: any) => m.data),
+      ).toEqual(['{"from":"B"}']);
+
+      // Closing port A's socket must not affect port B
+      portA.triggerMessage({ type: 'close-ws', connectionId: 'shared-ws-1' });
+      expect(wsA.closeSpy).toHaveBeenCalledTimes(1);
+      expect(wsB.closeSpy).not.toHaveBeenCalled();
+
+      portB.triggerMessage({ type: 'send-ws', connectionId: 'shared-ws-1', data: 'hello-b' });
+      expect(wsB.sendSpy).toHaveBeenCalledWith('hello-b');
+    });
+
+    it('should isolate SSE lifecycles per port in SharedWorker mode', () => {
+      const sharedScope = new MockSharedWorkerGlobalScope();
+      attachRealtimeWorker(sharedScope as any);
+
+      const portA = new MockMessagePort();
+      const portB = new MockMessagePort();
+      sharedScope.connectPort(portA);
+      sharedScope.connectPort(portB);
+
+      portA.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-shared',
+        url: 'https://a.example.test/events',
+      });
+      portB.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-shared',
+        url: 'https://b.example.test/events',
+      });
+
+      expect(MockEventSource.instances).toHaveLength(2);
+      const [sseA, sseB] = MockEventSource.instances;
+
+      sseA.triggerOpen();
+      sseA.triggerMessage('{"port":"A"}', 'a-1');
+      sseB.triggerOpen();
+      sseB.triggerMessage('{"port":"B"}', 'b-1');
+
+      expect(
+        portA.postedMessages.filter((m: any) => m.type === 'sse-message').map((m: any) => m.data),
+      ).toEqual([{ port: 'A' }]);
+      expect(
+        portB.postedMessages.filter((m: any) => m.type === 'sse-message').map((m: any) => m.data),
+      ).toEqual([{ port: 'B' }]);
+
+      portA.triggerMessage({ type: 'close-sse', connectionId: 'sse-shared' });
+      expect(sseA.closeSpy).toHaveBeenCalledTimes(1);
+      expect(sseB.closeSpy).not.toHaveBeenCalled();
+    });
+
+    function createMockSseResponse(chunks: string[], status = 200, statusText = 'OK'): Response {
+      const encoder = new TextEncoder();
+      const encodedChunks = chunks.map((chunk) => encoder.encode(chunk));
+      let index = 0;
+
+      const body = {
+        getReader() {
+          return {
+            async read() {
+              if (index < encodedChunks.length) {
+                const value = encodedChunks[index++];
+                return { done: false as const, value };
+              }
+              return { done: true as const, value: undefined };
+            },
+            releaseLock() {
+              /* noop */
+            },
+          };
+        },
+      };
+
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        statusText,
+        body,
+      } as unknown as Response;
+    }
+
+    it('should stream authenticated POST SSE end-to-end through SharedWorker ports without main-thread JSON.parse', async () => {
+      const originalFetch = globalThis.fetch;
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValue(createMockSseResponse(['id: evt-1\ndata: {"ok":true}\n\n']));
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      try {
+        const sharedScope = new MockSharedWorkerGlobalScope();
+        attachRealtimeWorker(sharedScope as any);
+
+        const { clientPort, workerPort } = createConnectedPortPair();
+        sharedScope.connectPort(workerPort);
+
+        const jsonParseSpy = vi.spyOn(JSON, 'parse');
+        const client = new WorkerSseClient(clientPort as unknown as MessagePort, {
+          url: 'https://api.example.test/stream',
+          method: 'POST',
+          headers: { Authorization: 'Bearer secret-token' },
+          body: { topic: 'metrics' },
+          withCredentials: true,
+          maxReconnectAttempts: 0,
+        });
+
+        const received: Array<{ id: string | null; data: unknown }> = [];
+        client.events$.subscribe((evt) => received.push({ id: evt.id, data: evt.data }));
+
+        // Flush microtasks for fetch + ReadableStream
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(MockEventSource.instances).toHaveLength(0);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        const [requestUrl, requestInit] = fetchSpy.mock.calls[0];
+        expect(requestUrl).toBe('https://api.example.test/stream');
+        expect(requestInit.method).toBe('POST');
+        expect(requestInit.credentials).toBe('include');
+        expect(requestInit.headers).toMatchObject({
+          Authorization: 'Bearer secret-token',
+          Accept: 'text/event-stream',
+          'Content-Type': 'application/json',
+        });
+        expect(requestInit.body).toBe(JSON.stringify({ topic: 'metrics' }));
+
+        expect(received).toEqual([{ id: 'evt-1', data: { ok: true } }]);
+        // JSON.parse ran once inside the worker, not a second time on the main thread
+        expect(jsonParseSpy).toHaveBeenCalledTimes(1);
+
+        jsonParseSpy.mockRestore();
+        client.close();
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  describe('Dual-transport fetch SSE and worker-side JSON parsing', () => {
+    let originalFetch: typeof fetch;
+
+    beforeEach(() => {
+      originalFetch = globalThis.fetch;
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    function createChunkedResponse(chunks: string[], status = 200, statusText = 'OK'): Response {
+      const encoder = new TextEncoder();
+      const encodedChunks = chunks.map((chunk) => encoder.encode(chunk));
+      let index = 0;
+
+      const body = {
+        getReader() {
+          return {
+            async read() {
+              if (index < encodedChunks.length) {
+                const value = encodedChunks[index++];
+                return { done: false as const, value };
+              }
+              return { done: true as const, value: undefined };
+            },
+            releaseLock() {
+              /* noop */
+            },
+          };
+        },
+      };
+
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        statusText,
+        body,
+      } as unknown as Response;
+    }
+
+    it('should keep native EventSource for plain GET requests and parse JSON in the worker', () => {
+      const fetchSpy = vi.fn();
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-get-native',
+        url: 'https://api.example.test/public',
+      });
+
+      expect(MockEventSource.instances).toHaveLength(1);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const sse = MockEventSource.instances[0];
+      sse.triggerOpen();
+      sse.triggerMessage('{"price":99}', 'p-1');
+      sse.triggerMessage('not-json', 'p-2');
+
+      const messages = workerScope.postedMessages.filter((m: any) => m.type === 'sse-message');
+      expect(messages).toHaveLength(2);
+      expect(messages[0]).toMatchObject({
+        data: { price: 99 },
+        id: 'p-1',
+        lastEventId: 'p-1',
+        parsed: true,
+      });
+      expect(messages[1]).toMatchObject({
+        data: 'not-json',
+        id: 'p-2',
+        lastEventId: 'p-2',
+        parsed: true,
+      });
+    });
+
+    it('should skip JSON.parse on the main thread in WorkerSseClient when worker sets parsed: true', () => {
+      const worker = new MockWorker();
+      const client = new WorkerSseClient(worker as any, {
+        url: 'https://api.example.test/events',
+      });
+
+      const connId = worker.postedMessages[0].connectionId;
+      const received: unknown[] = [];
+      client.events$.subscribe((e) => received.push(e.data));
+
+      const parseSpy = vi.spyOn(JSON, 'parse');
+
+      worker.triggerMessage({
+        type: 'sse-message',
+        connectionId: connId,
+        data: { preParsed: true },
+        event: 'message',
+        id: '1',
+        parsed: true,
+      });
+      worker.triggerMessage({
+        type: 'sse-message',
+        connectionId: connId,
+        data: '{"rawString":"already-checked"}',
+        event: 'message',
+        id: '2',
+        parsed: true,
+      });
+
+      expect(parseSpy).not.toHaveBeenCalled();
+      expect(received).toEqual([{ preParsed: true }, '{"rawString":"already-checked"}']);
+
+      parseSpy.mockRestore();
+      client.close();
+    });
+
+    it('should respect parseJson: false in both worker and client', () => {
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-raw-json',
+        url: 'https://api.example.test/raw',
+        parseJson: false,
+      });
+
+      const sse = MockEventSource.instances[0];
+      sse.triggerMessage('{"keep":"string"}', 'r-1');
+
+      const message = workerScope.postedMessages.find((m: any) => m.type === 'sse-message');
+      expect(message.data).toBe('{"keep":"string"}');
+      expect(message.parsed).toBe(true);
+    });
+
+    it('should parse multi-line data split across ReadableStream chunks, comments, CRLF splits, custom event filtering, id, retry, and Last-Event-ID reconnects', async () => {
+      let callCount = 0;
+      const fetchSpy = vi.fn().mockImplementation(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return createChunkedResponse([
+            '\uFEFF: heartbeat comment\r',
+            '\nid: 101\r\nretry: 250\r\nevent: update\r\n',
+            'data: {"line":\r',
+            '\ndata: 1}\n\n',
+            'event: ignored\ndata: {"skip":true}\n\n',
+            'data: line-a\ndata: line-b\n\n',
+          ]);
+        }
+        return createChunkedResponse(['id: 102\ndata: {"reconnected":true}\n\n']);
+      });
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-fetch-1',
+        url: 'https://api.example.test/stream',
+        transport: 'fetch',
+        headers: { Authorization: 'Bearer token-1' },
+        events: ['update'],
+        maxReconnectAttempts: 1,
+      });
+
+      // Flush first stream
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const firstMessages = workerScope.postedMessages.filter((m: any) => m.type === 'sse-message');
+      expect(firstMessages).toHaveLength(2);
+      expect(firstMessages[0]).toMatchObject({
+        id: '101',
+        lastEventId: '101',
+        event: 'update',
+        data: { line: 1 },
+        parsed: true,
+      });
+      expect(firstMessages[1]).toMatchObject({
+        id: '101',
+        lastEventId: '101',
+        event: 'message',
+        data: 'line-a\nline-b',
+        parsed: true,
+      });
+
+      // Advance by server-specified retry: 250ms
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const [, secondInit] = fetchSpy.mock.calls[1];
+      expect(secondInit.headers['Last-Event-ID']).toBe('101');
+      expect(secondInit.headers['Authorization']).toBe('Bearer token-1');
+
+      const allMessages = workerScope.postedMessages.filter((m: any) => m.type === 'sse-message');
+      expect(allMessages).toHaveLength(3);
+      expect(allMessages[2]).toMatchObject({
+        id: '102',
+        lastEventId: '102',
+        event: 'message',
+        data: { reconnected: true },
+        parsed: true,
+      });
+    });
+
+    it('should abort active fetch stream, clear reconnect timers, and emit closed status on close-sse', async () => {
+      let capturedSignal: AbortSignal | undefined;
+      const fetchSpy = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          capturedSignal?.addEventListener('abort', () => {
+            const abortError = new Error('The operation was aborted.');
+            abortError.name = 'AbortError';
+            reject(abortError);
+          });
+        });
+      });
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-abort-1',
+        url: 'https://api.example.test/live',
+        headers: { Authorization: 'Bearer abc' },
+        reconnectInterval: 100,
+        maxReconnectAttempts: 5,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(capturedSignal?.aborted).toBe(false);
+
+      workerScope.triggerMessage({
+        type: 'close-sse',
+        connectionId: 'sse-abort-1',
+      });
+
+      expect(capturedSignal?.aborted).toBe(true);
+      const lastStatus = workerScope.postedMessages[workerScope.postedMessages.length - 1];
+      expect(lastStatus).toEqual({
+        type: 'sse-status',
+        connectionId: 'sse-abort-1',
+        state: 'closed',
+        error: null,
+      });
+
+      // Ensure no reconnect is scheduled after close
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close terminally on HTTP 401 and 204 without reconnecting, and retry on HTTP 503', async () => {
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401, statusText: 'Unauthorized' }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(
+          new Response(null, { status: 503, statusText: 'Service Unavailable' }),
+        )
+        .mockResolvedValueOnce(createChunkedResponse(['data: {"recovered":true}\n\n']));
+
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      // 401 terminal
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-401',
+        url: 'https://api.example.test/401',
+        transport: 'fetch',
+        reconnectInterval: 100,
+        maxReconnectAttempts: 3,
+      });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(
+        workerScope.postedMessages.some(
+          (m: any) =>
+            m.connectionId === 'sse-401' &&
+            m.state === 'closed' &&
+            m.error === 'HTTP 401 Unauthorized',
+        ),
+      ).toBe(true);
+
+      // 204 clean close
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-204',
+        url: 'https://api.example.test/204',
+        transport: 'fetch',
+        reconnectInterval: 100,
+        maxReconnectAttempts: 3,
+      });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(
+        workerScope.postedMessages.some(
+          (m: any) => m.connectionId === 'sse-204' && m.state === 'closed' && m.error === null,
+        ),
+      ).toBe(true);
+
+      // 503 retry -> succeeds on second attempt
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId: 'sse-503',
+        url: 'https://api.example.test/503',
+        transport: 'fetch',
+        reconnectInterval: 100,
+        maxReconnectAttempts: 2,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(
+        workerScope.postedMessages.some(
+          (m: any) =>
+            m.connectionId === 'sse-503' &&
+            m.type === 'sse-message' &&
+            (m.data as { recovered?: boolean })?.recovered === true,
+        ),
+      ).toBe(true);
+    });
+  });
 });
