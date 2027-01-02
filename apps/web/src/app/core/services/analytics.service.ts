@@ -339,10 +339,6 @@ export class AnalyticsService {
     this.dispatch(trimmedName, options);
   }
 
-  isEnabled(): boolean {
-    return this.canDispatch();
-  }
-
   private captureLandingUtmFromLocation(): void {
     if (!isPlatformBrowser(this.platformId)) {
       return;

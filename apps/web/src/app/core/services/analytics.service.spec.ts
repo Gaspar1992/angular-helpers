@@ -76,7 +76,6 @@ describe('AnalyticsService', () => {
     });
 
     const service = TestBed.inject(AnalyticsService);
-    expect(service.isEnabled()).toBe(false);
 
     expect(() => service.init()).not.toThrow();
     expect(() => service.trackPageview('/docs')).not.toThrow();
@@ -100,7 +99,6 @@ describe('AnalyticsService', () => {
     });
 
     const service = TestBed.inject(AnalyticsService);
-    expect(service.isEnabled()).toBe(false);
 
     service.trackPageview('/docs');
     service.trackEvent('copy_install_command', { package: '@angular-helpers/core' });
@@ -123,7 +121,6 @@ describe('AnalyticsService', () => {
       });
 
       const service = TestBed.inject(AnalyticsService);
-      expect(service.isEnabled()).toBe(false);
 
       service.trackPageview('/docs');
       service.trackEvent('open_stackblitz', { title: 'Battery Demo' });
@@ -157,7 +154,6 @@ describe('AnalyticsService', () => {
     });
 
     const service = TestBed.inject(AnalyticsService);
-    expect(service.isEnabled()).toBe(true);
 
     service.init();
     // Calling init() twice is idempotent and does not duplicate router subscriptions
@@ -322,6 +318,7 @@ describe('AnalyticsService', () => {
     expect(plausibleMock).toHaveBeenCalledWith('plain_event');
 
     // Verify null defaultView safety
+    plausibleMock.mockClear();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -333,8 +330,11 @@ describe('AnalyticsService', () => {
       ],
     });
     const detachedService = TestBed.inject(AnalyticsService);
-    expect(detachedService.isEnabled()).toBe(false);
     expect(() => detachedService.trackPageview('/docs')).not.toThrow();
+    expect(() =>
+      detachedService.trackEvent('copy_install_command', { package: '@angular-helpers/core' }),
+    ).not.toThrow();
+    expect(plausibleMock).not.toHaveBeenCalled();
   });
 
   it('persists landing UTMs in sessionStorage and restores them across reload without query params', () => {
