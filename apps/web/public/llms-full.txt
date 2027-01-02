@@ -166,7 +166,7 @@ export class SearchBoxComponent {
 
 ---
 
-## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0-next.3)
+## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis
 
@@ -218,7 +218,7 @@ export class ResponsiveBoxComponent {
 
 ---
 
-## @angular-helpers/storage (`storage` · v22.10.0-next.3)
+## @angular-helpers/storage (`storage` · v22.10.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/storage
 
@@ -279,7 +279,7 @@ export class UserPreferencesComponent {
 
 ---
 
-## @angular-helpers/security (`security` · v22.14.0-next.3)
+## @angular-helpers/security (`security` · v22.14.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/security
 
@@ -327,7 +327,7 @@ export class SafeValidatorComponent {
 
 ---
 
-## @angular-helpers/worker-http (`worker-http` · v22.10.0-next.3)
+## @angular-helpers/worker-http (`worker-http` · v22.10.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/worker-http
 
@@ -379,7 +379,7 @@ export const appConfig: ApplicationConfig = {
 
 ---
 
-## @angular-helpers/openlayers (`openlayers` · v22.14.0-next.3)
+## @angular-helpers/openlayers (`openlayers` · v22.14.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/openlayers
 
@@ -416,7 +416,7 @@ export class InteractiveMapComponent {}
 
 ---
 
-## @angular-helpers/testing (`testing` · v22.6.0-next.3)
+## @angular-helpers/testing (`testing` · v22.6.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/testing
 
@@ -447,7 +447,7 @@ describe('MyComponent', () => {
 
 ---
 
-## @angular-helpers/yjs (`yjs` · v22.6.0-next.3)
+## @angular-helpers/yjs (`yjs` · v22.6.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/yjs
 
