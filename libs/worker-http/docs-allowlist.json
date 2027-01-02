@@ -4,8 +4,7 @@
     "isWorkerHttpBackend",
     "matchWorkerRoute",
     "toHttpResponse",
-    "toSerializableRequest",
-    "workerHttpInfiniteResource"
+    "toSerializableRequest"
   ],
   "worker-http/interceptors": [
     "InMemoryQueueStore",
