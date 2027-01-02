@@ -1,5 +1,10 @@
 import { BaseLlm, type BaseLlmConnection, type LlmRequest, type LlmResponse } from '@google/adk';
-import type { AiCitation, AiToolCall } from '@angular-helpers/ai';
+import {
+  type AiCitation,
+  type AiToolCall,
+  createAbortErrorFromReason,
+  isAbortError,
+} from '@angular-helpers/ai';
 import {
   parseWireStream,
   type AiBaseHttpProviderConfig,
@@ -45,26 +50,6 @@ interface PendingAnthropicToolBlock {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error as { name?: unknown }).name === 'AbortError'
-  );
-}
-
-function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const err = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  err.name = 'AbortError';
-  return err;
 }
 
 function parseJsonObjectSafe(raw: string): Record<string, unknown> {
@@ -169,7 +154,7 @@ export class AdkWireDriverLlm<
     abortSignal?: AbortSignal,
   ): AsyncGenerator<LlmResponse, void> {
     if (abortSignal?.aborted) {
-      throw createAbortError(abortSignal.reason);
+      throw createAbortErrorFromReason(abortSignal.reason);
     }
 
     const fetchImpl = this.config.fetch ?? globalThis.fetch;
@@ -199,7 +184,7 @@ export class AdkWireDriverLlm<
     const headers = await mergeWireRequestHeaders(effectiveConfig, builtRequest.headers, hasBody);
 
     if (abortSignal?.aborted) {
-      throw createAbortError(abortSignal.reason);
+      throw createAbortErrorFromReason(abortSignal.reason);
     }
 
     let response: Response;
@@ -264,7 +249,7 @@ export class AdkWireDriverLlm<
     try {
       for await (const frame of parseWireStream(response, format, abortSignal)) {
         if (abortSignal?.aborted) {
-          throw createAbortError(abortSignal.reason);
+          throw createAbortErrorFromReason(abortSignal.reason);
         }
 
         if (isPlainRecord(frame)) {
@@ -367,7 +352,7 @@ export class AdkWireDriverLlm<
     }
 
     if (abortSignal?.aborted) {
-      throw createAbortError(abortSignal.reason);
+      throw createAbortErrorFromReason(abortSignal.reason);
     }
 
     // Flush any pending OpenAI streaming tool calls ordered by index.

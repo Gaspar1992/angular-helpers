@@ -10,10 +10,11 @@ import {
   type AiInterceptorRequest,
   type AiSession,
   type AiTurnUsage,
+  createAbortErrorFromReason,
+  isAbortError,
   ɵinvokeInContext,
 } from '@angular-helpers/ai';
 import type { AiRegisteredEmbeddingProvider } from '../rag.types';
-import { createAbortError, isAbortError } from './abort-utils';
 
 /**
  * Tracks `AiEmbeddingProvider` instances that already have DI interceptors or
@@ -229,13 +230,13 @@ async function executeWithFailover<T>(
   invoke: (provider: AiEmbeddingProvider) => Promise<T>,
 ): Promise<T> {
   if (signal?.aborted) {
-    throw createAbortError(signal.reason);
+    throw createAbortErrorFromReason(signal.reason);
   }
 
   let lastError: unknown;
   for (let i = 0; i < entries.length; i += 1) {
     if (signal?.aborted) {
-      throw createAbortError(signal.reason);
+      throw createAbortErrorFromReason(signal.reason);
     }
     try {
       return await invoke(entries[i].provider);

@@ -6,6 +6,7 @@ import {
   type AiSessionOptions,
   type AiToolTurnInput,
   type DeepPartial,
+  createAbortErrorFromSignal,
   promptInputToText,
 } from '@angular-helpers/ai';
 import type { AiTestRequestFlushMetadata, AiTestRequestMethod } from './ai-testing.types';
@@ -13,10 +14,6 @@ import type { AiTestRequestFlushMetadata, AiTestRequestMethod } from './ai-testi
 interface StreamWaiter<T> {
   resolve(result: IteratorResult<T>): void;
   reject(reason?: unknown): void;
-}
-
-function createAbortError(signal?: AbortSignal): unknown {
-  return signal?.reason ?? new Error('The operation was aborted.');
 }
 
 /** @internal */
@@ -390,7 +387,7 @@ export class AiTestRequest {
         this.waiters.shift()?.resolve({ done: true, value: undefined });
       }
     } else {
-      this.rejectPromise?.(createAbortError(this.signal));
+      this.rejectPromise?.(createAbortErrorFromSignal(this.signal));
     }
   }
 

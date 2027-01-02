@@ -1,3 +1,4 @@
+import { createAbortErrorFromReason, isAbortError, sleepWithAbort } from '@angular-helpers/ai';
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
@@ -111,26 +112,6 @@ export interface RequestTimeoutContext {
   dispose(): void;
 }
 
-function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
-  const error = new Error(
-    typeof reason === 'string' && reason.length > 0 ? reason : 'The operation was aborted.',
-  );
-  error.name = 'AbortError';
-  return error;
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error as { name?: unknown }).name === 'AbortError'
-  );
-}
-
 export function createRequestTimeoutContext(
   timeout?: AiProviderTimeoutConfig,
   callerSignal?: AbortSignal,
@@ -203,29 +184,6 @@ export function createRequestTimeoutContext(
   };
 }
 
-function sleepWithAbort(delayMs: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) {
-    return Promise.reject(createAbortError(signal.reason));
-  }
-  if (delayMs <= 0) {
-    return Promise.resolve();
-  }
-
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = (): void => {
-      clearTimeout(timer);
-      reject(createAbortError(signal?.reason));
-    };
-
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal || signal.aborted) {
     return promise;
@@ -233,7 +191,7 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
 
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
-      reject(createAbortError(signal.reason));
+      reject(createAbortErrorFromReason(signal.reason));
     };
 
     signal.addEventListener('abort', onAbort, { once: true });

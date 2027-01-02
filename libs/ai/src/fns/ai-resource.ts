@@ -26,7 +26,8 @@ import type {
 } from '../models/ai.types';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { isAbortError } from '../utils/abort-utils';
+import { createAiSessionController } from '../utils/ai-session-controller';
 import {
   fnv1aHex,
   injectAiSsrContext,
