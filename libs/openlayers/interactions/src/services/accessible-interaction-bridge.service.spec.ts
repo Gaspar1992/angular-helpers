@@ -361,6 +361,93 @@ describe('OlAccessibleInteractionBridge', () => {
       expect(dispatchKey(harness.container, 'Enter').defaultPrevented).toBe(false);
       detachFreehand();
     });
+
+    it('invokes attachDraw lifecycle callbacks on move, vertex placement, undo, finish, and cancel', () => {
+      const source = new VectorSource();
+      const sketchChanges: Array<{ type: string | null; reason: string; vertexCount: number }> = [];
+      const drawEnds: Array<{ type: string | undefined }> = [];
+      const onDrawCancel = vi.fn();
+
+      harness.container.focus();
+
+      const detachLine = bridge.attachDraw(
+        'draw-line-cb',
+        harness.map,
+        source,
+        { type: 'LineString' },
+        {
+          onSketchChange: (geom, ctx) => {
+            sketchChanges.push({
+              type: geom?.getType() ?? null,
+              reason: ctx.reason,
+              vertexCount: ctx.vertexCount,
+            });
+          },
+          onDrawEnd: (_feature, geom) => {
+            drawEnds.push({ type: geom.getType() });
+          },
+          onDrawCancel,
+        },
+      );
+
+      // Moving before first vertex should not emit onSketchChange
+      dispatchKey(harness.container, 'ArrowRight');
+      expect(sketchChanges).toHaveLength(0);
+
+      // Place vertex 1
+      dispatchKey(harness.container, 'Enter');
+      expect(sketchChanges.at(-1)).toEqual({
+        type: 'LineString',
+        reason: 'vertex',
+        vertexCount: 1,
+      });
+
+      // Move crosshair after first vertex emits move preview
+      dispatchKey(harness.container, 'ArrowRight', { shiftKey: true });
+      expect(sketchChanges.at(-1)).toEqual({
+        type: 'LineString',
+        reason: 'move',
+        vertexCount: 1,
+      });
+
+      // Place vertex 2
+      dispatchKey(harness.container, 'Enter');
+      expect(sketchChanges.at(-1)).toEqual({
+        type: 'LineString',
+        reason: 'vertex',
+        vertexCount: 2,
+      });
+
+      // Undo back to 1 vertex
+      dispatchKey(harness.container, 'Backspace');
+      expect(sketchChanges.at(-1)).toEqual({
+        type: 'LineString',
+        reason: 'undo',
+        vertexCount: 1,
+      });
+
+      // Undo back to 0 vertices passes null geometry
+      dispatchKey(harness.container, 'Backspace');
+      expect(sketchChanges.at(-1)).toEqual({
+        type: null,
+        reason: 'undo',
+        vertexCount: 0,
+      });
+
+      // Place 2 vertices and finish with F
+      dispatchKey(harness.container, 'Enter');
+      dispatchKey(harness.container, 'ArrowUp', { shiftKey: true });
+      dispatchKey(harness.container, 'Enter');
+      dispatchKey(harness.container, 'f');
+      expect(drawEnds).toEqual([{ type: 'LineString' }]);
+
+      // Start another sketch and cancel with Escape
+      dispatchKey(harness.container, 'Enter');
+      dispatchKey(harness.container, 'Escape');
+      expect(onDrawCancel).toHaveBeenCalledTimes(1);
+
+      detachLine();
+    });
   });
 
   describe('single-pointer & keyboard vertex modification (SC 2.5.7 & SC 2.1.1)', () => {
