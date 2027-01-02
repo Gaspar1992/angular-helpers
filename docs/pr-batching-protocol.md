@@ -67,7 +67,6 @@ Common collateral edits that must be kept out of unrelated PRs include:
 
 - **Flaky test workarounds** outside the PR's target package (for example, `libs/ai/testing/src/ai-testing.spec.ts`).
 - **Unrelated lint or import cleanups** in untouched libraries or secondary entry points (for example, `libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts` or `libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts`).
-- **Generated package metadata** (`apps/web/src/app/core/config/packages.generated.ts`) when the PR does not intentionally modify `libs/*/package.json` or metadata generators.
 - **Release or workspace script diffs** (`scripts/publish-packages.mjs`, `scripts/publish-packages.test.mjs`) on `apps/web/**` or `libs/**` pull requests.
 
 When you encounter a pre-existing failure or lint error on `main`:
@@ -81,7 +80,7 @@ When you encounter a pre-existing failure or lint error on `main`:
 The `pr-hygiene` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `node scripts/check-pr-hygiene.mjs` on every `pull_request` targeting `main` with read-only permissions (`contents: read` and `pull-requests: read`). It reuses `classifyPath`, `evaluateTask`, `groupPrBlocks`, and `formatPlanAsMarkdown` from `scripts/group-pr-blocks.mjs` to inspect:
 
 1. **Cross-domain scope drift**: Mixing `apps/web/**` with `scripts/**`, `libs/**`, or shared root configuration, mixing `libs/**` with `scripts/**`, or spanning unrelated library packages or multiple primary UI surfaces.
-2. **Known high-churn collateral paths**: Touching files such as `packages.generated.ts`, `scripts/publish-packages.mjs`, `libs/ai/testing/src/ai-testing.spec.ts`, `inject-focus-trap.ts`, or `inject-scroll-lock.ts` outside their primary scope.
+2. **Known high-churn collateral paths**: Touching files such as `scripts/publish-packages.mjs`, `libs/ai/testing/src/ai-testing.spec.ts`, `inject-focus-trap.ts`, or `inject-scroll-lock.ts` outside their primary scope.
 3. **Cross-PR file overlaps & lockfile-freeze sequencing**: Comparing the PR's changed files against other open pull requests targeting `main` and rendering the recommended `mergeAfter` wave order.
 4. **Unbatched `apps/web` micro-PR waves**: Flagging small `apps/web` PRs under 200 LOC that share a UI surface with another open micro-PR and printing the `scripts/group-pr-blocks.mjs` consolidation plan in the GitHub Step Summary.
 
