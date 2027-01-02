@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { SCHEMATICS_PREVIEW_BUNDLE } from './schematics-preview.generated';
+import { classify, dasherize, renderSchematicTemplate } from './schematics-preview-renderer';
 import { SchematicsDemoComponent } from './schematics-demo.component';
 
 describe('SchematicsDemoComponent', () => {
@@ -215,7 +217,7 @@ describe('SchematicsDemoComponent', () => {
         tabTestId: 'schematics-tab-api-service',
         primaryFileSuffix: '.service.ts',
         specFileSuffix: '.service.spec.ts',
-        primaryCodeSnippet: "@Injectable({ providedIn: 'root' })",
+        primaryCodeSnippet: "providedIn: 'root'",
         specCodeSnippet: "describe('LocationTrackerService'",
       },
       {
@@ -232,20 +234,19 @@ describe('SchematicsDemoComponent', () => {
       fixture.detectChanges();
 
       let tabs = getFileTabs();
-      expect(tabs.length).toBe(2);
+      expect(tabs.length).toBe(3);
       expect(tabs[0].textContent).toContain(scenario.primaryFileSuffix);
       expect(tabs[1].textContent).toContain(scenario.specFileSuffix);
+      expect(tabs[2].textContent).toContain('package.json (dependency)');
       expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
       expect(tabs[1].classList.contains('bg-primary/15')).toBe(false);
 
-      // Select the .spec.ts tab
-      tabs[1].click();
+      // Select the last tab (package.json) so removing .spec.ts clamps selectedFileIndex from 2 -> 1
+      tabs[2].click();
       fixture.detectChanges();
-      expect(tabs[0].classList.contains('bg-primary/15')).toBe(false);
-      expect(tabs[1].classList.contains('bg-primary/15')).toBe(true);
-      expect(host.querySelector('app-code-block')?.textContent).toContain(scenario.specCodeSnippet);
+      expect(tabs[2].classList.contains('bg-primary/15')).toBe(true);
 
-      // Enable --skip-tests: sole remaining tab must stay active
+      // Enable --skip-tests: tab count drops from 3 to 2 and selection clamps to index 1
       const checkboxes = Array.from(
         host.querySelectorAll('[data-testid="schematics-options-card"] input[type="checkbox"]'),
       ) as HTMLInputElement[];
@@ -255,26 +256,34 @@ describe('SchematicsDemoComponent', () => {
       fixture.detectChanges();
 
       tabs = getFileTabs();
-      expect(tabs.length).toBe(1);
+      expect(tabs.length).toBe(2);
       expect(tabs[0].textContent).toContain(scenario.primaryFileSuffix);
-      expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
-      expect(tabs[0].classList.contains('bg-base-200/70')).toBe(false);
+      expect(tabs[1].textContent).toContain('package.json (dependency)');
+      expect(tabs[1].classList.contains('bg-primary/15')).toBe(true);
+
+      // Select primary tab, then re-enable tests: selection must stay on primary tab
+      tabs[0].click();
+      fixture.detectChanges();
       expect(host.querySelector('app-code-block')?.textContent).toContain(
         scenario.primaryCodeSnippet,
       );
 
-      // Disable --skip-tests: selection must stay on the primary tab instead of jumping back to .spec.ts
       skipTestsCheckbox.checked = false;
       skipTestsCheckbox.dispatchEvent(new Event('change'));
       fixture.detectChanges();
 
       tabs = getFileTabs();
-      expect(tabs.length).toBe(2);
+      expect(tabs.length).toBe(3);
       expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
       expect(tabs[1].classList.contains('bg-primary/15')).toBe(false);
       expect(host.querySelector('app-code-block')?.textContent).toContain(
         scenario.primaryCodeSnippet,
       );
+
+      // Select .spec.ts tab and verify spec code snippet
+      tabs[1].click();
+      fixture.detectChanges();
+      expect(host.querySelector('app-code-block')?.textContent).toContain(scenario.specCodeSnippet);
     }
   });
 
@@ -319,7 +328,7 @@ describe('SchematicsDemoComponent', () => {
     fixture.detectChanges();
 
     const apiTabs = getFileTabs();
-    expect(apiTabs.length).toBe(2);
+    expect(apiTabs.length).toBe(3);
     expect(apiTabs[0].classList.contains('bg-primary/15')).toBe(false);
     expect(apiTabs[1].classList.contains('bg-primary/15')).toBe(true);
     expect(apiTabs[1].textContent?.trim()).toBe('src/app/browser/geo-watcher.service.spec.ts');
@@ -334,7 +343,7 @@ describe('SchematicsDemoComponent', () => {
     fixture.detectChanges();
 
     let storeTabs = getFileTabs();
-    expect(storeTabs.length).toBe(2);
+    expect(storeTabs.length).toBe(3);
     expect(storeTabs[0].classList.contains('bg-primary/15')).toBe(true);
     expect(storeTabs[1].classList.contains('bg-primary/15')).toBe(false);
 
@@ -575,5 +584,131 @@ describe('SchematicsDemoComponent', () => {
       expect(htmlPanel.textContent).toContain(scenario.expectedHtml);
       expect(htmlPanel.textContent).not.toContain('injectPlatform');
     }
+  });
+
+  it('toggles --skip-browser-web-apis on ng-add, showing empty state when enabled and managed version when disabled', () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const cmd = host.querySelector('[data-testid="schematics-cli-command"]') as HTMLElement;
+
+    const managedBrowserApisVersion =
+      SCHEMATICS_PREVIEW_BUNDLE.managedVersions['@angular-helpers/browser-web-apis'];
+
+    // Default state: app.config.ts and package.json with managed version
+    expect(host.querySelector('[data-testid="schematics-empty-state"]')).toBeNull();
+    const pkgTab = Array.from(
+      host.querySelectorAll('[data-testid="schematics-preview-card"] button'),
+    ).find((btn) => btn.textContent?.includes('package.json')) as HTMLButtonElement;
+    expect(pkgTab).toBeDefined();
+    pkgTab.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-code-block')?.textContent).toContain(managedBrowserApisVersion);
+
+    // Enable --skip-browser-web-apis
+    const skipBrowserWebApis = host.querySelector(
+      '[data-testid="ng-add-skip-browser-web-apis"]',
+    ) as HTMLInputElement;
+    skipBrowserWebApis.checked = true;
+    skipBrowserWebApis.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(cmd.textContent?.trim()).toBe(
+      'ng add @angular-helpers/schematics --skip-browser-web-apis',
+    );
+    expect(host.querySelector('app-code-block')).toBeNull();
+    expect(host.querySelector('[data-testid="schematics-empty-state"]')?.textContent).toContain(
+      '--skip-browser-web-apis',
+    );
+
+    // Disable --skip-browser-web-apis: restores app.config.ts & package.json
+    skipBrowserWebApis.checked = false;
+    skipBrowserWebApis.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(cmd.textContent?.trim()).toBe('ng add @angular-helpers/schematics');
+    expect(host.querySelector('[data-testid="schematics-empty-state"]')).toBeNull();
+    expect(host.querySelector('app-code-block')?.textContent).toContain('provideBrowserWebApis()');
+  });
+
+  it('renders canonical templates for all 8 api-service presets and signal-store with managed dependencies', () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const getFileTabs = (): HTMLButtonElement[] =>
+      Array.from(host.querySelectorAll('[data-testid="schematics-preview-card"] button')).filter(
+        (btn): btn is HTMLButtonElement =>
+          btn.getAttribute('data-testid') !== 'schematics-copy-command' &&
+          !btn.closest('app-code-block'),
+      );
+
+    // api-service presets
+    (host.querySelector('[data-testid="schematics-tab-api-service"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const presetSelect = host.querySelector('#api-preset') as HTMLSelectElement;
+    for (const preset of SCHEMATICS_PREVIEW_BUNDLE.apiPresetOrder) {
+      presetSelect.value = preset;
+      presetSelect.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      const tabs = getFileTabs();
+      tabs[0].click();
+      fixture.detectChanges();
+      const codeText = host.querySelector('app-code-block')?.textContent ?? '';
+      const meta = SCHEMATICS_PREVIEW_BUNDLE.apiPresets[preset];
+
+      if (meta.injectFn) {
+        expect(codeText).toContain(`import { ${meta.injectFn} } from '${meta.importPath}'`);
+        expect(codeText).toContain(`readonly ${meta.refPropName} = ${meta.injectFn}()`);
+        expect(codeText).not.toContain('injectPlatform');
+        expect(tabs.some((t) => t.textContent?.includes('package.json (dependency)'))).toBe(true);
+      } else {
+        expect(codeText).toContain('DestroyRef');
+        expect(codeText).toContain('async execute<T>');
+        expect(codeText).not.toContain('injectPlatform');
+        expect(tabs.some((t) => t.textContent?.includes('package.json (dependency)'))).toBe(false);
+      }
+    }
+
+    // signal-store
+    (
+      host.querySelector('[data-testid="schematics-tab-signal-store"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    const storeTabs = getFileTabs();
+    const storeCode = host.querySelector('app-code-block')?.textContent ?? '';
+    expect(storeCode).toContain("from '@angular-helpers/core/state'");
+    expect(storeCode).toContain('signalState<TasksState>');
+    expect(storeCode).toContain('patchState(');
+
+    const storePkgTab = storeTabs.find((t) =>
+      t.textContent?.includes('package.json (dependency)'),
+    ) as HTMLButtonElement;
+    expect(storePkgTab).toBeDefined();
+    storePkgTab.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-code-block')?.textContent).toContain(
+      SCHEMATICS_PREVIEW_BUNDLE.managedVersions['@angular-helpers/core'],
+    );
+  });
+
+  it('evaluates dasherize, classify, and template errors deterministically', () => {
+    expect(dasherize('myCustomApi')).toBe('my-custom-api');
+    expect(classify('wake-lock')).toBe('WakeLock');
+    expect(
+      renderSchematicTemplate('<%# comment %><% if (!flag) { %>ok<% } %>', { flag: false }),
+    ).toBe('ok');
+    expect(() => renderSchematicTemplate('<%= foo + bar %>', {})).toThrow(
+      /Unsupported schematic template interpolation/,
+    );
+    expect(() => renderSchematicTemplate('<% for (let i=0; i<1; i++) { %>', {})).toThrow(
+      /Unsupported schematic template directive/,
+    );
+    expect(() => renderSchematicTemplate('<% if (a) { %>hi', { a: true })).toThrow(
+      /Unclosed conditional block/,
+    );
   });
 });

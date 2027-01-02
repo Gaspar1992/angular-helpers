@@ -137,6 +137,28 @@
         "command": "pnpm exec tsx scripts/generate-stackblitz-ai-fallback.ts"
       }
     },
+    "generate-schematics-preview": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-schematics-preview.ts",
+        "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
+        "{workspaceRoot}/scripts/lib/schematics-require-validator.mjs",
+        "{workspaceRoot}/libs/schematics/src/utils/versions.ts",
+        "{workspaceRoot}/libs/schematics/src/ng-add/schema.json",
+        "{workspaceRoot}/libs/schematics/src/api-service/index.ts",
+        "{workspaceRoot}/libs/schematics/src/api-service/schema.json",
+        "{workspaceRoot}/libs/schematics/src/api-service/files/*.template",
+        "{workspaceRoot}/libs/schematics/src/signal-store/schema.json",
+        "{workspaceRoot}/libs/schematics/src/signal-store/files/*.template",
+        "{workspaceRoot}/libs/browser-web-apis/package.json",
+        "{workspaceRoot}/libs/core/package.json"
+      ],
+      "outputs": ["{projectRoot}/src/app/demo/schematics/schematics-preview.generated.ts"],
+      "options": {
+        "command": "pnpm exec tsx scripts/generate-schematics-preview.ts"
+      }
+    },
     "build-workers": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -181,7 +203,8 @@
         "generate-api-explorer-meta",
         "generate-docs-source-map",
         "generate-package-metadata",
-        "generate-stackblitz-ai-fallback"
+        "generate-stackblitz-ai-fallback",
+        "generate-schematics-preview"
       ],
       "inputs": [
         "production",
@@ -269,7 +292,11 @@
     },
     "test": {
       "executor": "nx:run-commands",
-      "dependsOn": ["generate-docs-source-map", "generate-package-metadata"],
+      "dependsOn": [
+        "generate-docs-source-map",
+        "generate-package-metadata",
+        "generate-schematics-preview"
+      ],
       "options": {
         "command": "vitest run apps/web/src/app"
       },
@@ -284,7 +311,11 @@
     },
     "lint": {
       "executor": "@angular-eslint/builder:lint",
-      "dependsOn": ["generate-docs-source-map", "generate-package-metadata"],
+      "dependsOn": [
+        "generate-docs-source-map",
+        "generate-package-metadata",
+        "generate-schematics-preview"
+      ],
       "inputs": [
         "default",
         "{workspaceRoot}/eslint.config.js",
@@ -313,7 +344,8 @@
         "generate-api-explorer-meta",
         "generate-docs-source-map",
         "generate-package-metadata",
-        "generate-stackblitz-ai-fallback"
+        "generate-stackblitz-ai-fallback",
+        "generate-schematics-preview"
       ],
       "options": {
         "ssl": true,
