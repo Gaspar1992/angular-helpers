@@ -36,7 +36,7 @@ describe('StudioComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('main#main-content')).not.toBeNull();
     expect(host.querySelectorAll('[data-pane-id]').length).toBe(2);
-    expect(host.querySelectorAll('[role="tab"]').length).toBe(4);
+    expect(host.querySelectorAll('[role="tab"]').length).toBe(3);
   });
 
   it('opens AI Copilot tab when clicked in the Explorer and toggles split direction', () => {
@@ -103,5 +103,109 @@ describe('StudioComponent', () => {
 
     paneResizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     expect(workspace.paneSizes()[0]).toBe(55);
+  });
+
+  it('switches the Activity Bar to AI Chats sidebar and moves tabs with Shift+ArrowRight', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    fixture.detectChanges();
+
+    const chatsBtn = fixture.nativeElement.querySelector(
+      '[data-testid="activity-chats"]',
+    ) as HTMLButtonElement;
+    chatsBtn.click();
+    fixture.detectChanges();
+
+    expect(workspace.sidebarView()).toBe('chats');
+    expect(
+      fixture.nativeElement.querySelector('#studio-explorer-sidebar app-studio-ai-pane'),
+    ).not.toBeNull();
+
+    const firstTab = fixture.nativeElement.querySelector('[role="tab"]') as HTMLElement;
+    const beforeFirstTabId = workspace.panes()[0].tabIds[0];
+    firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
+    fixture.detectChanges();
+    expect(workspace.panes()[0].tabIds[1]).toBe(beforeFirstTabId);
+
+    const movedTab = fixture.nativeElement.querySelector(
+      `[role="tab"][data-tab-id="${beforeFirstTabId}"]`,
+    ) as HTMLElement;
+    movedTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
+    fixture.detectChanges();
+    expect(workspace.panes()[0].tabIds[0]).toBe(beforeFirstTabId);
+  });
+
+  it('handles tab drag-and-drop previews, drops, resizer keys, and toolbar actions', () => {
+    const fixture = TestBed.createComponent(StudioComponent);
+    const workspace = TestBed.inject(StudioWorkspaceService);
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const [pane1, pane2] = workspace.panes();
+    const firstTabId = pane1.tabIds[0];
+    const secondTabId = pane1.tabIds[1];
+
+    expect(cmp.dropOverlayClass('split-left')).toContain('left-2');
+    expect(cmp.dropOverlayClass('split-right')).toContain('right-2');
+    expect(cmp.dropOverlayClass('center')).toBe('inset-2');
+    expect(cmp.dropZoneLabel('split-left')).toBe('Split left');
+    expect(cmp.dropZoneLabel('split-right')).toBe('Split right');
+    expect(cmp.dropZoneLabel('center')).toBe('Move tab here');
+
+    const fakeEvent = (clientX = 50, clientY = 50) =>
+      ({
+        clientX,
+        clientY,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+        dataTransfer: { effectAllowed: '', dropEffect: '', setData: () => {} },
+        currentTarget: {
+          getBoundingClientRect: () => ({ left: 0, width: 200, top: 0, height: 200 }),
+          contains: () => false,
+        },
+        relatedTarget: null,
+      }) as unknown as DragEvent;
+
+    cmp.onTabDragStart(fakeEvent(), pane1.id, firstTabId);
+    cmp.onTabDragOver(fakeEvent(), pane1.id, secondTabId);
+    cmp.onTabBarDragOver(fakeEvent(), pane2.id);
+    cmp.onTabDrop(fakeEvent(), pane1.id, secondTabId);
+
+    cmp.onTabDragStart(fakeEvent(), pane1.id, firstTabId);
+    cmp.onPaneDragOver(fakeEvent(10), pane2.id);
+    expect(cmp.dropPreview()?.zone).toBe('split-left');
+    cmp.onPaneDragOver(fakeEvent(190), pane2.id);
+    expect(cmp.dropPreview()?.zone).toBe('split-right');
+    cmp.onPaneDragLeave(fakeEvent(), pane2.id);
+    expect(cmp.dropPreview()).toBeNull();
+
+    cmp.onPaneDragOver(fakeEvent(100), pane2.id);
+    cmp.onPaneDrop(fakeEvent(100), pane2.id);
+    expect(cmp.draggedTab()).toBeNull();
+
+    // Keyboard resizer shortcuts
+    cmp.onSidebarResizerKeydown(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    cmp.onSidebarResizerKeydown(new KeyboardEvent('keydown', { key: 'Home' }));
+    expect(workspace.sidebarWidth()).toBe(180);
+    cmp.onSidebarResizerKeydown(new KeyboardEvent('keydown', { key: 'End' }));
+    expect(workspace.sidebarWidth()).toBe(420);
+    cmp.onSidebarResizerKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(workspace.sidebarWidth()).toBe(240);
+
+    cmp.onPaneResizerKeydown(new KeyboardEvent('keydown', { key: 'ArrowLeft' }), 0);
+    cmp.onPaneResizerKeydown(new KeyboardEvent('keydown', { key: 'ArrowRight' }), 0);
+    cmp.onPaneResizerKeydown(new KeyboardEvent('keydown', { key: 'Enter' }), 0);
+
+    // Toolbar actions
+    cmp.activateView('explorer');
+    cmp.toggleSidebar();
+    cmp.toggleSplitDirection();
+    cmp.onPaneResizerKeydown(new KeyboardEvent('keydown', { key: 'ArrowUp' }), 0);
+    cmp.onPaneResizerKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }), 0);
+    cmp.createNewDoc();
+    cmp.createNewList();
+    cmp.resetSizes();
+    cmp.resetLayout();
+    expect(workspace.panes().length).toBe(2);
   });
 });

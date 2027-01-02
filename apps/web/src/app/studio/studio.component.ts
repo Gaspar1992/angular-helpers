@@ -7,6 +7,7 @@ import {
   PLATFORM_ID,
   computed,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { injectLiveAnnouncer } from '@angular-helpers/browser-web-apis/a11y';
@@ -27,7 +28,18 @@ import {
   STUDIO_SIDEBAR_MIN_PX,
   StudioWorkspaceService,
 } from './studio-workspace.service';
-import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
+import type { StudioDropZone, StudioItemKind, StudioPane, StudioTab } from './studio.models';
+
+interface DraggedTabState {
+  readonly paneId: string;
+  readonly tabId: string;
+}
+
+interface DropPreviewState {
+  readonly paneId: string;
+  readonly zone: StudioDropZone;
+  readonly beforeTabId?: string;
+}
 
 @Component({
   selector: 'app-studio',
@@ -64,7 +76,7 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
             aria-controls="studio-explorer-sidebar"
             (click)="toggleSidebar()"
           >
-            {{ workspace.sidebarOpen() ? 'Hide Explorer' : 'Show Explorer' }}
+            {{ workspace.sidebarOpen() ? 'Hide Sidebar' : 'Show Sidebar' }}
           </button>
           <button
             type="button"
@@ -99,173 +111,207 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
       </header>
 
       <div class="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
+        <nav
+          class="flex shrink-0 flex-row lg:flex-col items-center gap-1 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 p-1.5 lg:w-16"
+          aria-label="Activity bar"
+        >
+          <button
+            type="button"
+            data-testid="activity-explorer"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'explorer')"
+            [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'explorer'"
+            aria-controls="studio-explorer-sidebar"
+            (click)="activateView('explorer')"
+          >
+            <span aria-hidden="true">📁</span>
+            <span class="text-[10px] leading-none">Items</span>
+          </button>
+          <button
+            type="button"
+            data-testid="activity-chats"
+            class="btn btn-xs w-auto lg:w-full flex-col h-auto py-1.5 px-2 focus-visible:outline-2 focus-visible:outline-primary"
+            [class.btn-primary]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            [class.btn-ghost]="!(workspace.sidebarOpen() && workspace.sidebarView() === 'chats')"
+            [attr.aria-pressed]="workspace.sidebarOpen() && workspace.sidebarView() === 'chats'"
+            aria-controls="studio-explorer-sidebar"
+            (click)="activateView('chats')"
+          >
+            <span aria-hidden="true">✨</span>
+            <span class="text-[10px] leading-none">Chats</span>
+          </button>
+        </nav>
+
         @if (workspace.sidebarOpen()) {
           <aside
             id="studio-explorer-sidebar"
-            class="w-full shrink-0 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 flex flex-col overflow-y-auto lg:w-[var(--studio-sidebar-w)]"
+            class="w-full shrink-0 border-b lg:border-b-0 lg:border-r border-base-300 bg-base-200 flex flex-col min-h-0 overflow-hidden lg:w-[var(--studio-sidebar-w)]"
             [style.--studio-sidebar-w.px]="workspace.sidebarWidth()"
-            aria-label="Workspace explorer"
+            [attr.aria-label]="
+              workspace.sidebarView() === 'explorer' ? 'Workspace explorer' : 'AI Chats sidebar'
+            "
           >
-            <section class="p-2.5 border-b border-base-300">
-              <div class="flex items-center justify-between mb-1.5">
-                <h2 class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0">
-                  Documents
-                </h2>
+            @if (workspace.sidebarView() === 'explorer') {
+              <div appScrollableRegion class="flex-1 min-h-0 overflow-y-auto">
+                <section class="p-2.5 border-b border-base-300">
+                  <div class="flex items-center justify-between mb-1.5">
+                    <h2
+                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                    >
+                      Documents
+                    </h2>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                      aria-label="Create new document"
+                      (click)="createNewDoc()"
+                    >
+                      + Doc
+                    </button>
+                  </div>
+                  <ul class="m-0 p-0 list-none space-y-0.5">
+                    @for (doc of workspace.docs(); track doc.id) {
+                      <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                        <button
+                          type="button"
+                          class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          [appStudioTruncatedTitle]="doc.title"
+                          (click)="workspace.openItem('doc', doc.id)"
+                        >
+                          {{ doc.title }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                          [attr.aria-label]="'Open ' + doc.title + ' in split pane'"
+                          title="Open in split pane"
+                          (click)="openInSplit('doc', doc.id, doc.title)"
+                        >
+                          ◫
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </section>
+
+                <section class="p-2.5 border-b border-base-300">
+                  <div class="flex items-center justify-between mb-1.5">
+                    <h2
+                      class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0"
+                    >
+                      Lists
+                    </h2>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
+                      aria-label="Create new task list"
+                      (click)="createNewList()"
+                    >
+                      + List
+                    </button>
+                  </div>
+                  <ul class="m-0 p-0 list-none space-y-0.5">
+                    @for (list of workspace.lists(); track list.id) {
+                      <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                        <button
+                          type="button"
+                          class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                          [appStudioTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
+                          (click)="workspace.openItem('list', list.id)"
+                        >
+                          {{ list.title }} ({{ list.items.length }})
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                          [attr.aria-label]="'Open ' + list.title + ' in split pane'"
+                          title="Open in split pane"
+                          (click)="openInSplit('list', list.id, list.title)"
+                        >
+                          ◫
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </section>
+
+                <section class="p-2.5">
+                  <h2
+                    class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
+                  >
+                    Views
+                  </h2>
+                  <ul class="m-0 p-0 list-none space-y-0.5">
+                    <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                      <button
+                        type="button"
+                        class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                        [appStudioTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
+                        (click)="workspace.openItem('map', mapItemId)"
+                      >
+                        Field Map ({{ workspace.pins().length }})
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                        aria-label="Open Field Map in split pane"
+                        title="Open in split pane"
+                        (click)="openInSplit('map', mapItemId, 'Field Map')"
+                      >
+                        ◫
+                      </button>
+                    </li>
+                    <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
+                      <button
+                        type="button"
+                        class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
+                        [appStudioTruncatedTitle]="
+                          'AI Field Report (' + workspace.reports().length + ')'
+                        "
+                        (click)="workspace.openItem('form', formItemId)"
+                      >
+                        AI Field Report ({{ workspace.reports().length }})
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+                        aria-label="Open AI Field Report in split pane"
+                        title="Open in split pane"
+                        (click)="openInSplit('form', formItemId, 'AI Field Report')"
+                      >
+                        ◫
+                      </button>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            } @else {
+              <div
+                class="flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
+              >
+                <span class="text-[11px] font-bold uppercase tracking-wider text-base-content/75">
+                  AI Chats
+                </span>
                 <button
                   type="button"
                   class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
-                  aria-label="Create new document"
-                  (click)="createNewDoc()"
-                >
-                  + Doc
-                </button>
-              </div>
-              <ul class="m-0 p-0 list-none space-y-0.5">
-                @for (doc of workspace.docs(); track doc.id) {
-                  <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                    <button
-                      type="button"
-                      class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                      [appStudioTruncatedTitle]="doc.title"
-                      (click)="workspace.openItem('doc', doc.id)"
-                    >
-                      {{ doc.title }}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                      [attr.aria-label]="'Open ' + doc.title + ' in split pane'"
-                      title="Open in split pane"
-                      (click)="openInSplit('doc', doc.id, doc.title)"
-                    >
-                      ◫
-                    </button>
-                  </li>
-                }
-              </ul>
-            </section>
-
-            <section class="p-2.5 border-b border-base-300">
-              <div class="flex items-center justify-between mb-1.5">
-                <h2 class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0">
-                  Lists
-                </h2>
-                <button
-                  type="button"
-                  class="btn btn-xs btn-ghost focus-visible:outline-2 focus-visible:outline-primary"
-                  aria-label="Create new task list"
-                  (click)="createNewList()"
-                >
-                  + List
-                </button>
-              </div>
-              <ul class="m-0 p-0 list-none space-y-0.5">
-                @for (list of workspace.lists(); track list.id) {
-                  <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                    <button
-                      type="button"
-                      class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                      [appStudioTruncatedTitle]="list.title + ' (' + list.items.length + ')'"
-                      (click)="workspace.openItem('list', list.id)"
-                    >
-                      {{ list.title }} ({{ list.items.length }})
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                      [attr.aria-label]="'Open ' + list.title + ' in split pane'"
-                      title="Open in split pane"
-                      (click)="openInSplit('list', list.id, list.title)"
-                    >
-                      ◫
-                    </button>
-                  </li>
-                }
-              </ul>
-            </section>
-
-            <section class="p-2.5 border-b border-base-300">
-              <h2
-                class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
-              >
-                Views
-              </h2>
-              <ul class="m-0 p-0 list-none space-y-0.5">
-                <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                    [appStudioTruncatedTitle]="'Field Map (' + workspace.pins().length + ')'"
-                    (click)="workspace.openItem('map', mapItemId)"
-                  >
-                    Field Map ({{ workspace.pins().length }})
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                    aria-label="Open Field Map in split pane"
-                    title="Open in split pane"
-                    (click)="openInSplit('map', mapItemId, 'Field Map')"
-                  >
-                    ◫
-                  </button>
-                </li>
-                <li class="flex items-center gap-1 rounded hover:bg-base-300 px-1 py-0.5">
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 truncate text-left text-xs py-1 focus-visible:outline-2 focus-visible:outline-primary"
-                    [appStudioTruncatedTitle]="
-                      'AI Field Report (' + workspace.reports().length + ')'
-                    "
-                    (click)="workspace.openItem('form', formItemId)"
-                  >
-                    AI Field Report ({{ workspace.reports().length }})
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-ghost px-1 shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-                    aria-label="Open AI Field Report in split pane"
-                    title="Open in split pane"
-                    (click)="openInSplit('form', formItemId, 'AI Field Report')"
-                  >
-                    ◫
-                  </button>
-                </li>
-              </ul>
-            </section>
-
-            <section class="p-2.5">
-              <h2
-                class="text-[11px] font-bold uppercase tracking-wider text-base-content/75 m-0 mb-1.5"
-              >
-                Assistant
-              </h2>
-              <div class="flex items-center gap-1">
-                <button
-                  type="button"
-                  class="btn btn-xs btn-primary flex-1 justify-start focus-visible:outline-2 focus-visible:outline-primary"
-                  (click)="workspace.openItem('ai', aiItemId)"
-                >
-                  AI Copilot
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-xs btn-ghost px-1.5 focus-visible:outline-2 focus-visible:outline-primary"
-                  aria-label="Open AI Copilot in split pane"
-                  title="Open in split pane"
+                  aria-label="Pop out AI Copilot into a main pane"
+                  title="Open in main pane"
                   (click)="openInSplit('ai', aiItemId, 'AI Copilot')"
                 >
-                  ◫
+                  ◫ Pop-out
                 </button>
               </div>
-            </section>
+              <app-studio-ai-pane class="block min-h-0 flex-1" />
+            }
           </aside>
 
           <button
             type="button"
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize explorer sidebar"
+            aria-label="Resize sidebar"
             [attr.aria-valuemin]="sidebarMinPx"
             [attr.aria-valuemax]="sidebarMaxPx"
             [attr.aria-valuenow]="workspace.sidebarWidth()"
@@ -300,23 +346,41 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
                 class="flex items-center gap-1 overflow-x-auto border-b border-base-300 bg-base-200 px-1.5 py-1"
                 role="tablist"
                 [attr.aria-label]="'Pane tabs ' + pane.id"
+                (dragover)="onTabBarDragOver($event, pane.id)"
+                (drop)="onPaneDrop($event, pane.id)"
               >
                 @for (tabId of pane.tabIds; track tabId) {
                   @if (getTab(tabId); as tab) {
                     <div
-                      class="flex shrink-0 items-center rounded border text-xs"
+                      draggable="true"
+                      class="flex shrink-0 items-center rounded border text-xs cursor-grab active:cursor-grabbing"
                       [class.bg-base-100]="pane.activeTabId === tab.id"
                       [class.border-primary]="pane.activeTabId === tab.id"
                       [class.bg-base-200]="pane.activeTabId !== tab.id"
                       [class.border-base-300]="pane.activeTabId !== tab.id"
+                      [class.border-l-4]="
+                        dropPreview()?.beforeTabId === tab.id && dropPreview()?.paneId === pane.id
+                      "
+                      [class.border-l-primary]="
+                        dropPreview()?.beforeTabId === tab.id && dropPreview()?.paneId === pane.id
+                      "
+                      [class.opacity-50]="
+                        draggedTab()?.tabId === tab.id && draggedTab()?.paneId === pane.id
+                      "
+                      (dragstart)="onTabDragStart($event, pane.id, tab.id)"
+                      (dragend)="onTabDragEnd()"
+                      (dragover)="onTabDragOver($event, pane.id, tab.id)"
+                      (drop)="onTabDrop($event, pane.id, tab.id)"
                     >
                       <button
                         type="button"
                         role="tab"
                         class="flex items-center gap-1.5 px-2.5 py-1 max-w-44 truncate focus-visible:outline-2 focus-visible:outline-primary"
                         [attr.aria-selected]="pane.activeTabId === tab.id"
+                        [attr.data-tab-id]="tab.id"
                         [appStudioTruncatedTitle]="tab.title"
                         (click)="selectTab($event, pane, tab.id)"
+                        (keydown)="onTabKeydown($event, pane.id, tab.id)"
                       >
                         <span class="badge badge-xs badge-ghost uppercase">{{
                           tabKindBadge(tab.kind)
@@ -336,7 +400,12 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
                 }
               </div>
 
-              <div class="min-h-0 flex-1 overflow-hidden">
+              <div
+                class="relative min-h-0 flex-1 overflow-hidden"
+                (dragover)="onPaneDragOver($event, pane.id)"
+                (dragleave)="onPaneDragLeave($event, pane.id)"
+                (drop)="onPaneDrop($event, pane.id)"
+              >
                 @if (getActiveTab(pane); as activeTab) {
                   @switch (activeTab.kind) {
                     @case ('doc') {
@@ -359,8 +428,23 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
                   <div
                     class="flex h-full items-center justify-center p-6 text-xs text-base-content/75"
                   >
-                    Select an item from the Explorer to open it here.
+                    Select an item from the Explorer or drop a tab here.
                   </div>
+                }
+
+                @if (dropPreview(); as preview) {
+                  @if (preview.paneId === pane.id && !preview.beforeTabId) {
+                    <div
+                      data-testid="drop-zone-preview"
+                      aria-hidden="true"
+                      class="pointer-events-none absolute z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/15"
+                      [class]="dropOverlayClass(preview.zone)"
+                    >
+                      <span class="badge badge-primary font-semibold">
+                        {{ dropZoneLabel(preview.zone) }}
+                      </span>
+                    </div>
+                  }
                 }
               </div>
             </div>
@@ -405,7 +489,7 @@ import type { StudioItemKind, StudioPane, StudioTab } from './studio.models';
             Panes: <strong>{{ workspace.panes().length }}/{{ maxPanes }}</strong>
           </span>
           <span>Security: <strong>Sanitized</strong></span>
-          <span>A11y: <strong>LiveAnnouncer · WCAG 1.4.13</strong></span>
+          <span>A11y: <strong>LiveAnnouncer · WCAG 1.4.13 · Shift+←/→ Tabs</strong></span>
         </div>
         <div class="flex items-center gap-3">
           <span>Layout saved via @angular-helpers/storage</span>
@@ -433,6 +517,9 @@ export class StudioComponent {
   readonly sidebarMaxPx = STUDIO_SIDEBAR_MAX_PX;
   readonly paneMinPercent = STUDIO_PANE_MIN_PERCENT;
 
+  readonly draggedTab = signal<DraggedTabState | null>(null);
+  readonly dropPreview = signal<DropPreviewState | null>(null);
+
   private activeDragCleanup: (() => void) | null = null;
 
   readonly containerClass = computed(() =>
@@ -451,6 +538,18 @@ export class StudioComponent {
     return (
       sizes[index] ?? Math.round((100 / Math.max(1, this.workspace.panes().length)) * 100) / 100
     );
+  }
+
+  dropOverlayClass(zone: StudioDropZone): string {
+    if (zone === 'split-left') return 'inset-y-2 left-2 right-1/2';
+    if (zone === 'split-right') return 'inset-y-2 left-1/2 right-2';
+    return 'inset-2';
+  }
+
+  dropZoneLabel(zone: StudioDropZone): string {
+    if (zone === 'split-left') return 'Split left';
+    if (zone === 'split-right') return 'Split right';
+    return 'Move tab here';
   }
 
   getTab(tabId: string): StudioTab | undefined {
@@ -477,10 +576,21 @@ export class StudioComponent {
     }
   }
 
+  activateView(view: 'explorer' | 'chats'): void {
+    this.workspace.activateSidebarView(view);
+    if (!this.workspace.sidebarOpen()) {
+      this.liveAnnouncer.announce('Sidebar hidden.');
+    } else {
+      this.liveAnnouncer.announce(
+        view === 'explorer' ? 'Explorer sidebar active.' : 'AI Chats sidebar active.',
+      );
+    }
+  }
+
   toggleSidebar(): void {
     this.workspace.toggleSidebar();
     this.liveAnnouncer.announce(
-      this.workspace.sidebarOpen() ? 'Explorer sidebar shown.' : 'Explorer sidebar hidden.',
+      this.workspace.sidebarOpen() ? 'Sidebar shown.' : 'Sidebar hidden.',
     );
   }
 
@@ -498,7 +608,7 @@ export class StudioComponent {
 
   resetSizes(): void {
     this.workspace.resetPaneSizes();
-    this.liveAnnouncer.announce('Explorer and pane sizes reset to defaults.');
+    this.liveAnnouncer.announce('Sidebar and pane sizes reset to defaults.');
   }
 
   resetLayout(): void {
@@ -532,6 +642,153 @@ export class StudioComponent {
     const nextNumber = this.workspace.lists().length + 1;
     this.workspace.createList(`Checklist ${nextNumber}`);
     this.liveAnnouncer.announce(`Created Checklist ${nextNumber}.`);
+  }
+
+  onTabDragStart(event: DragEvent, paneId: string, tabId: string): void {
+    this.draggedTab.set({ paneId, tabId });
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', tabId);
+    }
+  }
+
+  onTabDragEnd(): void {
+    this.draggedTab.set(null);
+    this.dropPreview.set(null);
+  }
+
+  onTabDragOver(event: DragEvent, paneId: string, beforeTabId: string): void {
+    const dragged = this.draggedTab();
+    if (!dragged || (dragged.paneId === paneId && dragged.tabId === beforeTabId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.dropPreview.set({ paneId, zone: 'center', beforeTabId });
+  }
+
+  onTabBarDragOver(event: DragEvent, paneId: string): void {
+    if (!this.draggedTab()) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.dropPreview.set({ paneId, zone: 'center' });
+  }
+
+  onTabDrop(event: DragEvent, targetPaneId: string, beforeTabId: string): void {
+    const dragged = this.draggedTab();
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const targetPane = this.workspace.panes().find((p) => p.id === targetPaneId);
+    const targetIndex = targetPane?.tabIds.indexOf(beforeTabId) ?? 0;
+    this.workspace.moveTab(dragged.paneId, dragged.tabId, targetPaneId, Math.max(0, targetIndex));
+    this.liveAnnouncer.announce('Moved tab.');
+    this.onTabDragEnd();
+  }
+
+  onPaneDragOver(event: DragEvent, paneId: string): void {
+    if (!this.draggedTab()) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) {
+      this.dropPreview.set({ paneId, zone: 'center' });
+      return;
+    }
+
+    const canSplit = this.workspace.panes().length < this.maxPanes;
+    let zone: StudioDropZone = 'center';
+    if (canSplit) {
+      const rect = target.getBoundingClientRect();
+      const relX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+      if (relX <= 0.28) {
+        zone = 'split-left';
+      } else if (relX >= 0.72) {
+        zone = 'split-right';
+      }
+    }
+    this.dropPreview.set({ paneId, zone });
+  }
+
+  onPaneDragLeave(event: DragEvent, paneId: string): void {
+    const current = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (current && related && current.contains(related)) {
+      return;
+    }
+    if (this.dropPreview()?.paneId === paneId) {
+      this.dropPreview.set(null);
+    }
+  }
+
+  onPaneDrop(event: DragEvent, targetPaneId: string): void {
+    const dragged = this.draggedTab();
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const preview = this.dropPreview();
+    const zone = preview?.paneId === targetPaneId ? preview.zone : 'center';
+    if (zone === 'split-left' || zone === 'split-right') {
+      this.workspace.splitTabToPane(
+        dragged.paneId,
+        dragged.tabId,
+        targetPaneId,
+        zone === 'split-left' ? 'left' : 'right',
+      );
+      this.liveAnnouncer.announce(
+        `Split tab into new pane on the ${zone === 'split-left' ? 'left' : 'right'}.`,
+      );
+    } else {
+      this.workspace.moveTab(dragged.paneId, dragged.tabId, targetPaneId);
+      this.liveAnnouncer.announce('Moved tab into pane.');
+    }
+    this.onTabDragEnd();
+  }
+
+  onTabKeydown(event: KeyboardEvent, paneId: string, tabId: string): void {
+    if (!event.shiftKey) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      const msg = this.workspace.moveTabByStep(paneId, tabId, -1);
+      if (msg) {
+        this.liveAnnouncer.announce(msg);
+        this.refocusTab(tabId);
+      }
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      const msg = this.workspace.moveTabByStep(paneId, tabId, 1);
+      if (msg) {
+        this.liveAnnouncer.announce(msg);
+        this.refocusTab(tabId);
+      }
+    }
+  }
+
+  private refocusTab(tabId: string): void {
+    if (!this.isBrowser) return;
+    const focusTarget = () => {
+      const container = this.paneContainerRef()?.nativeElement;
+      const tabs = container?.querySelectorAll<HTMLButtonElement>('[role="tab"][data-tab-id]');
+      if (!tabs) return;
+      for (const tabEl of tabs) {
+        if (tabEl.dataset['tabId'] === tabId) {
+          tabEl.focus();
+          break;
+        }
+      }
+    };
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      globalThis.requestAnimationFrame(focusTarget);
+    } else {
+      setTimeout(focusTarget, 0);
+    }
   }
 
   startSidebarResize(event: PointerEvent): void {
