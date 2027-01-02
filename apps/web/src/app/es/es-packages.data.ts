@@ -4,16 +4,19 @@ export interface EsPackageCard {
   readonly name: string;
   readonly title: string;
   readonly npmPackage: string;
+  readonly tagline: string;
   readonly description: string;
   readonly highlights: readonly string[];
   readonly installCmd: string;
   readonly docsLink: string;
   readonly demoLink: string | null;
   readonly tags: readonly string[];
+  readonly isLocalized: boolean;
 }
 
 interface EsPackageLocalization {
   readonly title: string;
+  readonly tagline: string;
   readonly description: string;
   readonly highlights: readonly string[];
   readonly tags: readonly string[];
@@ -22,6 +25,7 @@ interface EsPackageLocalization {
 const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   'browser-web-apis': {
     title: 'APIs del navegador',
+    tagline: `${SERVICE_COUNT} servicios tipados de Angular para el navegador. Un solo provider.`,
     description: `${SERVICE_COUNT} servicios tipados de Angular y ${INJECT_FN_COUNT} primitivas inject() orientadas a Signals para Cámara, Geolocalización, Portapapeles, Notificaciones, WebSocket, WebLocks, observers y sensores.`,
     highlights: [
       'injectFullscreen, injectNotifications, injectWebShare, observers y sensores',
@@ -32,6 +36,7 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   security: {
     title: 'Utilidades de seguridad',
+    tagline: 'Primitivas de seguridad aisladas en Web Workers y protegidas contra ReDoS.',
     description:
       'Seguridad cliente tree-shakable con provideSecurity(with*()), WebCrypto (AES-GCM y HMAC), ejecución de regex aislada en Web Worker contra ReDoS, sanitización de entradas y límites de tasa.',
     highlights: [
@@ -43,6 +48,7 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   'worker-http': {
     title: 'HTTP en Web Workers',
+    tagline: 'HTTP fuera del hilo principal. Sin bloqueos por diseño.',
     description:
       'Ejecuta HttpClient y httpResource de Angular fuera del hilo principal sobre Web Workers con puente RPC tipado, interceptores en el worker y serialización configurable.',
     highlights: [
@@ -54,6 +60,7 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   storage: {
     title: 'Almacenamiento reactivo',
+    tagline: 'Primitivas de almacenamiento reactivas, seguras, comprimidas y de alto rendimiento.',
     description:
       'Almacenamiento en capas L1/L2 (WebStorage, IndexedDB, CacheAPI) con claves Signal<string>, cifrado AES-GCM opcional, compresión y gestión de entidades O(1).',
     highlights: [
@@ -65,6 +72,7 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   openlayers: {
     title: 'Mapas OpenLayers',
+    tagline: 'Envoltorio moderno de Angular para OpenLayers. Standalone, con Signals y modular.',
     description:
       'Componentes standalone modulares para OpenLayers (core, layers, controls, interactions y overlays) diseñados para aplicaciones zoneless sin tormentas de detección de cambios.',
     highlights: [
@@ -76,6 +84,8 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   yjs: {
     title: 'CRDTs con Yjs',
+    tagline:
+      'Enlaces bidireccionales de Angular Signals para estado colaborativo en tiempo real con Yjs CRDT.',
     description:
       'Signals reactivos bidireccionales para CRDTs de Yjs (Y.Map, Y.Array, Y.Text), YjsDocService multi-documento, historial Undo/Redo, presencia en tiempo real y sincronización WebSocket e IndexedDB.',
     highlights: [
@@ -87,6 +97,8 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   ai: {
     title: 'Utilidades de IA',
+    tagline:
+      'Prompt API nativa del navegador, proveedores en streaming, tareas W3C, Google ADK SSR, formularios con IA, harness de testing y WebMCP para Angular 22.',
     description:
       'Utilidades de IA reactivas con Signals para Angular 20–22 en siete puntos de entrada: Prompt API, enrutamiento y agentes (.), proveedores en streaming (/providers), tareas W3C (/tasks), harness TestBed (/testing), integración SSR con Google ADK (/adk), formularios con IA (/forms) y puente WebMCP para Angular 22 (/webmcp).',
     highlights: [
@@ -100,6 +112,7 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   core: {
     title: 'Núcleo y primitivas',
+    tagline: 'Utilidades de contexto de inyección, pools de workers y detección de plataforma SSR.',
     description:
       'Primitivas puras de Signals (debouncedSignal, previousSignal, mutationSignal, historySignal), pool de workers tipado, detección de plataforma SSR y puntos de entrada /forms, /state, /router y /rxjs-interop.',
     highlights: [
@@ -112,6 +125,8 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   testing: {
     title: 'Utilidades de testing',
+    tagline:
+      'Renderizado de componentes zoneless, consultas DOM accesibles, mocks y utilidades headless de navegador.',
     description:
       'Utilidades de testing de componentes y DOM para Angular zoneless: render(), consultas accesibles (screen, within, userEvent, waitFor), MockComponent, MockPipe, provideMockHttp, helpers de Signals y mocks headless de navegador (mockWebCrypto, createMockStorage).',
     highlights: [
@@ -123,6 +138,8 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   },
   schematics: {
     title: 'Schematics Angular CLI',
+    tagline:
+      'Configuración en un comando con ng-add, servicios de Browser APIs y stores zoneless con Signals.',
     description:
       'Generadores oficiales para Angular CLI 20–22: configuración automática con ng-add, servicios tipados de Browser APIs (api-service) y stores zoneless con Signals (signal-store).',
     highlights: [
@@ -140,12 +157,14 @@ export const ES_PACKAGES: readonly EsPackageCard[] = PACKAGES.map((pkg) => {
     name: pkg.name,
     title: localized?.title ?? pkg.title ?? pkg.name,
     npmPackage: pkg.npmPackage,
+    tagline: localized?.tagline ?? pkg.tagline,
     description: localized?.description ?? pkg.description,
     highlights: localized?.highlights ?? pkg.highlights,
     installCmd: pkg.installCmd,
     docsLink: pkg.docsLink,
     demoLink: pkg.demoLink,
     tags: localized?.tags ?? pkg.tags ?? [],
+    isLocalized: Boolean(localized),
   };
 });
 
